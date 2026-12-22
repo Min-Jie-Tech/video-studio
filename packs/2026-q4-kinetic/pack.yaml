@@ -1,0 +1,33 @@
+# 風格包：只寫要覆寫 brand/style.yaml 的部分。套用時會複製一份進專案（之後改這裡不影響已套用的專案）。
+pack:
+  name: 2026 Q4 快節奏
+  description: 卡拉 OK 字幕、螢光綠強調字放大彈出、綠色霓虹標題、立體爆字、推近更大、爆字只用「啵」
+  era: 2026-Q4
+
+captions:
+  style: karaoke
+  highlight: { color: "#B6FF3B", emphasis: pop }
+
+effects:
+  jump_zoom: { scales: [1.0, 1.16] }
+  pop: { color: "#B6FF3B", punch: 0.2, text_style: depth_green }
+
+text_styles:
+  neon_green: { name: 螢光綠霓虹, fill: "#FFFFFF", stroke: { color: "#7CFF2B", width: 0.045 }, glow: "#7CFF2B", highlight: "#B6FF3B" }
+  depth_green: { name: 綠色立體, fill: "#B6FF3B", stroke: { color: "#000000", width: 0.09 }, depth: "#1B5E20", highlight: "#FFFFFF" }
+
+text_templates:
+  title: { text_style: neon_green, anim: { in: zoom, out: zoom_out, loop: breathe } }
+  hook: { anim: { in: drop, loop: wiggle } }
+
+sfx_palette:
+  emphasis: [lib:sfx/pop.wav]
+  transition: [lib:sfx/whoosh.wav]
+
+recipes:
+  emphasis:
+    description: 快節奏爆點：爆字＋大推近＋強調色＋啵
+    steps:
+      - pop: { zoom: true }
+      - highlight: true
+      - sfx: "@palette.emphasis"

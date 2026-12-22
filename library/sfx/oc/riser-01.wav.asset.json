@@ -1,0 +1,54 @@
+{
+ "id": "lib:sfx/oc/riser-01.wav",
+ "rel": "sfx/oc/riser-01.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "riser-01.wav",
+ "tags": [
+  "riser",
+  "sfx",
+  "上升",
+  "上升音",
+  "品牌音效包",
+  "揭曉",
+  "緊張",
+  "鋪陳"
+ ],
+ "addedAt": "2026-11-23T05:38:15.240Z",
+ "durationMs": 989,
+ "lufs": -38.8,
+ "peakDb": -6,
+ "hitMs": 969,
+ "sfx": {
+  "roles": [
+   "riser"
+  ],
+  "variantGroup": "riser",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "自製（本機 AI 產生）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "generator": {
+  "tool": "sfx-local/generate.py",
+  "model": "mlx-community/stable-audio-3-small-sfx",
+  "license": "Stability AI Community License（年營收 100 萬美元以下可商用）",
+  "prompt": "short tension riser, rising white noise sweep with synth swell, builds up and stops abruptly, modern tech",
+  "seed": 1,
+  "duration": 1.5,
+  "steps": 8,
+  "cfg": 1.0,
+  "date": "2026-11-23"
+ },
+ "note": "候選 riser-noise-swell-s1.wav，2026-11-23 使用者試聽挑選；去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。上升音的最高點在尾端（hitMs），對齊揭曉那一格。"
+}

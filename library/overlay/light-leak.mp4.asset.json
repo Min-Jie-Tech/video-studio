@@ -1,0 +1,26 @@
+{
+ "id": "lib:overlay/light-leak.mp4",
+ "rel": "overlay/light-leak.mp4",
+ "category": "overlay",
+ "type": "video",
+ "name": "light-leak.mp4",
+ "tags": [
+  "overlay",
+  "light",
+  "leak",
+  "光",
+  "光斑",
+  "漏光"
+ ],
+ "addedAt": "2026-10-25T17:12:17.873Z",
+ "durationMs": 3000,
+ "width": 540,
+ "height": 960,
+ "alpha": false,
+ "license": {
+  "source": "自製（ffmpeg 合成的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25"
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "id": "lib:music/test-song-4min.m4a",
+ "rel": "music/test-song-4min.m4a",
+ "category": "music",
+ "type": "audio",
+ "name": "test-song-4min.m4a",
+ "tags": [
+  "music",
+  "test",
+  "song",
+  "4min",
+  "使用者匯入"
+ ],
+ "addedAt": "2026-10-26T04:21:15.644Z",
+ "durationMs": 238182,
+ "lufs": -25,
+ "peakDb": -1,
+ "hitMs": 17540,
+ "license": {
+  "source": "使用者自備",
+  "type": "使用者自備（授權請自行確認）",
+  "commercial": false,
+  "recordedAt": "2026-10-26"
+ }
+}

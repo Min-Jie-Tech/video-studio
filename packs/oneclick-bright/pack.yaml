@@ -1,0 +1,30 @@
+# OneClick 亮色：以 oneclick.tw 的品牌色為主軸（天空藍、主色藍綠、深藍、亮色背景）。顏色都引用 brand/style.yaml 的 brand_kit.colors。
+pack:
+  name: OneClick 亮色
+  description: 大字幕白字深藍描邊、強調字天空藍螢光筆底；框式版型用亮色背景、深藍字；藍綠標籤、天空藍爆字；閃白改天空藍；套用時打開角落 logo、品牌結尾卡和亮色通透調色
+  era: 2026-10
+
+captions:
+  style: bold
+  text_style: oc_caption
+  highlight: { emphasis: marker }
+
+effects:
+  pop: { text_style: oc_pop }
+
+text_templates:
+  headline: { text_style: oc_title }
+  title: { text_style: oc_title, anim: { in: pop } }
+  hook: { text_style: oc_tag, anim: { in: pop } }
+  label: { text_style: oc_sky_tag, anim: { in: from_left } }
+
+framed:                      # 框式版型：字在亮色背景上，改用深藍字
+  captions: { text_style: oc_light }
+  text_templates:
+    headline: { text_style: oc_title_light }
+    title: { text_style: oc_title_light }
+
+project:                     # 套用時一併改專案設定（移除風格包時還原）
+  brand: { watermark: true, outro: true }
+  frame_background: brand    # 框式版型的背景改成品牌色
+  grade: { lut: lib:lut/oneclick-bright.cube, lut_mix: 0.7 }

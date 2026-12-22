@@ -1,0 +1,42 @@
+{
+ "id": "lib:sfx/oc/tap-05.wav",
+ "rel": "sfx/oc/tap-05.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "tap-05.wav",
+ "tags": [
+  "sfx",
+  "tap",
+  "品牌音效包",
+  "喀",
+  "滑鼠",
+  "點擊"
+ ],
+ "addedAt": "2026-11-23T05:57:39.903Z",
+ "durationMs": 175,
+ "peakDb": -6,
+ "hitMs": 10,
+ "sfx": {
+  "roles": [
+   "tap"
+  ],
+  "variantGroup": "tap",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "Sillyslimeball",
+  "url": "https://freesound.org/people/Sillyslimeball/sounds/333575",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Mouse Click」。2026-11-23 使用者在 reports/箭頭點擊音試聽.html 配上 logo 結尾挑的（結尾游標點留言卡用，嫌原本的太沉、要清脆）；也加入點擊的輪替。下載 HQ 試聽檔，去頭尾靜音（前面 148 ms 的底噪也切掉，讓點擊落在開頭）、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

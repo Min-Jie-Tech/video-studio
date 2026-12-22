@@ -1,0 +1,42 @@
+{
+ "id": "lib:sfx/oc/type-02.wav",
+ "rel": "sfx/oc/type-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "type-02.wav",
+ "tags": [
+  "sfx",
+  "type",
+  "品牌音效包",
+  "打字",
+  "鍵盤"
+ ],
+ "addedAt": "2026-11-23T05:06:55.725Z",
+ "durationMs": 2500,
+ "lufs": -34.6,
+ "peakDb": -6,
+ "hitMs": 0,
+ "sfx": {
+  "roles": [
+   "type"
+  ],
+  "variantGroup": "type",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "ristooooo1",
+  "url": "https://freesound.org/people/ristooooo1/sounds/539146",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Keyboard Typing 001.wav」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS、只取前 2.5 秒。"
+}

@@ -1,0 +1,41 @@
+{
+ "id": "lib:sfx/oc/tap-02.wav",
+ "rel": "sfx/oc/tap-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "tap-02.wav",
+ "tags": [
+  "sfx",
+  "tap",
+  "品牌音效包",
+  "喀",
+  "點擊"
+ ],
+ "addedAt": "2026-11-23T05:06:54.004Z",
+ "durationMs": 80,
+ "peakDb": -6,
+ "hitMs": 0,
+ "sfx": {
+  "roles": [
+   "tap"
+  ],
+  "variantGroup": "tap",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "MATRIXXX_",
+  "url": "https://freesound.org/people/MATRIXXX_/sounds/657948",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Family Friendly Inspect Sound, UI, or In-Game Notification.wav」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

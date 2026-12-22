@@ -1,0 +1,9 @@
+[
+ { "role": "sting", "name": "tech-pluck", "prompt": "short modern tech logo sting, bright digital pluck chord with soft shimmer tail, clean and confident, SaaS brand, no vocals", "duration": 2.0, "seeds": [1, 2, 3, 4] },
+ { "role": "sting", "name": "jazzy-stab", "prompt": "short upbeat jazzy hip-hop logo sting, warm electric piano chord stab with crisp snare snap, punchy, no vocals", "duration": 2.0, "seeds": [1, 2, 3, 4] },
+ { "role": "sting", "name": "click-sparkle", "prompt": "minimal app logo reveal sound, soft UI click then rising sparkle and bright bell chime, clean modern tech", "duration": 2.5, "seeds": [1, 2, 3, 4] },
+ { "role": "sting", "name": "pop-hit", "prompt": "energetic pop logo sting, punchy synth chord hit with airy whoosh tail, modern brand intro, no vocals", "duration": 2.0, "seeds": [1, 2, 3, 4] },
+ { "role": "riser", "name": "noise-swell", "prompt": "short tension riser, rising white noise sweep with synth swell, builds up and stops abruptly, modern tech", "duration": 1.5, "seeds": [1, 2, 3] },
+ { "role": "riser", "name": "reverse-cymbal", "prompt": "fast reverse cymbal riser, clean and bright, short build up", "duration": 1.3, "seeds": [1, 2, 3] },
+ { "role": "riser", "name": "synth-uplift", "prompt": "digital uplifter riser, rising pitch synth sweep, energetic, short build up before a reveal", "duration": 1.5, "seeds": [1, 2, 3] }
+]

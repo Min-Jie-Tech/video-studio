@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Reels 首圖（縮圖）模板，1080×1920。用 kit/render-cover.mjs 輸出，每支片只寫 <單集>/cover.json。
+     版面固定（規則在 brand/cover.md）：
+       主關鍵字小標 → 兩行大標題（第二行主色＋螢光筆底）→「以前 vs 現在」兩張卡片 → logo。
+     全部放在 x 60–1020、y 300–1620 裡（IG 個人頁格狀裁 3:4、動態牆裁 4:5 都看得到）。
+     window.renderCover(data)：畫上內容；window.layoutBoxes()：回傳每個元素的範圍，給輸出工具檢查安全區。 -->
+<style>
+@font-face { font-family: Noto; src: url('../../studio/remotion-public/fonts/NotoSansTC-Black.ttf'); }
+@font-face { font-family: Manrope; src: url('../../studio/remotion-public/fonts/Manrope-Variable.ttf'); font-weight: 200 800; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: #EAF1F2; font-family: Manrope, Noto, sans-serif; color: #12324A; position: relative; }
+.abs { position: absolute; }
+#dots { inset: 0; background-image: radial-gradient(circle, rgba(18,50,74,.08) 3px, transparent 3.5px); background-size: 60px 60px; }
+#ring1 { right: -260px; top: -170px; width: 620px; height: 620px; border-radius: 50%; border: 70px solid rgba(191,229,236,.9); }
+#ring2 { left: -330px; bottom: -150px; width: 760px; height: 760px; border-radius: 50%; border: 80px solid rgba(255,255,255,.75); }
+#kicker { left: 0; right: 0; top: 320px; text-align: center; }
+#kicker span { display: inline-block; font-family: Noto; font-size: 56px; line-height: 1; color: #fff; background: #007C8A; padding: 14px 40px 20px; border-radius: 999px; box-shadow: 0 14px 30px rgba(0,124,138,.3); }
+#title { left: 60px; right: 60px; top: 430px; text-align: center; font-family: Manrope, Noto; font-weight: 800; }
+#title div { line-height: 1.16; white-space: nowrap; }
+#title .l0 { color: #12324A; }
+#title .l1 span { color: #007C8A; background: linear-gradient(transparent 62%, #BFE5EC 62%, #BFE5EC 92%, transparent 92%); padding: 0 12px; }
+.card { width: 450px; background: #fff; border-radius: 30px; padding: 16px; box-shadow: 0 30px 70px rgba(18,50,74,.25); }
+.card img { display: block; width: 100%; border-radius: 18px; }
+.chip { position: absolute; left: 14px; top: -36px; font-family: Noto; font-size: 44px; line-height: 1; color: #fff; padding: 14px 28px 18px; border-radius: 999px; white-space: nowrap; box-shadow: 0 10px 22px rgba(18,50,74,.25); }
+#before { left: 104px; top: 905px; transform: rotate(-6deg); }
+#before .chip { background: #e0453a; }
+#after { right: 104px; top: 935px; transform: rotate(4deg); }
+#after .chip { background: #007C8A; left: auto; right: 14px; }
+#arrow { left: 485px; top: 826px; width: 110px; height: 110px; border-radius: 50%; background: #12324A; box-shadow: 0 16px 34px rgba(18,50,74,.35); z-index: 5; }
+#logo { left: 0; right: 0; top: 1520px; text-align: center; }
+#logo img { height: 74px; }
+</style>
+<body>
+<div class="abs" id="dots"></div><div class="abs" id="ring1"></div><div class="abs" id="ring2"></div>
+<div class="abs" id="kicker"><span></span></div>
+<div class="abs" id="title"></div>
+<div class="abs card" id="before"><span class="chip"></span><img></div>
+<div class="abs card" id="after"><span class="chip"></span><img></div>
+<svg class="abs" id="arrow" viewBox="0 0 140 140"><path d="M42 70 H96 M74 46 L98 70 L74 94" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="abs" id="logo"><img src="../../brand/logo/oneclick-dark.png"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+// 字寬（em）：中文 1、英數 0.6、空白 0.3
+const em = (s) => [...s].reduce((n, ch) => n + (/[㐀-鿿＀-￯　-〿]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.6), 0);
+window.renderCover = async (d) => {
+  $('kicker').firstElementChild.textContent = d.kicker || '';
+  $('kicker').style.display = d.kicker ? '' : 'none';
+  const sizes = [132, 156];
+  $('title').innerHTML = '';
+  (d.title || []).slice(0, 2).forEach((t, i) => {
+    const div = document.createElement('div');
+    div.className = 'l' + i;
+    // 一行最多 960 寬，字太多就縮小
+    const size = Math.min(sizes[i], Math.floor(940 / Math.max(1, em(t) + (i ? 0.25 : 0))));
+    div.style.fontSize = size + 'px';
+    if (i === 1) { const sp = document.createElement('span'); sp.textContent = t; div.appendChild(sp); } else div.textContent = t;
+    $('title').appendChild(div);
+  });
+  for (const k of ['before', 'after']) {
+    const el = $(k), v = d[k];
+    el.style.display = v ? '' : 'none';
+    if (!v) continue;
+    el.querySelector('.chip').textContent = v.label || '';
+    el.querySelector('.chip').style.display = v.label ? '' : 'none';
+    const img = el.querySelector('img');
+    img.src = v.img;
+    await img.decode().catch(() => {});
+  }
+  $('arrow').style.display = d.before && d.after ? '' : 'none';
+  await document.fonts.ready;
+  await $('logo').querySelector('img').decode().catch(() => {});
+  return true;
+};
+window.layoutBoxes = () => ['kicker', 'title', 'before', 'after', 'arrow', 'logo'].flatMap((id) => {
+  const el = $(id);
+  if (!el || el.style.display === 'none') return [];
+  // 小標、標題、logo 量裡面的字和圖；卡片連同標籤一起量
+  const target = id === 'kicker' || id === 'logo' ? el.firstElementChild : el;
+  const boxes = [target.getBoundingClientRect()];
+  if (id === 'title') boxes.splice(0, 1, ...[...el.children].map((c) => (c.firstElementChild || c).getBoundingClientRect()).map((r, i) => {
+    // 標題每一行量文字實際寬度
+    const range = document.createRange(); range.selectNodeContents(el.children[i]); return range.getBoundingClientRect();
+  }));
+  if (id === 'before' || id === 'after') boxes.push(el.querySelector('.chip').getBoundingClientRect());
+  return boxes.map((r) => ({ id, x1: Math.round(r.left), y1: Math.round(r.top), x2: Math.round(r.right), y2: Math.round(r.bottom) }));
+});
+</script>

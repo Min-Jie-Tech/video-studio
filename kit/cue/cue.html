@@ -1,0 +1,230 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="size" content="1920x1200">
+<!-- 真人出鏡的提詞示意影片（2026-11-23 使用者要的，長期規則）。沒有聲音，放在筆電螢幕上全螢幕播放，邊看邊講邊做。
+     版面（2026-11-23 使用者：手機放在筆電正中間錄，中間一塊完全看不到；不要右邊另外的提示，左邊人物的動作要完整、不能被裁切）：
+       1920×1200（MacBook 的 16:10）。中間 x 700–1220 是手機擋住的「死區」，什麼都不放；
+       左區：示意人物（像照鏡子），手掌、手指和動作記號都畫在人物身上，整個人物都在左區裡；
+       右區：這句台詞（大字）、下一句、第幾句、進度條、「停 1 秒」。
+       稿子可以用 dead_zone: [x0, x1] 改死區範圍（螢幕或手機位置不同時）。
+     資料由 kit/render-cue.mjs 填進 window.CUE（稿子的 .cue.json），不要直接開這頁。
+     動作 gesture：phone left_right sigh shrug clap point_left point_right draw_line nod point_down rest
+     表情 face：ask meh sigh bright smile confident neutral
+     稿子每句的 action、hand 是寫給人看的說明（稿子 .md 用），影片裡不顯示，動作全部由人物做出來。 -->
+<link rel="stylesheet" href="../motion/tokens.css">
+<link rel="stylesheet" href="../motion/oc.css">
+<style>
+  body.oc-stage { width: 1920px; height: 1200px; }
+  #fig { top: 150px; }
+  #mirror { bottom: 46px; text-align: center; font-size: 26px; color: var(--oc-muted); }
+  .rz { position: absolute; }
+  #count { top: 110px; font-size: 32px; color: var(--oc-muted); }
+  #count b { color: var(--oc-teal); font-size: 48px; }
+  #line { top: 200px; font-size: 66px; line-height: 1.35; color: var(--oc-navy); }
+  #next { top: 760px; font-size: 34px; line-height: 1.4; color: var(--oc-muted); }
+  #next small { display: block; font-size: 24px; color: var(--oc-pale); margin-bottom: 4px; }
+  #pause { top: 1010px; font-size: 34px; color: var(--oc-teal); }
+  #bar { top: 1070px; height: 18px; border-radius: 9px; background: var(--oc-haze); overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--oc-teal); border-radius: 9px; }
+  .big { position: absolute; top: 0; height: 1200px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 50; background: var(--oc-cloud); }
+  .big h1 { font-size: 150px; font-weight: normal; color: var(--oc-navy); line-height: 1.1; }
+  .big p { font-size: 40px; color: var(--oc-muted); margin-top: 24px; padding: 0 40px; }
+</style>
+<body class="oc-stage">
+<script src="../motion/tokens.js"></script>
+<script src="../motion/oc.js"></script>
+<svg class="oc-abs" id="fig" viewBox="-150 0 900 780">
+  <g id="body">
+    <rect x="200" y="300" width="200" height="330" rx="70" fill="#FFFFFF" stroke="#12324A" stroke-width="10"/>
+    <line id="armA1" stroke="#12324A" stroke-width="26" stroke-linecap="round"/><line id="armA2" stroke="#12324A" stroke-width="22" stroke-linecap="round"/>
+    <line id="armB1" stroke="#12324A" stroke-width="26" stroke-linecap="round"/><line id="armB2" stroke="#12324A" stroke-width="22" stroke-linecap="round"/>
+    <polyline id="trail" fill="none" stroke="#007C8A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>
+    <rect id="phone" width="58" height="104" rx="12" fill="#12324A" stroke="#BFE5EC" stroke-width="6"/>
+    <g id="handA"></g><g id="handB"></g>
+    <g id="marks" fill="none" stroke="#007C8A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"></g>
+  </g>
+  <g id="head">
+    <circle cx="300" cy="200" r="86" fill="#FFFFFF" stroke="#12324A" stroke-width="10"/>
+    <path id="browL" stroke="#12324A" stroke-width="8" stroke-linecap="round" fill="none"/>
+    <path id="browR" stroke="#12324A" stroke-width="8" stroke-linecap="round" fill="none"/>
+    <g id="eyesOpen"><circle cx="268" cy="196" r="9" fill="#12324A"/><circle cx="332" cy="196" r="9" fill="#12324A"/></g>
+    <g id="eyesShut"><path d="M256 198 Q268 208 280 198 M320 198 Q332 208 344 198" stroke="#12324A" stroke-width="7" fill="none" stroke-linecap="round"/></g>
+    <path id="mouth" stroke="#12324A" stroke-width="8" stroke-linecap="round" fill="none"/>
+  </g>
+  <g id="headMarks" fill="none" stroke="#007C8A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"></g>
+  <text id="bubble" x="420" y="140" font-size="44" fill="#566772" font-family="OC Noto"></text>
+</svg>
+<div class="oc-abs" id="mirror">像照鏡子一樣跟著做</div>
+<div class="rz" id="count"></div>
+<div class="rz" id="line"></div>
+<div class="rz" id="next"></div>
+<div class="rz" id="pause"></div>
+<div class="rz" id="bar"><i></i></div>
+<div class="big" id="bigL"><h1></h1></div>
+<div class="big" id="bigR"><h1></h1><p></p></div>
+<script>
+const C = window.CUE;
+const $ = (id) => document.getElementById(id);
+const { clamp, seg, ease } = OC;
+const W = 1920, H = 1200;
+const [DZ0, DZ1] = C.dead_zone ?? [700, 1220];   // 手機擋住的範圍
+// 左區：人物（照左區寬度縮放，整個人物含手臂都在裡面）；右區：文字
+const LW = DZ0, RX = DZ1, RW = W - DZ1;
+const figW = Math.min(LW - 30, 900), figH = (figW * 780) / 900;   // viewBox 含伸直的手臂和動作記號，人物不會被裁切
+Object.assign($('fig').style, { left: `${(LW - figW) / 2}px`, width: `${figW}px`, height: `${figH}px`, top: `${Math.max(60, (H - figH) / 2 - 20)}px` });
+Object.assign($('mirror').style, { left: '0px', width: `${LW}px` });
+for (const el of document.querySelectorAll('.rz')) Object.assign(el.style, { left: `${RX + 60}px`, width: `${RW - 110}px` });
+Object.assign($('bigL').style, { left: '0px', width: `${LW}px` });
+Object.assign($('bigR').style, { left: `${RX}px`, width: `${RW}px` });
+
+// 時間表：安靜 5 秒（錄底噪）→ 3、2、1 → 每句（講 + 停）→ 結束 3 秒
+const INTRO = 5, COUNT = 3, OUTRO = 3;
+const sched = [];
+let t0 = INTRO + COUNT;
+for (const l of C.lines) {
+  const speak = Math.max(2, [...l.text.replace(/[，。、？！「」…\s]/g, '')].length / C.chars_per_second);
+  sched.push({ ...l, from: t0, speak, to: t0 + speak + C.pause_s });
+  t0 += speak + C.pause_s;
+}
+window.CUE_TOTAL = t0 + OUTRO;
+
+// ── 手：在自己的座標畫（手指朝 +x），再轉到前臂的方向；畫得夠大，手指看得清楚 ──
+const HF = 'fill="#007C8A" stroke="#12324A" stroke-width="4"';
+function handSvg(pose, ang) {
+  const fist = `<circle r="20" ${HF}/>`;
+  const finger = (a, len, w = 11, x0 = 12) => `<rect x="${x0}" y="${-w / 2}" width="${len}" height="${w}" rx="${w / 2}" transform="rotate(${a})" ${HF}/>`;
+  switch (pose) {
+    case 'point': return finger(0, 50, 13, 6) + fist + finger(-70, 18, 11, 8);
+    case 'palm': return finger(-80, 24, 12, 4) + [-26, -9, 8, 25].map((a, i) => finger(a, [34, 40, 37, 28][i])).join('') + `<ellipse cx="2" rx="21" ry="20" ${HF}/>`;
+    case 'flat': return finger(-75, 22, 12, 4) + `<rect x="8" y="-15" width="44" height="30" rx="13" ${HF}/>` + `<ellipse cx="2" rx="20" ry="18" ${HF}/>`;
+    case 'thumb': return fist + `<rect x="-7" y="-50" width="14" height="36" rx="7" transform="rotate(${-ang})" ${HF}/>`;
+    case 'hold': return fist + [-40, -15, 10].map((a) => finger(a, 16, 10, 14)).join('');
+    default: return `<circle r="18" ${HF}/>`;
+  }
+}
+
+// ── 示意人物 ──
+const SH = { A: [215, 335], B: [385, 335] };   // A 在畫面左邊、B 在右邊（照鏡子）
+const L1 = 130, L2 = 115;
+const rad = (d) => (d * Math.PI) / 180;
+function arm(side, a1, a2) {
+  const dir = side === 'A' ? -1 : 1;
+  const [sx, sy] = SH[side];
+  const ex = sx + dir * L1 * Math.sin(rad(a1)), ey = sy + L1 * Math.cos(rad(a1));
+  const hx = ex + dir * L2 * Math.sin(rad(a1 + a2)), hy = ey + L2 * Math.cos(rad(a1 + a2));
+  $('arm' + side + '1').setAttribute('x1', sx); $('arm' + side + '1').setAttribute('y1', sy); $('arm' + side + '1').setAttribute('x2', ex); $('arm' + side + '1').setAttribute('y2', ey);
+  $('arm' + side + '2').setAttribute('x1', ex); $('arm' + side + '2').setAttribute('y1', ey); $('arm' + side + '2').setAttribute('x2', hx); $('arm' + side + '2').setAttribute('y2', hy);
+  return [hx, hy, (Math.atan2(hy - ey, hx - ex) * 180) / Math.PI];
+}
+const REST = [12, 8];
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+// 動作記號（畫在人物身上）：弧線、箭頭、放射線、虛線
+const arrowHead = (x, y, ang, s = 18) => { const a = rad(ang); return `M${x - s * Math.cos(a - 0.5)} ${y - s * Math.sin(a - 0.5)} L${x} ${y} L${x - s * Math.cos(a + 0.5)} ${y - s * Math.sin(a + 0.5)}`; };
+function pose(g, p, t, inK) {
+  let A = REST, B = REST, head = { dx: 0, dy: 0, rot: 0 }, bodyDy = 0, bubble = '';
+  let hA = 'relaxed', hB = 'relaxed';
+  const w = (f, amp) => Math.sin(t * f) * amp;
+  switch (g) {
+    case 'phone': B = [30, -150 + w(18, 10)]; hB = 'hold'; break;
+    case 'left_right': { const k = ease.inout(seg(p, 0.4, 0.6)); A = mix([85, 0], REST, k); B = mix(REST, [85, 0], k); hA = k < 0.5 ? 'palm' : 'relaxed'; hB = k < 0.5 ? 'relaxed' : 'palm'; break; }
+    case 'sigh': head = { dx: 0, dy: 8, rot: w(7, 9) }; bodyDy = 8; bubble = '呼～'; break;
+    case 'shrug': A = [28, 95]; B = [28, 95]; bodyDy = -8; head.rot = -6; hA = hB = 'palm'; break;
+    case 'clap': { const k = Math.sin(Math.PI * clamp(p / 0.45)); const open = ease.out(seg(p, 0.45, 0.7)); A = mix(mix([25, -40], [22, -88], k), [50, 40], open); B = mix(mix([25, -40], [22, -88], k), [50, 40], open); hA = hB = open > 0.5 ? 'palm' : 'flat'; break; }
+    case 'point_right': B = [86 + w(6, 3), 4]; hB = 'point'; break;
+    case 'point_left': A = [86 + w(6, 3), 4]; hA = 'point'; break;
+    case 'draw_line': B = [55, -110 + 140 * ease.inout(seg(p, 0.1, 0.8))]; hB = 'point'; break;
+    case 'nod': head.dy = Math.max(0, Math.sin(p * Math.PI * 4)) * 14; B = [22, -125]; hB = 'thumb'; break;
+    case 'point_down': B = [32, 8]; hB = 'point'; break;
+  }
+  A = mix(REST, A, inK); B = mix(REST, B, inK);
+  if (inK < 0.5) hA = hB = 'relaxed';
+  const ha = arm('A', ...A);
+  const hb = arm('B', ...B);
+  for (const [id, h, pz] of [['handA', ha, hA], ['handB', hb, hB]]) {
+    const ang = pz === 'thumb' ? -90 : h[2];
+    $(id).setAttribute('transform', `translate(${h[0]} ${h[1]}) rotate(${ang}) scale(1.7)`);
+    $(id).innerHTML = handSvg(pz, ang);
+  }
+  $('body').setAttribute('transform', `translate(0 ${bodyDy * inK})`);
+  $('head').setAttribute('transform', `translate(${head.dx} ${head.dy * inK + bodyDy * inK}) rotate(${head.rot * inK} 300 200)`);
+  // 手機
+  const ph = $('phone');
+  ph.style.display = g === 'phone' && inK > 0.5 ? 'block' : 'none';
+  ph.setAttribute('x', hb[0] - 29); ph.setAttribute('y', hb[1] - 118);
+  // 畫線的軌跡：照公式算出從開始到現在手走過的點
+  let pts = [];
+  if (g === 'draw_line' && inK >= 1) {
+    for (let q = 0.1; q <= Math.min(p, 0.8) + 1e-6; q += 0.02) {
+      const [sx, sy] = SH.B, a1 = 55, a2 = -110 + 140 * ease.inout(seg(q, 0.1, 0.8));
+      const ex = sx + L1 * Math.sin(rad(a1)), ey = sy + L1 * Math.cos(rad(a1));
+      pts.push(`${ex + L2 * Math.sin(rad(a1 + a2))},${ey + L2 * Math.cos(rad(a1 + a2))}`);
+    }
+  }
+  $('trail').setAttribute('points', pts.join(' '));
+  // 動作記號
+  let m = '', hm = '';
+  const pulse = 0.5 + 0.5 * Math.sin(t * 10);
+  if (inK > 0.8) {
+    switch (g) {
+      case 'phone': m = `<path d="M${hb[0] + 44} ${hb[1] - 90} q14 26 0 52 M${hb[0] + 62} ${hb[1] - 102} q22 38 0 76" opacity="${0.4 + 0.6 * pulse}"/><path d="M${hb[0] - 44} ${hb[1] - 90} q-14 26 0 52 M${hb[0] - 62} ${hb[1] - 102} q-22 38 0 76" opacity="${0.4 + 0.6 * pulse}"/>`; break;
+      case 'left_right': { const h = p < 0.5 ? ha : hb, d = p < 0.5 ? -1 : 1; m = `<path d="M${h[0] - d * 20} ${h[1] - 70} q${d * 40} -24 ${d * 80} 0"/><path d="${arrowHead(h[0] + d * 60, h[1] - 70, d > 0 ? 25 : 155)}"/>`; break; }
+      case 'shrug': m = `<path d="M215 292 v-44"/><path d="${arrowHead(215, 248, -90)}"/><path d="M385 292 v-44"/><path d="${arrowHead(385, 248, -90)}"/>`; break;
+      case 'clap': { const k = Math.sin(Math.PI * clamp(p / 0.45)); if (k > 0.85) { const cx = (ha[0] + hb[0]) / 2, cy = (ha[1] + hb[1]) / 2 - 10; m = [-60, -30, 0, 30, 60, 180, 210, 150].map((a) => { const r = rad(a - 90); return `<path d="M${cx + 46 * Math.cos(r)} ${cy + 46 * Math.sin(r)} L${cx + 76 * Math.cos(r)} ${cy + 76 * Math.sin(r)}"/>`; }).join(''); } break; }
+      case 'point_right': case 'point_left': { const h = g === 'point_right' ? hb : ha, d = g === 'point_right' ? 1 : -1; m = `<path d="M${h[0] - d * 30} ${h[1] - 62} h${d * 80}" stroke-dasharray="14 12"/><path d="${arrowHead(h[0] + d * 52, h[1] - 62, d > 0 ? 0 : 180)}"/>`; break; }
+      case 'nod': hm = `<path d="M420 150 v80"/><path d="${arrowHead(420, 150, -90)}"/><path d="${arrowHead(420, 230, 90)}"/>`; break;
+      case 'sigh': hm = `<path d="M190 70 h220" stroke-dasharray="1 0"/><path d="${arrowHead(190, 70, 180)}"/><path d="${arrowHead(410, 70, 0)}"/>`; break;
+      case 'point_down': m = `<path d="M${hb[0]} ${hb[1] + 70} v${50 + 10 * pulse}"/><path d="${arrowHead(hb[0], hb[1] + 122 + 10 * pulse, 90)}"/>`; break;
+    }
+  }
+  $('marks').innerHTML = m;
+  $('headMarks').innerHTML = hm;
+  $('bubble').textContent = bubble;
+}
+function face(f) {
+  const brow = { ask: [-14, -14], meh: [6, 6], sigh: [8, 8], bright: [-12, -12], smile: [-4, -4], confident: [-2, -8], neutral: [0, 0] }[f] ?? [0, 0];
+  $('browL').setAttribute('d', `M252 ${170 + brow[0]} Q268 ${162 + brow[0] + (f === 'meh' ? 6 : 0)} 284 ${170 + brow[0] + (f === 'meh' ? 8 : 0)}`);
+  $('browR').setAttribute('d', `M316 ${170 + brow[1] + (f === 'meh' ? 8 : 0)} Q332 ${162 + brow[1] + (f === 'meh' ? 6 : 0)} 348 ${170 + brow[1]}`);
+  $('eyesOpen').style.display = f === 'sigh' ? 'none' : 'block';
+  $('eyesShut').style.display = f === 'sigh' ? 'block' : 'none';
+  const m = {
+    ask: 'M290 245 Q300 232 310 245 Q300 258 290 245',
+    meh: 'M270 248 L330 244',
+    sigh: 'M272 254 Q300 236 328 254',
+    bright: 'M262 232 Q300 285 338 232 Z',
+    smile: 'M268 238 Q300 264 332 238',
+    confident: 'M262 236 Q300 270 338 236',
+  }[f] ?? 'M275 244 Q300 252 325 244';
+  $('mouth').setAttribute('d', m);
+  $('mouth').setAttribute('fill', f === 'bright' ? '#BFE5EC' : 'none');
+}
+
+window.render = (t) => {
+  const show = (on) => { $('bigL').style.display = $('bigR').style.display = on ? 'flex' : 'none'; };
+  if (t < INTRO + COUNT || t >= t0) {
+    show(true);
+    const [l, r1, r2] = t < INTRO
+      ? [String(Math.ceil(INTRO - t)), '先安靜', '錄一段現場底噪，剪輯降噪用']
+      : t < INTRO + COUNT ? [String(Math.ceil(INTRO + COUNT - t)), '準備開始', C.title] : ['完成', '再錄一次', '這次更有活力一點'];
+    $('bigL').querySelector('h1').textContent = l;
+    $('bigR').querySelector('h1').textContent = r1;
+    $('bigR').querySelector('p').textContent = r2;
+    return;
+  }
+  show(false);
+  const i = sched.findIndex((s) => t >= s.from && t < s.to);
+  const s = sched[i];
+  const p = clamp((t - s.from) / s.speak);
+  const pausing = t >= s.from + s.speak;
+  $('count').innerHTML = `第 <b>${i + 1}</b> / ${sched.length} 句`;
+  $('line').textContent = s.text;
+  $('line').style.opacity = pausing ? 0.45 : 1;
+  const nx = sched[i + 1];
+  $('next').innerHTML = nx ? `<small>下一句</small>${nx.text}` : '<small>下一句</small>（最後一句）';
+  $('bar').firstElementChild.style.width = `${p * 100}%`;
+  $('pause').textContent = pausing ? '停 1 秒' : '';
+  const inK = pausing ? 1 - ease.out(clamp((t - s.from - s.speak) / 0.3)) : ease.out(clamp((t - s.from) / 0.3));
+  pose(pausing ? 'rest' : s.gesture, p, t, inK);
+  face(s.face);
+};
+render(0);
+</script>

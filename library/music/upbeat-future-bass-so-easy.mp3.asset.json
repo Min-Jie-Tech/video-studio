@@ -1,0 +1,26 @@
+{
+ "id": "lib:music/upbeat-future-bass-so-easy.mp3",
+ "rel": "music/upbeat-future-bass-so-easy.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "upbeat-future-bass-so-easy.mp3",
+ "tags": [
+  "music",
+  "科技感",
+  "未來貝斯",
+  "輕快流行",
+  "pixabay"
+ ],
+ "addedAt": "2026-12-18T10:33:02.394Z",
+ "durationMs": 102792,
+ "lufs": -9.2,
+ "peakDb": 0,
+ "hitMs": 16990,
+ "license": {
+  "source": "Pixabay（BombinSound〈Upbeat Future Bass - So Easy〉，2026-12-18 下載時頁面未標示 Content ID 登記、未標示 AI 生成）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/future-bass-upbeat-future-bass-so-easy-581626/",
+  "recordedAt": "2026-12-18"
+ }
+}

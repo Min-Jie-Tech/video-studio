@@ -1,0 +1,12 @@
+[project]
+name = "oneclick-kit"
+version = "2026.11.16"
+description = "OneClick 示範片模板的工具：畫面合成、稿子檢查、自動品檢、審片抽圖（用法見 kit/README.md）"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "pillow>=10",
+    "pyyaml>=6",
+]
+
+[tool.uv]
+package = false

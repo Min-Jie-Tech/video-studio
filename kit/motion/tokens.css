@@ -1,0 +1,67 @@
+/* 自動產生，不要手改：改 brand/style.yaml 的 brand_kit 或 brand/motion.yaml，再跑 uv run --project kit python kit/brand_tokens.py */
+@font-face { font-family: 'OC Noto'; src: url('../../studio/remotion-public/fonts/NotoSansTC-Black.ttf'); }
+@font-face { font-family: 'OC Latin'; src: url('../../studio/remotion-public/fonts/Manrope-Variable.ttf'); }
+:root {
+  --oc-sky: #BFE5EC;
+  --oc-teal: #007C8A;
+  --oc-teal-dark: #005F69;
+  --oc-navy: #12324A;
+  --oc-ink: #0B1622;
+  --oc-cloud: #F5F8F9;
+  --oc-frost: #EAF1F2;
+  --oc-haze: #DBE7EA;
+  --oc-pale: #C8D8DE;
+  --oc-muted: #566772;
+  --oc-white: #FFFFFF;
+  --oc-alert: #E0453A;
+  --oc-pen-ink: #1F4FBF;
+  --oc-sky-rgb: 191, 229, 236;
+  --oc-teal-rgb: 0, 124, 138;
+  --oc-teal-dark-rgb: 0, 95, 105;
+  --oc-navy-rgb: 18, 50, 74;
+  --oc-ink-rgb: 11, 22, 34;
+  --oc-cloud-rgb: 245, 248, 249;
+  --oc-frost-rgb: 234, 241, 242;
+  --oc-haze-rgb: 219, 231, 234;
+  --oc-pale-rgb: 200, 216, 222;
+  --oc-muted-rgb: 86, 103, 114;
+  --oc-white-rgb: 255, 255, 255;
+  --oc-alert-rgb: 224, 69, 58;
+  --oc-pen-ink-rgb: 31, 79, 191;
+  --oc-role-stage: #F5F8F9;
+  --oc-role-text: #12324A;
+  --oc-role-text-muted: #566772;
+  --oc-role-line: #DBE7EA;
+  --oc-role-line-strong: #C8D8DE;
+  --oc-role-surface: #FFFFFF;
+  --oc-role-surface-alt: #EAF1F2;
+  --oc-role-device: #12324A;
+  --oc-role-accent: #007C8A;
+  --oc-role-soft: #BFE5EC;
+  --oc-role-alert: #E0453A;
+  --oc-role-pen: #1F4FBF;
+  --oc-r-pill: 999px;
+  --oc-r-chip: 28px;
+  --oc-r-window: 24px;
+  --oc-r-doc: 18px;
+  --oc-r-bubble: 26px;
+  --oc-r-phone: 70px;
+  --oc-shadow-low: 0 6px 14px rgba(18,50,74,.08);
+  --oc-shadow-mid: 0 16px 36px rgba(18,50,74,.30);
+  --oc-shadow-high: 0 30px 80px rgba(18,50,74,.30);
+  --oc-fs-title: 104px;
+  --oc-fs-chip: 60px;
+  --oc-fs-tag: 50px;
+  --oc-fs-name: 40px;
+  --oc-fs-body: 30px;
+  --oc-fs-small: 22px;
+  --oc-t-pop: 0.28s;
+  --oc-t-enter: 0.22s;
+  --oc-t-move: 0.35s;
+  --oc-t-exit: 0.12s;
+  --oc-t-wipe: 0.24s;
+  --oc-t-stagger: 0.06s;
+  --oc-font: 'OC Noto', 'Noto Sans TC', sans-serif;
+  --oc-font-latin: 'OC Latin', 'OC Noto', sans-serif;
+  --oc-font-hand: 'Xingkai TC', 'Kaiti TC', 'BiauKaiTC', serif;
+}

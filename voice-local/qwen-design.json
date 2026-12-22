@@ -1,0 +1,11 @@
+{
+ "note": "盲測用：Qwen3-TTS VoiceDesign，用文字描述做出台灣年輕女生的聲音。target_s 對齊 Aoede 快節奏版的總長（不含 pad）。",
+ "engine": "qwen-design",
+ "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+ "persona": "二十多岁的台湾年轻女生，说一口自然的台湾腔华语（台湾口音和语调：卷舌音轻、没有儿化音、轻声少），声音明亮、亲切、有活力，像在 Instagram 拍短视频的博主。语速快、节奏利落、停顿很短，句尾不拖长。这句：",
+ "pass_score": 0.92,
+ "max_attempts": 4,
+ "target_s": 12.67,
+ "seed": 7,
+ "simplify": true
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Claude Code 透過 .mcp.json 啟動的 MCP 伺服器（stdio）。
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+cd "$(dirname "$0")/.." || exit 1
+exec node --import tsx src/mcp/main.ts

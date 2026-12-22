@@ -1,0 +1,26 @@
+{
+ "id": "lib:music/jazzy-hip-hop-upbeat-joyful-mood.mp3",
+ "rel": "music/jazzy-hip-hop-upbeat-joyful-mood.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "jazzy-hip-hop-upbeat-joyful-mood.mp3",
+ "tags": [
+  "music",
+  "律動嘻哈",
+  "嘻哈",
+  "爵士",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T11:58:05.906Z",
+ "durationMs": 108173,
+ "lufs": -8.7,
+ "peakDb": 0,
+ "hitMs": 4620,
+ "license": {
+  "source": "Pixabay（BombinSound〈Jazzy Hip-Hop Upbeat (Joyful Mood)〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/old-school-hip-hop-jazzy-hip-hop-upbeat-joyful-mood-631776/",
+  "recordedAt": "2026-11-15"
+ }
+}

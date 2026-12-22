@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="size" content="1920x1080">
+<!-- 樣式板・深色舞台（2026-12-01，橫式品牌介紹片 DESIGN.md 14.9）：OC.stage({ wide: true, dark: true }) 上的第三批元件。
+     真的系統畫面卡片（OC.shot，這裡拿樣式板圖示範）、掃描光（OC.scan）、重點框（OC.spot）、環繞連線（OC.orbitLinks），
+     加上深色舞台的動態大標、單元標籤、打勾清單。底下的深色動態背景在成片裡是 brand/motion/bg-loop-16x9-dark.mp4 的影格。
+     算成影片：node kit/render-html.mjs kit/motion/board-dark.html 2.4 kit/motion/board-dark.mp4；再取最後一格存成 board-dark.png -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="oc.css">
+<link rel="stylesheet" href="oc-fx.css">
+<body>
+<script src="tokens.js"></script>
+<script src="oc.js"></script>
+<script src="oc-fx.js"></script>
+<script>
+OC.stage({ wide: true, dark: true });
+const pill = OC.place(OC.pill(3, 4, '費用'), 120, 120);
+pill.style.fontSize = '40px';
+const kin = OC.place(OC.kinetic(['拍發票', '金額自動帶入']), 120, 220);
+kin.style.textAlign = 'left';
+kin.querySelectorAll('.ln').forEach((l) => (l.style.fontSize = '110px'));
+const ck = OC.place(OC.checklist('AI 流程', ['讀報價明細', 'AI 寫施工說明', '老闆核准']), 120, 560);
+ck.style.width = '560px';
+const shot = OC.place(OC.shot(560, 420), 760, 120);
+const scan = OC.place(OC.scan(560, 420, { dur: 1.0 }), 760, 120);
+const spot = OC.spot();
+const phone = OC.place(OC.shot(300, 620, { phone: true }), 1440, 100);
+const orb = OC.orbit(['報價', '派工', '費用', '電子發票'], 1040, 820, { rx: 300, ry: 150, speed: 0.3 });
+const links = OC.orbitLinks(orb, 1040, 820);
+window.render = async (t) => {
+  pill.update(t);
+  kin.update(t - 0.1);
+  ck.update(t, Math.min(3, t * 1.5));
+  await shot.load('board.png', { cx: 0.5, cy: 0.3, z: 1.3 });
+  await phone.load('board.png', { cx: 0.5, cy: 0.5, z: 1.0 });
+  scan.update(t - 0.2);
+  spot.update(t - 1.3, [800, 300, 300, 80]);
+  orb.update(t - 0.3);
+  links.update(t - 0.3);
+};
+render(0);
+</script>

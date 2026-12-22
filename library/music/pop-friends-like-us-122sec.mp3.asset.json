@@ -1,0 +1,25 @@
+{
+ "id": "lib:music/pop-friends-like-us-122sec.mp3",
+ "rel": "music/pop-friends-like-us-122sec.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "pop-friends-like-us-122sec.mp3",
+ "tags": [
+  "music",
+  "輕快流行",
+  "流行",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T11:58:05.682Z",
+ "durationMs": 121872,
+ "lufs": -10.8,
+ "peakDb": 0,
+ "hitMs": 17120,
+ "license": {
+  "source": "Pixabay（Easy_Eva〈Pop - Friends Like Us_122Sec〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/pop-pop-friends-like-us-122sec-564062/",
+  "recordedAt": "2026-11-15"
+ }
+}

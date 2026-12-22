@@ -1,0 +1,6 @@
+#!/bin/bash
+# 啟動 Studio 常駐服務（http://localhost:7788）。MCP 啟動時會自動呼叫。
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p .run
+exec node --import tsx src/server/main.ts

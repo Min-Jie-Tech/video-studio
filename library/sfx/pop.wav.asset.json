@@ -1,0 +1,40 @@
+{
+ "id": "lib:sfx/pop.wav",
+ "rel": "sfx/pop.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "pop.wav",
+ "tags": [
+  "sfx",
+  "pop",
+  "啵",
+  "彈出",
+  "字卡",
+  "不可發布"
+ ],
+ "addedAt": "2026-10-25T16:44:28.355Z",
+ "durationMs": 150,
+ "peakDb": -15.1,
+ "hitMs": 0,
+ "license": {
+  "source": "自製（ffmpeg 合成的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25",
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": ""
+ },
+ "sfx": {
+  "roles": [
+   "pop",
+   "tap"
+  ],
+  "variantGroup": "pop",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "note": "2026-11-23：程式合成的測試音，不可用在發布的影片（音效研究第 0 階段）；第 1 階段的品牌音效包取代"
+}

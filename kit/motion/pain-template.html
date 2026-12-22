@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- 痛點示意動畫的起手模板（2026-11-23 起每支都從這裡開始）。
+     複製到 episodes/<單集>/pain/pain.html 再改；路徑 ../../../kit/motion/ 是照那個位置寫的。
+     規則：只畫情境（一般的試算表、文件、聊天畫面），不畫產品介面，不用任何軟體、通訊軟體的樣式；
+           顏色、字型、圓角、緩動一律用元件和 var(--oc-…)，不要自己寫色碼（品檢 kit/lint_brand.py 會擋）。
+     window.render(t, d1, d2)：t 秒；d1 第一句的長度、d2 第二句的長度。時間點用每句的比例寫（照旁白的字級時間量）。
+     算成影片：node kit/render-html.mjs episodes/<單集>/pain/pain.html <d1+d2> episodes/<單集>/pain/pain.mp4 <d1> <d2> -->
+<link rel="stylesheet" href="../../../kit/motion/tokens.css">
+<link rel="stylesheet" href="../../../kit/motion/oc.css">
+<body>
+<script src="../../../kit/motion/tokens.js"></script>
+<script src="../../../kit/motion/oc.js"></script>
+<script>
+const stage = OC.stage();
+
+// ── 第一句：以前的做法（例：Excel 報價單）。第一格就要看得到主角，不能從畫面外掉進來 ──
+const sheetWin = OC.place(OC.win('報價單.xlsx', OC.sheet([
+  ['品項', '數量', '單價', '小計'],
+  ['冷氣保養', '2', '1,800', '3,600'],
+  ['濾網更換', '4', '350', '1,400'],
+  ['合計', '', '', '5,000'],
+], { cols: ['2.2fr', '.8fr', '1.2fr', '1.4fr'], num: [1, 2, 3], total: true }), { w: 760, h: 420 }), 160, 480);
+const chip1 = OC.place(OC.chip('轉 PDF、傳 LINE…'), 150, 330);
+
+// ── 第二句：麻煩的地方 ──
+const chat = OC.place(OC.phone('王老闆', [
+  { me: true, text: '報價單.pdf' },
+  { who: '王老闆', text: '哪一版？' },
+]), 290, 820);
+const tag1 = OC.place(OC.tag('又找不到！'), 560, 1300);   // 字幕帶 1460–1580，字卡放在它上面
+
+window.render = (t, d1, d2) => {
+  const L1 = (f) => f * d1, L2 = (f) => d1 + f * d2, end = d1 + d2;
+  // 第一句
+  OC.enter(sheetWin, OC.at(t, -1));                              // 一開始就在
+  OC.show(chip1, t, L1(0.5), L2(0.1), { rot: -4, seed: 1 });
+  // 第二句：手機進場、訊息一則則出現
+  OC.enter(chat, OC.at(t, L2(0.05), OC.T.duration.move), 200);
+  chat.bubbles.forEach((b, i) => { const p = OC.at(t, L2(0.2 + i * 0.15), OC.T.duration.enter); b.style.opacity = OC.clamp(p * 2); b.style.transform = `scale(${0.6 + 0.4 * OC.ease.back(p)})`; });
+  chat.whos.forEach((w) => (w.style.opacity = chat.bubbles[1].style.opacity));
+  OC.show(tag1, t, L2(0.6), Infinity, { rot: 4, seed: 2 });
+  // 結尾：品牌色圓圈轉場，接到真的系統畫面
+  stage.wipe(t, end);
+};
+</script>

@@ -1,0 +1,17 @@
+# 框式口播：橫式畫面（螢幕錄影、Podcast）放中間，上方常駐標題、下方字幕（台灣知識型短影音常見版型）
+pack:
+  name: 框式口播
+  description: "橫式素材置中（上下黑邊），字幕放在下方黑邊、上方放常駐標題；搭配專案設定 fit: fit"
+  era: 2026-10
+captions:
+  style: bold
+  size: 68
+  position_y: 0.76
+  max_chars_per_line: 12
+effects:
+  jump_zoom:
+    scales: [1.0, 1.06]
+  pop:
+    position_y: 0.5
+text_templates:
+  hook: { size: 70, position_y: 0.17, color: "#111111", background: "#FFD400" }

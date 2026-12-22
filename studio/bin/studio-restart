@@ -1,0 +1,27 @@
+#!/bin/bash
+# 重啟 Studio 服務（改了 src/server 或 src/remotion 之後用），等到 Remotion 準備好才結束。
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+cd "$(dirname "$0")/.." || exit 1
+PORT="${STUDIO_PORT:-7788}"
+health() { curl -s -m 2 "http://127.0.0.1:$PORT/api/health"; }
+
+PID=$(health | sed -nE 's/.*"pid":([0-9]+).*/\1/p')
+if [ -n "$PID" ]; then
+  kill "$PID"
+  for _ in $(seq 1 30); do health >/dev/null || break; sleep 0.2; done
+fi
+
+mkdir -p .run
+touch .run/daemon.log
+START=$(( $(wc -l < .run/daemon.log) + 1 ))
+nohup bin/studio-daemon >> .run/daemon.log 2>&1 &
+disown
+
+for _ in $(seq 1 120); do
+  sleep 1
+  NEW=$(tail -n "+$START" .run/daemon.log)
+  if echo "$NEW" | grep -q "Remotion 已就緒"; then echo "Studio 服務已重啟：http://localhost:$PORT"; exit 0; fi
+  if echo "$NEW" | grep -q "Remotion 準備失敗\|連接埠已被使用"; then echo "$NEW" | tail -8; exit 1; fi
+done
+echo "等候逾時，請看 studio/.run/daemon.log"
+exit 1

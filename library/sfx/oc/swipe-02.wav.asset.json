@@ -1,0 +1,41 @@
+{
+ "id": "lib:sfx/oc/swipe-02.wav",
+ "rel": "sfx/oc/swipe-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "swipe-02.wav",
+ "tags": [
+  "sfx",
+  "swipe",
+  "刷",
+  "品牌音效包",
+  "滑動"
+ ],
+ "addedAt": "2026-11-23T05:06:55.037Z",
+ "durationMs": 166,
+ "peakDb": -6,
+ "hitMs": 50,
+ "sfx": {
+  "roles": [
+   "swipe"
+  ],
+  "variantGroup": "swipe",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "mrickey13",
+  "url": "https://freesound.org/people/mrickey13/sounds/515625",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Throw/Swipe」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

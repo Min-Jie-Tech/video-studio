@@ -1,0 +1,17 @@
+# OneClick 橫式教學片（1920×1080，YouTube／說明中心；DESIGN.md 14.8）。
+# 畫面先用 kit/compose.py 排好（橫式動態品牌背景＋操作畫面卡片 [210, 96, 1500, 844]＋左上章節標籤＋卡片下面的步驟字幕），
+# studio 用全螢幕放，只加配樂、點擊音、結尾 logo 動畫（橫式是兩欄版面）。
+# 目前沒有配音（使用者 2026-11-24），所以沒有旁白字幕；以後有配音時，字幕放在卡片下面（position_y 0.935），步驟字幕就不要再畫。
+pack:
+  name: OneClick 橫式教學片
+  description: 橫式動態品牌背景、16:9 操作畫面卡片、章節標籤和步驟字幕（kit/compose.py）；結尾 logo 動畫兩欄版面，CTA 是「有問題，問我們」＋LINE 官方帳號；不調色；不放角落 logo
+  era: 2026-11
+
+captions:
+  style: bold
+  text_style: oc_caption
+  highlight: { emphasis: marker }
+  position_y: 0.935          # 卡片到 y 940，字幕放在 940–1080 之間（有配音時才會有）
+
+project:
+  brand: { outro: true }      # 不放角落 logo；品牌靠動態背景、章節標籤和結尾 logo 動畫

@@ -1,0 +1,26 @@
+{
+ "id": "lib:music/dance-upbeat-pop-kulakovka.mp3",
+ "rel": "music/dance-upbeat-pop-kulakovka.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "dance-upbeat-pop-kulakovka.mp3",
+ "tags": [
+  "music",
+  "輕快流行",
+  "舞曲",
+  "流行",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T10:10:35.679Z",
+ "durationMs": 132049,
+ "lufs": -10.9,
+ "peakDb": 0,
+ "hitMs": 22530,
+ "license": {
+  "source": "Pixabay（Kulakovka〈Dance Upbeat Pop〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/dance-dance-upbeat-pop-611603/",
+  "recordedAt": "2026-11-15"
+ }
+}

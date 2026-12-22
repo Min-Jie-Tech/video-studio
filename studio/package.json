@@ -1,0 +1,40 @@
+{
+  "name": "video-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本機自動剪輯：Studio 常駐服務、MCP 工具、編輯台",
+  "scripts": {
+    "daemon": "tsx src/server/main.ts",
+    "mcp": "tsx src/mcp/main.ts",
+    "build:web": "esbuild web/src/main.tsx --bundle --minify --sourcemap --outdir=web/dist --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\"",
+    "watch:web": "esbuild web/src/main.tsx --bundle --sourcemap --outdir=web/dist --jsx=automatic --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "usage": "tsx src/tools/usage-report.ts",
+    "social": "tsx src/tools/social-setup.ts",
+    "publish-video": "tsx src/tools/publish.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@remotion/bundler": "4.0.538",
+    "@remotion/lottie": "4.0.538",
+    "@remotion/player": "4.0.538",
+    "@remotion/renderer": "4.0.538",
+    "lottie-web": "^5.13.0",
+    "remotion": "4.0.538",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

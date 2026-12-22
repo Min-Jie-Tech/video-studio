@@ -1,0 +1,6 @@
+[
+ { "role": "shimmer", "name": "glass-ripple", "prompt": "glassy digital shimmer ripple, bright crystalline sparkle spreading outward, clean futuristic UI, no drums", "duration": 0.9, "seeds": [1, 2, 3] },
+ { "role": "sting", "name": "futuristic-arp", "prompt": "futuristic tech company logo reveal, glassy synth arpeggio rising quickly, digital data blips, clean bright resolve chord, modern software brand, no vocals", "duration": 2.0, "seeds": [1, 2, 3] },
+ { "role": "sting", "name": "digital-bloom", "prompt": "clean digital logo sound, single tap click then a bright electronic bloom and sparkling synth notes rising, sleek modern app brand, no vocals", "duration": 2.0, "seeds": [1, 2, 3] },
+ { "role": "sting", "name": "hi-tech-chime", "prompt": "hi-tech interface logo chime, crisp digital bleeps cascading upward into a shimmering synth chord, minimal and premium, no vocals", "duration": 2.0, "seeds": [1, 2, 3] }
+]

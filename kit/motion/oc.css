@@ -1,0 +1,113 @@
+/* OneClick 動畫元件的樣子（2026-11-23）。顏色、圓角、字級、陰影一律用 tokens.css 的變數，這裡不寫色碼。
+   頁面這樣引用（痛點動畫在 episodes/<單集>/pain/ 底下）：
+     <link rel="stylesheet" href="../../../kit/motion/tokens.css">
+     <link rel="stylesheet" href="../../../kit/motion/oc.css">
+     <script src="../../../kit/motion/tokens.js"></script>
+     <script src="../../../kit/motion/oc.js"></script>
+   元件清單和用法見 kit/README.md「品牌設計系統」，長相見樣式板 kit/motion/board.html。 */
+
+* { box-sizing: border-box; margin: 0; }
+body.oc-stage { width: 1080px; height: 1920px; overflow: hidden; position: relative; background: var(--oc-role-stage); font-family: var(--oc-font); color: var(--oc-role-text); }
+.oc-abs { position: absolute; }
+.oc-latin { font-family: var(--oc-font-latin); font-weight: 800; }
+
+/* 背景點綴：左上天空藍大圓、右下霜白圓環（每支痛點動畫都一樣） */
+.oc-blob1 { left: -220px; top: 80px; width: 720px; height: 720px; border-radius: 50%; background: var(--oc-role-soft); opacity: .55; }
+.oc-blob2 { right: -260px; top: 1080px; width: 620px; height: 620px; border-radius: 50%; border: 70px solid var(--oc-frost); }
+
+/* 橫式舞台（橫式教學片的標題卡、章節卡，2026-11-24）：body 加 class oc-wide；點綴和轉場圓圈的位置跟著換 */
+body.oc-stage.oc-wide { width: 1920px; height: 1080px; }
+.oc-wide .oc-blob1 { left: -200px; top: -180px; width: 640px; height: 640px; }
+.oc-wide .oc-blob2 { right: -220px; top: 620px; width: 560px; height: 560px; }
+.oc-wide .oc-wipe { left: 960px; top: 540px; }
+
+/* 深色舞台（橫式品牌介紹片，2026-12-01，DESIGN.md 14.9）：OC.stage({ wide: true, dark: true })。
+   底下墊深色動態背景（brand/motion/bg-loop-16x9-dark.mp4 的影格），字改白色、強調字天空藍（同 .oc-kin.on-video 的規則：
+   深底上天空藍對比夠，可以當強調字）；單元標籤改主色底；轉場第二個圓改深色，轉完還是深底。 */
+body.oc-stage.oc-dark { background: var(--oc-ink); color: var(--oc-white); }
+.oc-dark .oc-blob1, .oc-dark .oc-blob2 { display: none; }
+.oc-dark .oc-title { color: var(--oc-white); }
+.oc-dark .oc-title em { color: var(--oc-sky); }
+.oc-dark .oc-label { color: var(--oc-pale); }
+.oc-dark .oc-wipe.b { background: var(--oc-ink); }
+.oc-dark .oc-wipe.b.to-light { background: var(--oc-cloud); }   /* 最後接到亮色的品牌結尾 */
+
+/* ── 字卡、標籤 ── */
+/* 大標題（標題卡、章節卡）：深藍字，<em> 包起來的字用主色 */
+.oc-title { font-size: var(--oc-fs-title); color: var(--oc-role-text); line-height: 1.15; white-space: nowrap; z-index: 9; }
+.oc-title em { font-style: normal; color: var(--oc-role-accent); }
+/* 步驟卡（章節預告）：白卡＋左邊的編號＋標題，「」裡的字用主色 */
+.oc-step { display: flex; align-items: center; gap: 30px; background: var(--oc-role-surface); border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-mid); padding: 26px 44px 30px 30px; white-space: nowrap; z-index: 10; }
+.oc-step .n { font-family: var(--oc-font-latin); font-weight: 800; font-size: 44px; color: var(--oc-white); background: var(--oc-role-accent); width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+.oc-step .t { font-size: var(--oc-fs-tag); color: var(--oc-role-text); }
+.oc-step .s { font-size: var(--oc-fs-body); color: var(--oc-role-text-muted); margin-top: 2px; }
+
+.oc-chip { font-size: var(--oc-fs-chip); background: var(--oc-role-device); color: var(--oc-white); padding: 10px 38px 18px; border-radius: var(--oc-r-chip); white-space: nowrap; box-shadow: var(--oc-shadow-mid); z-index: 15; }
+.oc-chip.teal { background: var(--oc-role-accent); }
+.oc-tag { font-size: var(--oc-fs-tag); color: var(--oc-white); background: var(--oc-role-alert); padding: 8px 30px 12px; border-radius: var(--oc-r-pill); white-space: nowrap; box-shadow: 0 10px 24px rgba(var(--oc-alert-rgb), .35); z-index: 16; }
+.oc-name { font-size: var(--oc-fs-name); background: var(--oc-role-device); color: var(--oc-white); padding: 6px 26px 12px; border-radius: var(--oc-r-pill); white-space: nowrap; box-shadow: 0 10px 24px rgba(var(--oc-navy-rgb), .25); z-index: 9; }
+.oc-name.teal { background: var(--oc-role-accent); }
+.oc-label { font-size: var(--oc-fs-name); background: var(--oc-role-soft); color: var(--oc-navy); padding: 6px 26px 12px; border-radius: var(--oc-r-pill); white-space: nowrap; z-index: 9; }
+.oc-counter { font-family: var(--oc-font-latin); font-weight: 800; font-size: 40px; color: var(--oc-navy); background: var(--oc-white); padding: 6px 22px 8px; border-radius: var(--oc-r-pill); box-shadow: var(--oc-shadow-low); z-index: 9; }
+.oc-counter b { color: var(--oc-role-accent); }
+
+/* ── 視窗（電腦上的一般視窗：試算表、資料夾、文件） ── */
+.oc-window { background: var(--oc-role-surface); border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-high); overflow: hidden; }
+.oc-tb { height: 78px; background: var(--oc-role-device); color: var(--oc-white); font-size: var(--oc-fs-body); display: flex; align-items: center; gap: 12px; padding: 0 26px; white-space: nowrap; }
+.oc-tb i { width: 18px; height: 18px; border-radius: 50%; background: var(--oc-role-soft); display: inline-block; flex: none; }
+
+/* 試算表（一般的格線，不是任何軟體的樣式） */
+.oc-grid { display: grid; font-size: 26px; }
+.oc-grid > div { height: 64px; border-right: 2px solid var(--oc-role-line); border-bottom: 2px solid var(--oc-role-line); padding: 14px 12px; white-space: nowrap; overflow: hidden; }
+.oc-grid > div.h { background: var(--oc-role-surface-alt); color: var(--oc-role-text-muted); }
+.oc-grid > div.n { text-align: right; font-family: var(--oc-font-latin); font-weight: 700; }
+.oc-grid > div.tot { background: var(--oc-cloud); }
+.oc-grid > div.sel { outline: 5px solid var(--oc-role-accent); outline-offset: -5px; }
+
+/* 文件、PDF、紙本 */
+.oc-doc { background: var(--oc-role-surface); border-radius: var(--oc-r-doc); box-shadow: var(--oc-shadow-high); padding: 40px 38px; transform-origin: 50% 50%; }
+.oc-doc h2 { font-size: 46px; letter-spacing: 6px; font-weight: normal; }
+.oc-doc .ln { height: 20px; border-radius: 10px; background: var(--oc-role-line); margin: 20px 0; }
+.oc-doc .badge { position: absolute; right: 26px; top: 26px; background: var(--oc-role-device); color: var(--oc-white); font-size: 28px; padding: 4px 18px 8px; border-radius: 12px; }
+.oc-doc .tot { margin-top: 30px; font-size: 32px; display: flex; justify-content: space-between; border-top: 5px solid var(--oc-navy); padding-top: 16px; }
+.oc-doc .sign { margin-top: 60px; font-size: 26px; color: var(--oc-role-text-muted); border-bottom: 4px solid var(--oc-navy); padding-bottom: 10px; }
+.oc-hand { font-family: var(--oc-font-hand); color: var(--oc-role-pen); font-size: 50px; line-height: 1; white-space: nowrap; }
+.oc-stamp { border: 14px solid var(--oc-role-alert); border-radius: 26px; color: var(--oc-role-alert); font-size: 120px; line-height: 150px; padding: 0 40px; letter-spacing: 24px; background: rgba(var(--oc-white-rgb), .35); z-index: 17; white-space: nowrap; }
+
+/* 資料夾、檔案 */
+.oc-fold { display: flex; align-items: center; gap: 12px; height: 74px; padding: 0 10px; border-radius: 14px; font-size: 24px; white-space: nowrap; }
+.oc-fold .fi { width: 44px; height: 34px; border-radius: 6px; background: var(--oc-role-accent); position: relative; flex: none; }
+.oc-fold .fi::before { content: ''; position: absolute; left: 0; top: -8px; width: 20px; height: 12px; border-radius: 5px 5px 0 0; background: var(--oc-role-accent); }
+.oc-fold.on { background: var(--oc-role-soft); }
+
+/* ── 手機（一般的聊天畫面，品牌色，不是任何通訊軟體的樣式） ── */
+.oc-phone { width: 500px; height: 1000px; background: var(--oc-role-device); border-radius: var(--oc-r-phone); padding: 22px; box-shadow: var(--oc-shadow-high); transform-origin: 50% 50%; }
+.oc-screen { width: 100%; height: 100%; background: var(--oc-role-surface-alt); border-radius: calc(var(--oc-r-phone) - 20px); overflow: hidden; position: relative; }
+.oc-bar { position: absolute; left: 0; right: 0; top: 0; height: 130px; background: var(--oc-role-surface); display: flex; align-items: flex-end; padding: 0 30px 22px; font-size: 32px; gap: 16px; z-index: 2; box-shadow: var(--oc-shadow-low); white-space: nowrap; }
+.oc-bar i { width: 52px; height: 52px; border-radius: 50%; background: var(--oc-role-soft); display: inline-block; flex: none; }
+.oc-feed { position: absolute; left: 0; right: 0; bottom: 30px; padding: 0 22px; display: flex; flex-direction: column; gap: 18px; }
+.oc-who { display: flex; align-items: center; gap: 10px; font-size: 20px; color: var(--oc-role-text-muted); margin-bottom: -10px; }
+.oc-who i { width: 34px; height: 34px; border-radius: 50%; background: var(--oc-navy); display: inline-block; }
+.oc-bub { max-width: 82%; padding: 14px 24px 18px; border-radius: var(--oc-r-bubble); font-size: var(--oc-fs-body); background: var(--oc-role-surface); align-self: flex-start; box-shadow: var(--oc-shadow-low); transform-origin: 0 100%; }
+.oc-bub.me { align-self: flex-end; background: var(--oc-role-accent); color: var(--oc-white); transform-origin: 100% 100%; }
+.oc-bub.pic { padding: 8px; }
+.oc-bub.file { display: flex; gap: 14px; align-items: center; font-size: 24px; line-height: 1.25; }
+.oc-bub.file .ic { flex: none; width: 62px; height: 76px; border-radius: 10px; background: var(--oc-white); color: var(--oc-navy); font-size: 18px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; }
+.oc-ph { background-size: cover; background-position: center; border-radius: 12px; background-color: var(--oc-role-line-strong); }
+
+/* ── 小道具 ── */
+.oc-mag { width: 170px; height: 170px; border-radius: 50%; border: 22px solid var(--oc-navy); background: rgba(var(--oc-sky-rgb), .5); z-index: 14; }
+.oc-mag::after { content: ''; position: absolute; left: 118px; top: 128px; width: 90px; height: 26px; border-radius: 13px; background: var(--oc-navy); transform: rotate(45deg); }
+.oc-cursor { width: 52px; height: 72px; z-index: 20; left: 0; top: 0; }
+.oc-wipe { left: 540px; top: 960px; width: 20px; height: 20px; margin: -10px; border-radius: 50%; z-index: 30; opacity: 0; }
+.oc-wipe.a { background: var(--oc-role-accent); }
+.oc-wipe.b { background: var(--oc-role-stage); z-index: 31; }
+
+/* ── 真人模板用（DESIGN.md 14.6）：圍著人彈出的卡片、左右對照卡 ── */
+.oc-card { background: var(--oc-role-surface); border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-high); padding: 12px; z-index: 12; }
+.oc-card .media { width: 100%; height: 100%; border-radius: calc(var(--oc-r-window) - 8px); background-size: cover; background-position: center top; background-color: var(--oc-frost); overflow: hidden; }
+.oc-card .oc-card-cap { position: absolute; left: 50%; bottom: -26px; transform: translateX(-50%); }
+.oc-compare-label { font-size: 34px; color: var(--oc-role-text-muted); white-space: nowrap; }
+.oc-compare-label.now { color: var(--oc-role-accent); font-size: 44px; }
+/* 深色舞台上，白底的視窗、手機聊天、卡片裡面還是深藍字 */
+.oc-dark .oc-window, .oc-dark .oc-phone .oc-screen, .oc-dark .oc-doc { color: var(--oc-role-text); }

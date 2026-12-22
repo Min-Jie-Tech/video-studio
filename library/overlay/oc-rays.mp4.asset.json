@@ -1,0 +1,34 @@
+{
+ "id": "lib:overlay/oc-rays.mp4",
+ "rel": "overlay/oc-rays.mp4",
+ "category": "overlay",
+ "type": "video",
+ "name": "oc-rays.mp4",
+ "tags": [
+  "halo",
+  "oc",
+  "overlay",
+  "rays",
+  "亮點",
+  "光芒",
+  "光芒爆發",
+  "可循環",
+  "品牌光效",
+  "放射"
+ ],
+ "addedAt": "2026-11-27T03:29:57.541Z",
+ "durationMs": 3000,
+ "width": 1080,
+ "height": 1920,
+ "alpha": false,
+ "license": {
+  "source": "自製（kit/fx/overlays.html 程式產生）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "recordedAt": "2026-11-27"
+ },
+ "note": "光芒爆發：柔和的光束從人頭附近放射、慢慢轉（3 秒可循環）。講到重點、亮點、結果出來時疊在人物或卡片後面感。 黑底，studio 會自動用 screen 疊上去（黑色消失）。2026-11-27 學 references/SaveClip.App_… 的 20 種特效做的；改樣子改 kit/fx/overlays.html 再重算。"
+}

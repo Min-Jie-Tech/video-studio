@@ -1,0 +1,21 @@
+# 專有名詞：轉錄時當作提示詞，校字時當作正確寫法
+terms:
+  - Claude
+  - Claude Code
+  - MCP
+  - Remotion
+  - YouTube
+  - OneClick
+  - LINE
+  - Excel
+  - PDF
+  - Email
+
+# 常見錯字：錯 → 對（校字時使用，只改字不改時間）
+corrections:
+  克勞德: Claude
+
+# 發音字典（配音用）：詞 → 換成這個寫法再念。
+# 全大寫的英文會被念成一個一個字母，品牌名要寫成一般大小寫。
+pronunciation:
+  LINE: Line

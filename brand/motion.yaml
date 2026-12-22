@@ -1,0 +1,103 @@
+# OneClick 動態規格（2026-11-23）：痛點動畫、真人模板的卡片、首圖、樣式板共用。
+# 顏色、字型、logo 在 brand/style.yaml 的 brand_kit；這份管「怎麼動、長什麼形狀」。
+# 改了這份或 brand_kit，跑一次：uv run --project kit python kit/brand_tokens.py（重新產生 kit/motion/tokens.css、tokens.js）
+# 元件在 kit/motion/（oc.css、oc.js），用法見 kit/README.md「品牌設計系統」；樣式板 kit/motion/board.html。
+
+# ── 顏色怎麼用（色票本身在 brand_kit.colors）──
+color_roles:
+  stage: "@cloud"            # 動畫的底色
+  text: "@navy"              # 字
+  text_muted: "@muted"       # 次要字（欄位名稱、檔名）
+  line: "@haze"              # 表格線、分隔線、文件的灰條
+  line_strong: "@pale"       # 比較明顯的框線
+  surface: "@white"          # 視窗、文件、對話泡泡
+  surface_alt: "@frost"      # 表頭、手機螢幕底
+  device: "@navy"            # 手機外框、視窗標題列
+  accent: "@teal"            # 主角、「我」的訊息、強調標籤、轉場圓
+  soft: "@sky"               # 點綴（大圓、頭像、選取、螢光筆底）；不能當字的顏色
+  alert: "@alert"            # 情境色：只用在痛點動畫的警示標籤、作廢章
+  pen: "@pen_ink"            # 情境色：只用在痛點動畫的手寫字、簽名
+scene_only: [alert, pen_ink]   # 這兩個顏色出現在痛點動畫以外的地方，品檢就不過
+
+# ── 形狀 ──
+radius:                       # px（1080×1920 畫布）
+  pill: 999                   # 標籤、名牌
+  chip: 28                    # 大字卡
+  window: 24                  # 視窗、卡片
+  doc: 18                     # 文件、照片
+  bubble: 26                  # 對話泡泡
+  phone: 70                   # 手機外框（螢幕 50）
+shadow:                       # 陰影一律用深藍（navy）帶透明度，不用黑色
+  low: "0 6px 14px rgba(18,50,74,.08)"
+  mid: "0 16px 36px rgba(18,50,74,.30)"
+  high: "0 30px 80px rgba(18,50,74,.30)"
+
+# ── 字級（px）──
+type:
+  title: 104                  # 大標題（橫式教學片的標題卡、章節卡，2026-11-24）
+  chip: 60                    # 大字卡（重點句）
+  tag: 50                     # 警示標籤
+  name: 40                    # 名牌（聊天室名稱、人名）
+  body: 30                    # 視窗、文件、對話裡的字
+  small: 22                   # 檔名、欄位名稱
+
+# ── 時間（秒）與緩動 ──
+ease:                         # 只用這三種；名稱對應 kit/motion/oc.js 的 OC.ease
+  out: cubic-out              # 進場、移動到定位
+  inout: cubic-in-out         # 鏡頭、整群移動、游標
+  back: { overshoot: 2.2 }    # 彈出（字卡、標籤、卡片），會稍微超過再回來
+duration:
+  pop: 0.28                   # 字卡、標籤、卡片彈出
+  enter: 0.22                 # 訊息、照片進場
+  move: 0.35                  # 物件移位
+  exit: 0.12                  # 消失（要快）
+  wipe: 0.24                  # 結尾品牌色圓圈轉場（teal 圓先蓋、cloud 圓再蓋，接到真的系統畫面）
+  stagger: 0.06               # 一排東西依序出現的間隔
+wiggle: { deg: 1.5, hz: 1.3 } # 字卡停留時的輕微晃動（最多 ±1.5 度）
+
+# ── 畫面節奏 ──
+rhythm:
+  new_element_every: [1.0, 1.5]   # 每 1–1.5 秒要有新東西進來（參考 references/2026-11-23-真人IG參考）
+  max_chips_on_screen: 2          # 同時最多兩張字卡
+
+# ── 音效（2026-11-23，音效研究第 0 階段；研究在 reports/短影音音效工具研究.md）──
+# 一個聲音只有一個意思；素材庫的音效在 *.asset.json 的 sfx.roles 標用途。
+# 設定值寫 role:tap（從素材庫同用途的音輪流挑）或 lib:sfx/xxx.wav（指定檔案）。
+sfx:
+  pop: role:pop                   # 卡片、字卡彈出
+  tap: role:tap                   # 畫面上的點擊（和點擊波紋同一格）
+  wipe: role:whoosh               # 轉場、換版型（峰值對齊轉場中點）
+  success: role:ding              # 送出、完成（招牌音 library/sfx/oc/ding-01.wav）
+  logo: role:sting                # 結尾 logo（招牌音，畫面同時要有 OneClick）；還沒有，第 2 階段用本機 Stable Audio 或 earshot 做
+sfx_roles:                        # 用途清單：音量是「混音後的峰值比人聲峰值低多少 dB」
+  functional: { roles: [tap, type, notify, shutter], below_voice_db: [15, 20] }   # 功能音：聽得到但不搶話
+  accent: { roles: [pop, whoosh, swipe, ding, impact, riser, glitch], below_voice_db: [6, 10] }   # 標點音
+  signature: { roles: [sting], below_voice_db: [0, 6] }    # 只有 logo 那一刻可以接近人聲
+sfx_timing:                       # 人對「聲音早到」比「晚到」敏感約三倍（ITU：早 45 ms、晚 125 ms 就察覺）
+  early_max_frames: 1             # 點擊、彈出、叮、重擊：最多比畫面早 1 格
+  late_max_frames: 2              # 最多晚 2 格
+  whoosh_max_s: 0.5               # 咻不超過轉場長度；短影音 0.3 秒內最好
+  riser_s: [1.0, 1.5]             # 上升音準確停在揭曉那一格
+sfx_variation:
+  no_repeat: true                 # 同用途不連續兩次用同一個檔（招牌音除外）
+  gain_jitter_db: 1.5             # 非招牌音每次音量隨機 ±1.5 dB
+  pitch_jitter: 0.05              # 音高 ±5%（有音高的 tonal 音收窄到 ±2%）；音訊項目支援播放速率後才生效
+sfx_density:
+  max_per_edit_point: 2           # 同一個剪接點最多兩個音效
+  accent_min_gap_s: 1.5           # 裝飾性音效之間至少隔 1.5 秒（點擊這種功能音不算）
+sfx_mix:
+  highpass_hz: 150                # 手機喇叭放不出 300–500 Hz 以下；純低頻的「碰」在手機上幾乎聽不到
+  mono: true
+# ── 第二批元件配什麼音效（2026-11-27）──
+fx_sfx:
+  checklist: role:tap        # 每打一個勾
+  tierList: role:swipe       # 長條長出來
+  growth: role:riser         # 數字往上跳（停在最後的數字）
+  orbit: role:pop            # 關鍵字彈出
+  notifStack: role:notify    # 每則通知
+  ring: role:ding            # 到 100%
+  beforeAfter: role:whoosh   # 滑桿掃過
+  kinetic: role:pop          # 大標的字掉下來（只配第一個字）
+  followCard: role:tap       # 游標點追蹤
+  commentBox: role:tap       # 按送出
+  overlays: { oc-rays: role:riser, oc-shockwave: role:impact, oc-sparkle: role:ding, oc-speedlines: role:whoosh }

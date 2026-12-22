@@ -1,0 +1,43 @@
+{
+ "id": "lib:sfx/oc/ding-01.wav",
+ "rel": "sfx/oc/ding-01.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "ding-01.wav",
+ "tags": [
+  "ding",
+  "sfx",
+  "叮",
+  "品牌音效包",
+  "成功",
+  "提示"
+ ],
+ "addedAt": "2026-11-23T05:06:55.160Z",
+ "durationMs": 817,
+ "lufs": -34.8,
+ "peakDb": -6,
+ "hitMs": 0,
+ "sfx": {
+  "roles": [
+   "ding"
+  ],
+  "variantGroup": "ding",
+  "signature": true,
+  "segment": "any",
+  "template": "any",
+  "tonal": true
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "JulesV4",
+  "url": "https://freesound.org/people/JulesV4/sounds/615949",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Ding Effect.wav」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

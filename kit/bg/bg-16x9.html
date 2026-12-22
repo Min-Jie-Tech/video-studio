@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="size" content="1920x1080">
+<!-- OneClick 動態背景・橫式 1920×1080（橫式教學片用，2026-11-24；元素和直式 bg.html 一樣，只是位置排在四個角，操作畫面卡片在中間）。
+     直式的 bg.html 改了樣子，這份也要跟著改。
+     OneClick 動態背景（無縫循環）：雲白底、慢慢漂的「O」圓環和天空藍圓點（logo 的元素）、斜著移動的點陣、偶爾泛起的點擊漣漪。
+     顏色淡，讓上面的操作畫面、字幕是主角。window.render(t, L)：t 秒，L 循環長度（預設 10 秒，t 和 t+L 長得一樣）。 -->
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; position: relative; background: linear-gradient(180deg, #F5F8F9 0%, #F5F8F9 25%, #EAF1F2 100%); }
+.abs { position: absolute; }
+#dots { inset: -60px; background-image: radial-gradient(circle, rgba(18,50,74,.11) 3px, transparent 3.5px); background-size: 60px 60px; }
+.ring { border-radius: 50%; border-style: solid; }
+.dot { border-radius: 50%; background: #BFE5EC; }
+.ripple { border-radius: 50%; border: 9px solid #007C8A; }
+</style>
+<body>
+<div class="abs" id="dots"></div>
+<div class="abs ring" id="r1"></div><div class="abs dot" id="d1"></div>
+<div class="abs ring" id="r2"></div><div class="abs dot" id="d2"></div>
+<div class="abs ring" id="r3"></div>
+<div class="abs ring" id="r4"></div><div class="abs dot" id="d4"></div>
+<div class="abs ripple" id="p1"></div><div class="abs ripple" id="p2"></div><div class="abs ripple" id="p3"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+// 圓環：[中心x, 中心y, 半徑, 環寬, 顏色, 繞圈半徑, 相位]；每個循環剛好繞一圈，所以接得起來
+const RINGS = [
+  ['r1', 1790, 110, 250, 68, 'rgba(191,229,236,.85)', 40, 0.0],
+  ['r2', 90, 990, 280, 76, 'rgba(200,216,222,.75)', 46, 0.35],
+  ['r3', 1860, 860, 170, 46, 'rgba(200,216,222,.6)', 30, 0.6],
+  ['r4', 110, 190, 120, 34, 'rgba(191,229,236,.75)', 26, 0.8],
+];
+// logo 的圓點：跟著某個圓環，在右上方
+const DOTS = [['d1', 'r1', 0.78, 62], ['d2', 'r2', 0.70, 70], ['d4', 'r4', 0.74, 34]];
+// 點擊漣漪：[x, y, 在循環中的哪個時間點（0–1）]
+const RIPPLES = [['p1', 1790, 110, 0.12], ['p2', 90, 990, 0.47], ['p3', 110, 190, 0.8]];
+const pos = {};
+window.render = (t, L = 10) => {
+  const u = (t % L) / L;                 // 0–1 的循環進度
+  const TAU = Math.PI * 2;
+  $('dots').style.transform = `translate(${u * 60}px, ${-u * 60}px)`;
+  RINGS.forEach(([id, cx, cy, r, bw, color, orbit, ph]) => {
+    const a = TAU * (u + ph);
+    const x = cx + Math.cos(a) * orbit, y = cy + Math.sin(a) * orbit * 0.7;
+    const s = 1 + 0.04 * Math.sin(TAU * (u * 2 + ph));
+    pos[id] = [x, y, r * s];
+    Object.assign($(id).style, { left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, borderWidth: `${bw}px`, borderColor: color, transform: `scale(${s})` });
+  });
+  DOTS.forEach(([id, ring, ang, size]) => {
+    const [x, y, r] = pos[ring];
+    const a = -TAU * 0.125 + Math.sin(TAU * u) * 0.06;  // 右上方 45 度附近輕輕晃
+    const dx = x + Math.cos(a) * r * ang * 1.25, dy = y + Math.sin(a) * r * ang * 1.25;
+    const bob = Math.sin(TAU * (u * 2)) * 6;
+    Object.assign($(id).style, { left: `${dx - size / 2}px`, top: `${dy - size / 2 + bob}px`, width: `${size}px`, height: `${size}px` });
+  });
+  RIPPLES.forEach(([id, x, y, at]) => {
+    let k = (u - at + 1) % 1;            // 從 at 開始的進度
+    const dur = 0.16;                     // 一次漣漪佔循環的 16%
+    const on = k < dur ? k / dur : 1;
+    const R = 40 + on * 260;
+    Object.assign($(id).style, { left: `${x - R}px`, top: `${y - R}px`, width: `${2 * R}px`, height: `${2 * R}px`, opacity: on < 1 ? 0.5 * (1 - on) : 0 });
+  });
+};
+render(0);
+</script>

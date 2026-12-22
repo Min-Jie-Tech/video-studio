@@ -1,0 +1,22 @@
+{
+ "id": "lib:lut/oneclick-bright.cube",
+ "rel": "lut/oneclick-bright.cube",
+ "category": "lut",
+ "type": "lut",
+ "name": "oneclick-bright.cube",
+ "tags": [
+  "lut",
+  "oneclick",
+  "亮色",
+  "通透",
+  "偏冷",
+  "品牌"
+ ],
+ "addedAt": "2026-10-26T08:14:27.231Z",
+ "license": {
+  "source": "自製（品牌調色）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-26"
+ }
+}

@@ -1,0 +1,106 @@
+# 這個專案會推上 GitHub、在別台電腦或給同事用。只放程式、模板、規則、文件；
+# 素材、成品、金鑰、個人錄影都不進版本控制（各台電腦自己產生，或照 docs/SETUP.md 重新取得）。
+
+# 套件、建置、快取
+node_modules/
+studio/.run/
+studio/web/dist/
+studio/.cache/
+media-ai/.venv/
+voice-local/.venv/
+kit/.venv/
+__pycache__/
+.DS_Store
+
+# 金鑰（每台電腦自己建，照 voice-cloud/keys.example.env）
+voice-cloud/keys.env
+*.env
+!*.example.env
+
+# studio 專案：裡面記的是這台電腦的素材絕對路徑，各台電腦自己建
+projects/
+
+# 試做的素材和成品（有使用者的錄影、測試音檔）
+samples/
+voice-cloud/out/
+voice-cloud/share/
+voice-local/blind/
+
+# 單集：只留稿子、設定、報告文字；錄影、配音、成品不上傳
+episodes/*/footage/
+episodes/**/*.mp4
+episodes/**/*.mov
+episodes/**/*.MOV
+episodes/**/*.wav
+episodes/**/*.m4a
+episodes/**/*.mp3
+episodes/**/*.png
+episodes/**/*.jpg
+episodes/*/publish/
+!episodes/**/qa/*.md
+!episodes/**/qa/*.json
+
+# 素材庫的音樂原檔（Pixabay 授權不允許原檔轉散布）；授權和網址記在 .asset.json，照 docs/SETUP.md 重新下載
+library/music/*.mp3
+library/music/*.wav
+library/music/*.m4a
+!library/music/*.asset.json
+# 自製的 CC0 測試音樂（numpy／ffmpeg 合成，不可發布）可以留著
+!library/music/test-beat.wav
+!library/music/demo-*.wav
+
+# 本機 Claude Code 設定
+.claude/settings.local.json
+
+# 樣式板的動畫版（kit/motion/board.html 重算就有；board.png 留著當核准過的樣子）
+kit/motion/board.mp4
+
+# 本機音效產生（模型在 Hugging Face 快取，不在專案裡）
+sfx-local/.venv/
+sfx-local/out/
+
+kit/motion/board-fx.mp4
+
+kit/segment/.bin/
+
+# 單集的中間檔（去背遮罩快取等，kit/render-talk.mjs 產生）
+episodes/*/work/
+
+# 客戶的店家明細（店名、地址）：只在這台電腦，影片和 GitHub 只用彙總數字（DESIGN.md 14.11）
+episodes/*/data/private/
+
+# 錄製過程的探索紀錄、日誌、中間清單（有示範站的分享連結、這台電腦的路徑；正式的錄製腳本在 record/ 上一層，會進 GitHub）
+episodes/**/explore/
+episodes/**/*.log
+episodes/**/*.ffconcat
+# 假鏡頭影片（攝影機畫面）
+episodes/**/*.y4m
+
+# 參考影片是別人的作品：只留分析文字，畫面截圖、逐字稿、畫面文字不上傳
+references/**/*.jpg
+references/**/*.png
+references/**/ocr.json
+references/**/transcript.json
+
+# 給使用者試看、試聽的成品
+reports/**/*.mp4
+reports/**/*.mp3
+
+# ── 公開的 GitHub 版本（使用者 2026-12-22 決定）：只放工具、模板、文件；單集、客戶資料、內部研究都留在本機 ──
+episodes/
+references/
+reports/
+research_notes/
+# 風格包、配音設定：只放共用的，客戶的留在本機
+packs/*/
+!packs/oneclick-*/
+!packs/framed-talk/
+!packs/2026-q4-kinetic/
+voice-cloud/*-voice.json
+!voice-cloud/brand-voice.json
+# 決策紀錄、客戶片的規格細節（完整版 DESIGN.md 也在這裡）
+docs/internal/
+# 這台電腦的示範環境（各台電腦自己建）
+.claude/launch.json
+# 標竿片的抽圖：有示範系統的分享 QR code
+kit/reference/

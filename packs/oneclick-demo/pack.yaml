@@ -1,0 +1,25 @@
+# OneClick 示範片：系統、APP 操作的功能介紹片固定用這包。
+# 畫面先用 kit/compose.py 排好（動態品牌背景＋放大的操作畫面卡片，佔畫面 y 190–1330），studio 用全螢幕版型放；
+# 字幕放在操作畫面下面（position_y 0.79），不套調色（操作畫面的顏色要和真的系統一樣）；結尾是 OneClick logo 動畫＋slogan＋CTA。
+pack:
+  name: OneClick 示範片
+  description: 動態品牌背景、放大的操作畫面（kit/compose.py）；白字深藍描邊大字幕放在畫面下方；結尾 logo 動畫，CTA 每支換留言關鍵字；不調色；不放角落 logo（五個平台的安全區上緣 285 剛好是卡片頂端，角落 logo 會壓到操作畫面）
+  era: 2026-11
+
+captions:
+  style: bold
+  text_style: oc_caption
+  highlight: { emphasis: marker }
+  position_y: 0.79           # 操作畫面卡片到 y 1440，字幕放在它下面（約 1460–1580）、平台介面遮擋區（1600 以下）上面
+
+effects:
+  pop: { text_style: oc_pop }
+
+text_templates:
+  headline: { text_style: oc_title }
+  title: { text_style: oc_title, anim: { in: pop } }
+  hook: { text_style: oc_tag, anim: { in: pop } }
+  label: { text_style: oc_sky_tag, anim: { in: from_left } }
+
+project:
+  brand: { outro: true }      # 不放角落 logo：會壓到卡片；品牌靠動態背景和結尾 logo 動畫

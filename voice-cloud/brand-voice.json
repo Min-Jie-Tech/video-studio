@@ -1,0 +1,10 @@
+{
+ "note": "OneClick 影片的旁白聲音（2026-11-14 使用者選定）：Google Gemini 語音念台灣華語（cmn-tw，預覽版），每句給情緒指示。改這裡，之後每支都跟著變。 2026-11-14：使用者覺得太慢（短影音前五秒就會被滑走），改成快節奏，合成後再加速 tempo 倍。",
+ "model": "gemini-2.5-pro-tts",
+ "voice": "Aoede",
+ "language": "cmn-tw",
+ "persona": "You are an energetic young creator from Taiwan making a fast-paced short video for small-business owners. Speak natural Taiwanese Mandarin with a Taiwan accent. Fast, punchy, lively delivery like a popular TikTok creator; keep pauses very short and never drag the ends of sentences. Do not sound like a news announcer or a robot. Read the text exactly as written; do not add or change any words. Pronounce every word clearly.",
+ "pass_score": 0.92,
+ "max_attempts": 4,
+ "tempo": 1.12
+}

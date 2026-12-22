@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="size" content="1920x1080">
+<!-- OneClick 動態背景・橫式深色版 1920×1080（橫式品牌介紹片用，2026-12-01，DESIGN.md 14.9）。
+     放進深色投影片裡播，所以底色用品牌深色（ink → navy），白色的系統畫面卡片、白字才會跳出來。
+     元素和亮色的 bg-16x9.html 一樣（漂的「O」圓環、logo 圓點、斜著移動的點陣、點擊漣漪），位置也一樣排在四個角；
+     顏色只用色票（tokens.css 的 RGB），深底上用天空藍、主色的半透明。亮色版改了樣子，這份也要跟著改。
+     window.render(t, L)：t 秒，L 循環長度（預設 10 秒，t 和 t+L 長得一樣）。
+     算成影片：node kit/render-html.mjs kit/bg/bg-16x9-dark.html 10 brand/motion/bg-loop-16x9-dark.mp4 10 -->
+<link rel="stylesheet" href="../motion/tokens.css">
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; position: relative;
+  background: radial-gradient(ellipse 120% 90% at 50% 40%, var(--oc-navy) 0%, var(--oc-ink) 75%); }
+.abs { position: absolute; }
+#dots { inset: -60px; background-image: radial-gradient(circle, rgba(var(--oc-sky-rgb), .10) 3px, transparent 3.5px); background-size: 60px 60px; }
+#grid { inset: -120px; background-image:
+  linear-gradient(rgba(var(--oc-sky-rgb), .045) 2px, transparent 2px),
+  linear-gradient(90deg, rgba(var(--oc-sky-rgb), .045) 2px, transparent 2px);
+  background-size: 240px 240px; }
+.ring { border-radius: 50%; border-style: solid; }
+.dot { border-radius: 50%; background: var(--oc-sky); }
+.ripple { border-radius: 50%; border: 9px solid var(--oc-sky); }
+</style>
+<body>
+<div class="abs" id="grid"></div>
+<div class="abs" id="dots"></div>
+<div class="abs ring" id="r1"></div><div class="abs dot" id="d1"></div>
+<div class="abs ring" id="r2"></div><div class="abs dot" id="d2"></div>
+<div class="abs ring" id="r3"></div>
+<div class="abs ring" id="r4"></div><div class="abs dot" id="d4"></div>
+<div class="abs ripple" id="p1"></div><div class="abs ripple" id="p2"></div><div class="abs ripple" id="p3"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = getComputedStyle(document.documentElement);
+const rgba = (name, a) => `rgba(${css.getPropertyValue(`--oc-${name}-rgb`).trim()}, ${a})`;
+// 圓環：[中心x, 中心y, 半徑, 環寬, 顏色, 繞圈半徑, 相位]；每個循環剛好繞一圈，所以接得起來
+const RINGS = [
+  ['r1', 1790, 110, 250, 68, rgba('teal', .55), 40, 0.0],
+  ['r2', 90, 990, 280, 76, rgba('teal', .38), 46, 0.35],
+  ['r3', 1860, 860, 170, 46, rgba('sky', .14), 30, 0.6],
+  ['r4', 110, 190, 120, 34, rgba('sky', .18), 26, 0.8],
+];
+// logo 的圓點：跟著某個圓環，在右上方
+const DOTS = [['d1', 'r1', 0.78, 62], ['d2', 'r2', 0.70, 70], ['d4', 'r4', 0.74, 34]];
+// 點擊漣漪：[x, y, 在循環中的哪個時間點（0–1）]
+const RIPPLES = [['p1', 1790, 110, 0.12], ['p2', 90, 990, 0.47], ['p3', 110, 190, 0.8]];
+const pos = {};
+window.render = (t, L = 10) => {
+  const u = (t % L) / L;                 // 0–1 的循環進度
+  const TAU = Math.PI * 2;
+  $('dots').style.transform = `translate(${u * 60}px, ${-u * 60}px)`;
+  $('grid').style.transform = `translate(${-u * 240}px, 0)`;
+  RINGS.forEach(([id, cx, cy, r, bw, color, orbit, ph]) => {
+    const a = TAU * (u + ph);
+    const x = cx + Math.cos(a) * orbit, y = cy + Math.sin(a) * orbit * 0.7;
+    const s = 1 + 0.04 * Math.sin(TAU * (u * 2 + ph));
+    pos[id] = [x, y, r * s];
+    Object.assign($(id).style, { left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, borderWidth: `${bw}px`, borderColor: color, transform: `scale(${s})` });
+  });
+  DOTS.forEach(([id, ring, ang, size]) => {
+    const [x, y, r] = pos[ring];
+    const a = -TAU * 0.125 + Math.sin(TAU * u) * 0.06;  // 右上方 45 度附近輕輕晃
+    const dx = x + Math.cos(a) * r * ang * 1.25, dy = y + Math.sin(a) * r * ang * 1.25;
+    const bob = Math.sin(TAU * (u * 2)) * 6;
+    Object.assign($(id).style, { left: `${dx - size / 2}px`, top: `${dy - size / 2 + bob}px`, width: `${size}px`, height: `${size}px`, opacity: .85 });
+  });
+  RIPPLES.forEach(([id, x, y, at]) => {
+    let k = (u - at + 1) % 1;            // 從 at 開始的進度
+    const dur = 0.16;                     // 一次漣漪佔循環的 16%
+    const on = k < dur ? k / dur : 1;
+    const R = 40 + on * 260;
+    Object.assign($(id).style, { left: `${x - R}px`, top: `${y - R}px`, width: `${2 * R}px`, height: `${2 * R}px`, opacity: on < 1 ? 0.35 * (1 - on) : 0 });
+  });
+};
+render(0);
+</script>

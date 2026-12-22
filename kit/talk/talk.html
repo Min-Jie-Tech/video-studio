@@ -1,0 +1,184 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="size" content="1080x1920">
+<!-- 真人出鏡模板的畫面合成（DESIGN.md 14.6，2026-11-23 第一版）。資料由 kit/render-talk.mjs 填進 window.TALK，不要直接開這頁。
+     人物影片、卡片影片都先由 render-talk.mjs 拆成一張張 jpg，這頁每格換圖（逐格算圖才穩定）。
+     版型 layout：
+       hook     人物滿版＋開場大字（title，可用 \n 換行；第二行用主色）
+       compare  左右對照卡：左小卡「以前的做法」動畫（old：photos-chat-files，見下面 OLD_SCENES），右大卡是人物；進出各 0.35 秒
+       full     人物滿版
+       card     左右兩張卡：系統畫面大卡在 side 那邊（人物手指的方向），人物縮成另一邊的卡（n/of 計數、clip 是拆好的影格）。
+                2026-11-23 測試：人物臉在畫面正中間，旁邊沒有空間放卡片，卡片疊在人物上會蓋到頭，所以改成兩張卡並排
+     widgets（動畫元件第二批，任何段落都能放，2026-11-27）：[{ kind, args, x?, y?, at? }]，kind 是 oc-fx.js 的元件名稱（pill checklist tierList growth orbit notifStack ring beforeAfter kinetic followCard commentBox），
+       args 是元件的參數（照 oc-fx.js 的順序），x、y 是左上角位置（orbit、notifStack 的位置在 args 裡），at 是段落開始後幾秒出現；checklist 可以給 steps: [秒數…] 依序打勾。
+     fx（去背特效，人物滿版的段落用）：text_behind、halo、anime、neon、clone、echo、freeze，參數見 fx.js 開頭；遮罩由 render-talk.mjs 用 kit/segment（macOS Vision）自動產生。
+     安全區：上 285、下 320；y 845 以下右邊 120 是按讚欄。字幕在 studio 預設 y 0.66（約 1267），卡片底部都在 1130 以內，字幕在卡片下面。 -->
+<link rel="stylesheet" href="../motion/tokens.css">
+<link rel="stylesheet" href="../motion/oc.css">
+<link rel="stylesheet" href="../motion/oc-fx.css">
+<style>
+  body.oc-stage { width: 1080px; height: 1920px; }
+  #person { position: absolute; overflow: hidden; background: var(--oc-navy); z-index: 5; }
+  #person img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #oldCard { position: absolute; left: 50px; top: 470px; width: 400px; height: 711px; border-radius: 26px; overflow: hidden; background: var(--oc-cloud); box-shadow: var(--oc-shadow-high); z-index: 6; }
+  #oldScene { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }
+  #oldLabel { z-index: 7; }
+  #sysCard { position: absolute; width: 500px; border-radius: 24px; overflow: hidden; background: #FFFFFF; box-shadow: var(--oc-shadow-high); z-index: 8; border: 6px solid #FFFFFF; }
+  #sysCard img { width: 100%; display: block; }
+  #counter { z-index: 9; }
+  #title { position: absolute; left: 90px; right: 90px; top: 300px; z-index: 9; text-align: center; transform-origin: 50% 0; }
+  #title div { display: inline-block; background: #FFFFFF; border-radius: 34px; padding: 22px 52px 30px; box-shadow: var(--oc-shadow-mid); font-size: 120px; line-height: 1.18; color: var(--oc-navy); }
+  #title em { font-style: normal; color: var(--oc-teal); }
+</style>
+<body class="oc-stage">
+<script src="../motion/tokens.js"></script>
+<script src="../motion/oc.js"></script>
+<script src="../motion/oc-fx.js"></script>
+<script src="fx.js"></script>
+<div class="oc-abs oc-blob1"></div><div class="oc-abs oc-blob2"></div>
+<div id="person"><img id="pimg"></div>
+<div id="oldCard"><div id="oldScene"></div></div>
+<div id="sysCard"><img id="simg"></div>
+<div id="title"><div></div></div>
+<script>
+const T = window.TALK;
+const $ = (id) => document.getElementById(id);
+const { clamp, seg, ease } = OC;
+const FPS = 30;
+const frameUrl = (dir, i) => `${dir}/${String(i + 1).padStart(5, '0')}.jpg`;
+const preload = (src) => { const c = (window.__pre ??= new Map()); if (!c.has(src)) { c.set(src, new Promise((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(im); im.src = src; })); if (c.size > 120) c.delete(c.keys().next().value); } return c.get(src); };
+const loadImg = (img, src) => (img.dataset.src === src ? Promise.resolve() : new Promise((ok) => { img.onload = img.onerror = () => ok(); img.dataset.src = src; img.src = src; }));
+
+// ── 舊做法的小動畫（在 1080×1920 的座標畫，縮小放進左卡）──
+const scene = $('oldScene');
+scene.style.transform = `scale(${400 / 1080})`;
+const OLD_SCENES = {
+  // 工地群組、客戶聊天室一直丟照片 → 一張張改檔名、拖資料夾 → 拿放大鏡找半天
+  'photos-chat-files': (photos) => {
+    const P = (i) => photos[i % photos.length];
+    const chatA = OC.place(OC.phone('工地群組（8）', [
+      { who: '阿明師傅', pic: P(0), w: 300, h: 220 }, { who: '小陳', pic: P(1), w: 300, h: 220 }, { who: '阿明師傅', pic: P(2), w: 300, h: 220 },
+    ], { parent: scene, w: 560, h: 1100 }), 60, 330);
+    const chatB = OC.place(OC.phone('王老闆', [
+      { who: '王老闆', text: '漏水那邊拍給我' }, { me: true, pic: P(3), w: 300, h: 220 }, { me: true, pic: P(0), w: 300, h: 220 },
+    ], { parent: scene, w: 560, h: 1100 }), 460, 500);
+    const names = ['IMG_9936.JPG', 'IMG_9937.JPG', 'IMG_9938.JPG', 'IMG_9939.JPG', 'IMG_9940.JPG', 'IMG_9941.JPG'];
+    const tiles = names.map((n, i) => `<div style="position:absolute;left:${30 + (i % 2) * 450}px;top:${120 + Math.floor(i / 2) * 330}px;width:420px"><div class="oc-ph" style="height:240px;background-image:url(${P(i)})"></div><div class="fn" style="margin-top:10px;font-size:40px;text-align:center;color:var(--oc-muted);white-space:nowrap">${n}</div></div>`).join('');
+    const files = OC.place(OC.win('公司主機 ▸ 施工照片', `<div style="position:relative;height:1100px">${tiles}</div>`, { parent: scene, w: 960, h: 1200 }), 60, 380);
+    const fileName = files.querySelectorAll('.fn')[0];
+    const mag = OC.place(OC.mag({ parent: scene }), 400, 800);
+    mag.style.transform = 'scale(2)';
+    const tag1 = OC.place(OC.tag('一堆！', { parent: scene }), 330, 1520); tag1.style.fontSize = '90px';
+    const tag2 = OC.place(OC.tag('一張張改…', { parent: scene }), 200, 1640); tag2.style.fontSize = '90px';
+    const tag3 = OC.place(OC.tag('翻半天…', { parent: scene }), 300, 1640); tag3.style.fontSize = '90px';
+    // b：每句開始的時間（相對這段），由 talk.json 的 beats 給
+    return (t, b) => {
+      const [b1, b2, b3, end] = b;
+      const out1 = seg(t, b2 - 0.1, b2 + 0.2);
+      OC.enter(chatA, OC.at(t, -1), 0); chatA.style.opacity = 1 - out1;
+      OC.enter(chatB, OC.at(t, b1 + 0.8, 0.3), 300); chatB.style.opacity = clamp(OC.at(t, b1 + 0.8, 0.3) * 2) * (1 - out1);
+      [...chatA.bubbles, ...chatB.bubbles].forEach((x, i) => { const p = OC.at(t, b1 + 0.1 + i * 0.35, 0.22); x.style.opacity = clamp(p * 2); x.style.transform = `scale(${0.6 + 0.4 * OC.ease.back(p)})`; });
+      OC.show(tag1, t, b1 + 1.6, b2 - 0.1, { rot: -6, seed: 1 });
+      const fin = OC.at(t, b2, 0.3), fout = seg(t, end - 0.4, end - 0.1);
+      files.style.opacity = clamp(fin * 2) * (1 - fout * 0.0); files.style.transform = `translateY(${(1 - OC.ease.out(fin)) * 200}px)`;
+      const typing = seg(t, b2 + 0.5, b2 + 1.6);
+      fileName.textContent = t < b2 + 0.5 ? 'IMG_9936.JPG' : '立揚_屋頂_01'.slice(0, Math.round(typing * 9)) + (typing < 1 ? '|' : '.JPG');
+      fileName.style.color = t >= b2 + 0.5 ? 'var(--oc-navy)' : '';
+      OC.show(tag2, t, b2 + 0.9, b3 - 0.1, { rot: 5, seed: 2 });
+      const mg = OC.at(t, b3, 0.25);
+      const q = seg(t, b3, end) * 3;
+      const route = [[300, 600], [700, 900], [300, 1150], [700, 700]];
+      const i0 = Math.min(2, Math.floor(q)), f = ease.inout(q - i0);
+      mag.style.left = `${route[i0][0] + (route[i0 + 1][0] - route[i0][0]) * f}px`; mag.style.top = `${route[i0][1] + (route[i0 + 1][1] - route[i0][1]) * f}px`;
+      mag.style.opacity = clamp(mg * 3);
+      OC.show(tag3, t, b3 + 0.4, Infinity, { rot: -5, seed: 3 });
+    };
+  },
+};
+
+const segs = T.segments;
+const compare = segs.find((s) => s.layout === 'compare');
+const oldUpdate = compare ? OLD_SCENES[compare.old](T.photos) : null;
+const oldLabel = compare ? OC.place(OC.label(compare.label ?? '以前的做法'), 50, 385) : null;
+if (!compare) $('oldCard').style.display = 'none';
+const counter = OC.place(OC.counter(1, 3), 0, 0);
+// 動畫元件（段落的 widgets）：先全部建好，段落外隱藏
+const WIDGETS = [];
+segs.forEach((sg) => (sg.widgets ?? []).forEach((wd) => {
+  const make = OC[wd.kind];
+  if (!make) throw new Error(`沒有這個元件：${wd.kind}（可用的見 oc-fx.js）`);
+  const el = make(...(wd.args ?? []));
+  if (wd.x !== undefined && !['orbit', 'notifStack'].includes(wd.kind)) OC.place(el, wd.x, wd.y ?? 0);
+  if (wd.width) el.style.width = `${wd.width}px`;
+  WIDGETS.push({ el, wd, sg });
+  el.update(-1);
+}));
+const PERSON_FULL = [0, 0, 1080, 1920];
+const rectFor = (x) => (!x || x.layout === 'hook' || x.layout === 'full' ? PERSON_FULL
+  : x.layout === 'compare' ? [480, 300, 550, 978]
+  : x.side === 'left' ? [580, 310, 460, 818] : [40, 310, 460, 818]);
+const lerpRect = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+
+window.render = async (t) => {
+  const si = Math.max(0, segs.findIndex((x) => t >= x.from && t < x.to));
+  const s = segs[si];
+  const fi = Math.min(T.personFrames - 1, Math.round(t * FPS));
+  const jobs = [loadImg($('pimg'), frameUrl(T.personDir, fi))];
+  // 人物的框：每段開頭 0.35 秒從上一段的框移過來
+  const from = rectFor(segs[si - 1]), to = rectFor(s);
+  const k = si === 0 ? 1 : ease.inout(seg(t, s.from, s.from + 0.35));
+  const rect = lerpRect(from, to, k);
+  const cardish = (r) => (r === PERSON_FULL ? 0 : 1);
+  const radius = 28 * (cardish(from) + (cardish(to) - cardish(from)) * k);
+  $('person').style.boxShadow = radius > 0.5 ? 'var(--oc-shadow-high)' : 'none';
+  if (compare) {
+    const inK = OC.at(t, compare.from + 0.2, 0.3), outK = seg(t, compare.to - 0.35, compare.to - 0.1);
+    const vis = t >= compare.from && t < compare.to;
+    $('oldCard').style.display = oldLabel.style.display = vis ? 'block' : 'none';
+    if (vis) {
+      OC.pop($('oldCard'), inK, `scale(${1 - outK})`); $('oldCard').style.opacity = clamp(inK * 3) * (1 - outK);
+      OC.pop(oldLabel, OC.at(t, compare.from + 0.35, 0.3), `rotate(-3deg) scale(${1 - outK})`);
+      oldUpdate(t - compare.from, compare.beats.map((b) => b - compare.from));
+    }
+  }
+  Object.assign($('person').style, { left: `${rect[0]}px`, top: `${rect[1]}px`, width: `${rect[2]}px`, height: `${rect[3]}px`, borderRadius: `${radius}px` });
+  // 開場大字
+  const hook = segs.find((x) => x.layout === 'hook');
+  if (hook && t < hook.to) {
+    const [l1, l2] = hook.title.split('\n');
+    $('title').firstElementChild.innerHTML = `${l1}<br><em>${l2 ?? ''}</em>`;
+    const p = OC.at(t, hook.from + 0.05, 0.3), o = seg(t, hook.to - 0.25, hook.to);
+    OC.pop($('title'), p, `scale(${1 - 0.3 * o})`); $('title').style.opacity = clamp(p * 3) * (1 - o);
+    $('title').style.display = 'block';
+  } else $('title').style.display = 'none';
+  // 系統畫面卡片
+  const card = s.layout === 'card' ? s : null;
+  $('sysCard').style.display = counter.style.display = card ? 'block' : 'none';
+  if (card) {
+    const x = card.side === 'left' ? 40 : 540, y = 380;
+    Object.assign($('sysCard').style, { left: `${x}px`, top: `${y}px` });
+    const p = OC.at(t, card.from + 0.15, 0.3), o = seg(t, card.to - 0.15, card.to);
+    OC.pop($('sysCard'), p, `rotate(${card.side === 'left' ? -2 : 2}deg) scale(${1 - o})`); $('sysCard').style.opacity = clamp(p * 3) * (1 - o);
+    counter.innerHTML = `<b>${String(card.n).padStart(2, '0')}</b> / ${String(card.of).padStart(2, '0')}`;
+    OC.place(counter, x + 20, y - 40); OC.pop(counter, OC.at(t, card.from + 0.12, 0.3), `scale(${1 - o})`);
+    const ci = Math.min(card.frames - 1, Math.max(0, Math.round((t - card.from) * FPS)));
+    jobs.push(loadImg($('simg'), frameUrl(card.dir, ci)));
+  }
+  // 動畫元件
+  for (const { el, wd, sg } of WIDGETS) {
+    const lt = t - sg.from - (wd.at ?? 0);
+    if (t < sg.from || t >= sg.to) { el.update(-1); continue; }
+    if (wd.kind === 'checklist') el.update(lt, (wd.steps ?? []).filter((x) => lt >= x).length + (wd.steps ?? []).reduce((a, x) => a + (lt >= x - 0.25 && lt < x ? (lt - (x - 0.25)) / 0.25 : 0), 0));
+    else el.update(lt);
+    const out = OC.seg(t, sg.to - 0.2, sg.to);
+    if (out > 0) el.style.opacity = String((parseFloat(el.style.opacity || '1') || 1) * (1 - out));
+  }
+  // 去背特效（段落的 fx，見 fx.js）
+  if (T.maskDir) {
+    const last = T.personFrames - 1, pad = (i) => String(Math.min(last, Math.max(0, i)) + 1).padStart(5, '0');
+    jobs.push(TALKFX.render($('person'), s, t, fi, (i) => `${T.personDir}/${pad(i)}.jpg`, (i) => `${T.maskDir}/${pad(i)}.png`, preload));
+  }
+  await Promise.all(jobs);
+  await new Promise((r) => requestAnimationFrame(() => r()));
+};
+</script>

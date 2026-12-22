@@ -1,0 +1,65 @@
+// 區域放大：把「這幾個字」換算成時間軸上的放大區間，以及每一格的縮放和位移。純函式，預覽、輸出、測試共用。
+import { timelineWords } from './captions.ts';
+import { effectSettings } from './effects.ts';
+import { layout } from './ops.ts';
+import type { Project, Transcript } from './types.ts';
+
+export interface FocusSpan {
+  id: string;
+  /** 時間軸影格：start 開始推近，end 拉回完成 */
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  zoom: number;
+  /** 推近、拉回各幾格 */
+  ease: number;
+  from: string;
+  to: string;
+}
+
+export const DEFAULT_FOCUS_EASE_MS = 400;
+
+/** 從講第一個字開始推近，講完最後一個字後拉回；字全部被剪掉的不會出現 */
+export function buildFocus(p: Project, transcripts: readonly Transcript[]): FocusSpan[] {
+  const list = effectSettings(p).focus ?? [];
+  if (!list.length) return [];
+  const placed = timelineWords(p, transcripts);
+  const total = layout(p).at(-1)?.end ?? 0;
+  const out: FocusSpan[] = [];
+  for (const f of list) {
+    const t = transcripts.find((x) => x.words.some((w) => w.id === f.from));
+    if (!t) continue;
+    const a = t.words.findIndex((w) => w.id === f.from);
+    const b = t.words.findIndex((w) => w.id === f.to);
+    const ids = new Set(t.words.slice(a, b + 1).map((w) => w.id));
+    const kept = placed.filter((w) => ids.has(w.id)).toSorted((x, y) => x.start - y.start);
+    if (!kept.length) continue;
+    const ease = Math.max(1, Math.round(((f.easeMs ?? DEFAULT_FOCUS_EASE_MS) / 1000) * p.fps));
+    const start = kept[0]!.start;
+    const end = Math.min(total, Math.max(start + ease * 2, kept.at(-1)!.end + ease));
+    out.push({ id: f.id, start, end, x: f.x, y: f.y, zoom: f.zoom, ease, from: f.from, to: f.to });
+  }
+  return out.toSorted((x, y) => x.start - y.start);
+}
+
+const smooth = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * 某一格的放大：scale 倍率；tx、ty 是位移（畫面寬高的比例，搭配以中心為原點的縮放）。
+ * 放大區域的中心會被限制在畫面內，不會露出畫面外面的黑邊。
+ */
+export function focusAt(frame: number, spans: readonly FocusSpan[]): { scale: number; tx: number; ty: number } {
+  const s = spans.filter((x) => frame >= x.start && frame < x.end).at(-1);
+  if (!s) return { scale: 1, tx: 0, ty: 0 };
+  const k = smooth(Math.min((frame - s.start) / s.ease, (s.end - frame) / s.ease));
+  const scale = 1 + (s.zoom - 1) * k;
+  const half = 0.5 / scale;
+  const clamp = (c: number) => Math.min(1 - half, Math.max(half, c));
+  const cx = clamp(0.5 + (s.x - 0.5) * k);
+  const cy = clamp(0.5 + (s.y - 0.5) * k);
+  return { scale, tx: -scale * (cx - 0.5), ty: -scale * (cy - 0.5) };
+}

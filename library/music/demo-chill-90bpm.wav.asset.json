@@ -1,0 +1,24 @@
+{
+ "id": "lib:music/demo-chill-90bpm.wav",
+ "rel": "music/demo-chill-90bpm.wav",
+ "category": "music",
+ "type": "audio",
+ "name": "demo-chill-90bpm.wav",
+ "tags": [
+  "music",
+  "demo",
+  "測試用",
+  "不可發布"
+ ],
+ "addedAt": "2026-10-26T03:17:45.898Z",
+ "durationMs": 48000,
+ "lufs": -21.4,
+ "peakDb": -1,
+ "hitMs": 21550,
+ "license": {
+  "source": "自製（numpy 合成的測試配樂）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-26"
+ }
+}

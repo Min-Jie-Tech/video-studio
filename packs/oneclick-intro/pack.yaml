@@ -1,0 +1,19 @@
+# OneClick 橫式品牌介紹片（1920×1080，放進投影片裡播；DESIGN.md 14.9，2026-12-01 起）。
+# 畫面先用 HTML 時間軸排好（單集的 intro/intro.html：深色動態背景、真的系統畫面卡片、大字），studio 用全螢幕放，
+# 只加配樂、音效、結尾 logo 動畫。沒有旁白、沒有字幕。
+# 結尾：原本的 logo 動畫＋品牌 slogan（使用者 2026-12-01：照原本的習慣）＋LINE 官方帳號；縮成 3 秒，
+# 不放留言關鍵字卡、游標點擊、追蹤按鈕（投影片上已經有 QR Code）。logo 音用 3 秒版 sting-02。
+pack:
+  name: OneClick 橫式品牌介紹片
+  description: 深色動態背景、真的系統畫面卡片和大字（intro.html 排好）；3 秒結尾：logo 動畫＋slogan＋LINE 官方帳號，沒有留言卡和追蹤
+  era: 2026-12
+
+brand_kit:
+  outro:
+    seconds: 3
+    sound: lib:sfx/oc/sting-02.wav
+    cta: null
+    follow: null
+
+project:
+  brand: { outro: true }      # 不放角落 logo

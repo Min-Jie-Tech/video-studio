@@ -1,0 +1,32 @@
+{
+ "id": "lib:overlay/oc-shockwave.mp4",
+ "rel": "overlay/oc-shockwave.mp4",
+ "category": "overlay",
+ "type": "video",
+ "name": "oc-shockwave.mp4",
+ "tags": [
+  "oc",
+  "overlay",
+  "shockwave",
+  "品牌光效",
+  "強調",
+  "擴散",
+  "衝擊",
+  "震波"
+ ],
+ "addedAt": "2026-11-27T03:28:39.872Z",
+ "durationMs": 1000,
+ "width": 1080,
+ "height": 1920,
+ "alpha": false,
+ "license": {
+  "source": "自製（kit/fx/overlays.html 程式產生）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "recordedAt": "2026-11-27"
+ },
+ "note": "震波擴散：兩道光環從人頭附近擴散（1 秒）。配大數字、爆字、重擊音。 黑底，studio 會自動用 screen 疊上去（黑色消失）。2026-11-27 學 references/SaveClip.App_… 的 20 種特效做的；改樣子改 kit/fx/overlays.html 再重算。"
+}

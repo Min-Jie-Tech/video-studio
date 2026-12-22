@@ -1,0 +1,192 @@
+# 你的剪輯風格（直式短影音）。pacing、shorts、captions、effects 已啟用；最後的區塊在後續里程碑啟用。
+version: 1
+
+format: { width: 1080, height: 1920, fps: 30, fit: fill }   # fill：橫式素材裁切填滿
+
+brand_kit:                   # 品牌：色票、字型、logo。其他地方寫 @名稱 就是引用這裡的顏色（換品牌只改這一區）
+  name: OneClick
+  colors:                    # 來源：oneclick.tw 的品牌色
+    sky: "#BFE5EC"           # 天空藍（logo 圓點）：只當底色、螢光筆底、點綴，不要當字的顏色（白底上對比只有 1.3）
+    teal: "#007C8A"          # 主色：強調字、標籤、按鈕
+    teal_dark: "#005F69"
+    navy: "#12324A"          # 深色：字、描邊
+    ink: "#0B1622"
+    cloud: "#F5F8F9"         # 亮色背景
+    frost: "#EAF1F2"
+    haze: "#DBE7EA"
+    pale: "#C8D8DE"
+    muted: "#566772"         # 次要文字
+    white: "#FFFFFF"
+    # ── 情境色：只用在痛點動畫「以前的做法」，不用在字幕、標題、結尾、系統畫面上的標註（2026-11-23 加，見 brand/motion.yaml）
+    alert: "#E0453A"         # 出錯、麻煩、作廢章、「還有 238 張」這類警示標籤
+    pen_ink: "#1F4FBF"       # 手寫字、簽名的原子筆藍
+  font_latin: { family: Manrope, file: Manrope-Variable.ttf }   # 英文、數字用的字型（中文還是 Noto Sans TC）
+  font_hand: { family: Xingkai TC, fallback: [Kaiti TC, BiauKaiTC] }   # 痛點動畫裡的手寫字（macOS 內建；只用在情境色 pen_ink 的手寫）
+  logo:
+    light: brand/logo/oneclick-light.png        # 白色版：放在影片、深色背景上
+    dark: brand/logo/oneclick-dark.png          # 深色版：放在亮色背景上
+    icon_light: brand/logo/oneclick-icon-light.png
+    icon_dark: brand/logo/oneclick-icon-dark.png
+  frame_background: "@cloud"                    # 框式版型的「品牌色」背景（也可以寫 linear-gradient(180deg, @cloud, @frost)）
+  flash: "@sky"                                 # 閃白轉場、卡點閃白用天空藍
+  watermark: { logo: icon, corner: top-left, size: 0.08, opacity: 0.9 }   # 角落 logo（專案打開才會出現）
+  outro:                                        # 品牌結尾（專案打開才會出現，接在影片最後）
+    style: logo                                 # logo：OneClick logo 動畫（圓點掉下來被點一下 → 漣漪長出 O → 圓點彈回右上 → 字母一個個跳出來）＋slogan＋CTA；card：舊的結尾卡
+    sound: lib:sfx/oc/sting-01.wav              # logo 音（招牌音，2026-11-23 使用者選的明亮科技版）：整段 4.5 秒對準 logo 動畫、卡片、游標點擊、追蹤按鈕；動畫時間改了要用 sfx-local/sting.py 重做
+    sound_gain_db: 2                            # 檔案峰值 -6 dBFS，+2 後比人聲峰值低約 4 dB（招牌音 0–6 dB）
+    seconds: 4.5                                # 追蹤按鈕要看得到 1 秒以上（2026-11-16 審片：3.8 秒時只出現 0.6 秒）；加了 LINE 卡後拉長到 4.5 秒
+    logo_parts: brand/logo/parts/parts.json     # logo 拆成的零件（O、八個字母；圓點用畫的）
+    dot: "@teal"                                # logo 圓點
+    ink: "@navy"
+    slogan: 沒有做不到，只有想不到                 # 「，」後面那半句用主色
+    cta:                                        # 主 CTA：每支片用 project_settings 的 brand.cta.keyword 換關鍵字；沒給關鍵字就只放追蹤
+      text: 留言「{keyword}」
+      sub: 私訊你，一對一示範給你看
+    follow: 追蹤 OneClick
+    line:                                       # 第二個 CTA：加 LINE 官方帳號（2026-11-16 使用者加的；放在留言卡下面，所有片共用）
+      label: 加入 LINE 官方帳號
+      id: "@oneclick.tw"
+    title: 追蹤 OneClick                         # 舊的結尾卡（style: card）用
+    subtitle: 企業數位化，從需求開始
+    background: "@frost"
+    color: "@navy"
+    accent: "@teal"
+
+pacing:
+  max_gap_ms: 250          # 停頓超過就剪（短影音比長片緊）
+  pad_head_ms: 60          # 切點前保留，避免吃字
+  pad_tail_ms: 90          # 切點後保留
+  end_hold_ms: 600         # 最後一個字講完後保留多久（字幕和最後一個字的動畫才不會被切掉）
+  cut_fade_ms: 10          # 每個切點的音訊淡入淡出，避免爆音
+  fillers: [嗯, 呃, 欸, 啊, 那個, 就是說]
+  retake_policy: keep_last_complete   # 同一句講好幾次，保留最後一次完整的
+
+shorts:
+  target_seconds: [20, 45]  # 理想長度區間
+  max_seconds: 60           # 超過就提醒（平台上限：Shorts／Reels 180 秒）
+  hook:
+    within_seconds: 3       # 前 3 秒要讓人停下來
+    prefer: [結論, 數字, 反差, 問句]
+  loop_friendly: true       # 結尾不留長停頓，最後一句盡量能接回開頭
+  # 安全區（平台介面在一般貼文會擋住的地方）：all（全部平台取聯集）、instagram、facebook、tiktok、youtube
+  # 個別專案可以在編輯台預覽上方換平台。數字是第三方量測的約略值，見 studio/src/model/safezone.ts
+  platform: all
+  # 想自己訂的話（會蓋過平台預設）：
+  # safe_zone: { top: 0.06, bottom: 0.17, left: 0.04, right: 0.04, column: { from: 0.45, width: 0.11 } }
+
+captions:
+  style: word_pop           # word_pop 逐字彈跳｜karaoke 正在講的字放大變色｜static 靜態
+  font: Noto Sans TC Black  # 字型檔在 studio/remotion-public/fonts/
+  weight: 900
+  size: 76                  # 字太多時會自動縮小，保持在安全區內
+  color: "#FFFFFF"
+  stroke: { color: "#12324A", width: 10 }   # 2026-11-23：預設改成品牌樣子（原本是黃字黑邊），新的風格包不設定也會是 OneClick 的樣子
+  highlight: { color: "#BFE5EC", max_per_line: 1, emphasis: marker }   # 強調字：天空藍螢光筆底；每頁最多 1 個
+                            # emphasis：color 變色｜marker 螢光筆底｜underline 底線｜pop 放大彈出｜stroke 描邊變色
+  text_style: oc_caption    # 花字樣式（見下方 text_styles）；品牌字幕
+  # anim: from_bottom       # 每頁進場（static、bold、karaoke 用）：pop zoom fade blur from_bottom from_left from_right drop typewriter
+  max_chars_per_line: 10    # 每頁最多幾個字（英數字算半個）
+  pause_break_ms: 450       # 停頓超過就換頁
+  hold_ms: 350              # 最後一個字講完後，字幕多停留多久
+  position_y: 0.66          # 字幕中心在畫面高度的位置（安全區內的中下方）
+  punctuation: strip_trailing   # 不放句尾標點，保留？！
+
+effects:
+  jump_zoom:
+    enabled: true            # 新專案預設開啟；個別專案可在編輯台關閉
+    scales: [1.0, 1.12]      # 同一段素材被剪開的地方，前後交替這兩個縮放，藏住跳接
+    min_clip_ms: 400         # 比這短的片段不換縮放（避免畫面一直跳）
+    anchor_y: 0.4            # 推近的中心（畫面高度比例；臉通常在上半部）
+  pop:                       # 爆字：講到關鍵字時畫面中上方彈出大字
+    size: 150                # 字級（太長會自動縮小）
+    position_y: 0.36         # 中心位置（安全區內的中上方，不和字幕重疊）
+    color: "#BFE5EC"
+    stroke: { color: "#12324A", width: 16 }
+    min_ms: 800              # 最少顯示多久
+    hold_ms: 250             # 最後一個字講完後再停留多久
+    punch: 0.15              # 同時推近鏡頭的幅度（0.15 = 放大 15%）
+    max_per_10s: 1           # Claude 挑爆字的上限：每 10 秒最多 1 個
+    text_style: oc_pop       # 品牌爆字（天空藍字、深藍描邊、白外框）
+
+audio:
+  loudness_lufs: -14         # 輸出時統一響度（各平台建議值）
+  true_peak_db: -1.5          # 目標比平台上限（-1）低一點：轉成 AAC 後峰值會多出 0.1–0.5 dB（2026-11-16 自動品檢抓到 -0.9）
+  bgm:
+    gain_db: -8              # 沒人說話時，音樂比人聲小幾 dB（依人聲和音樂檔的響度自動換算）
+    duck_db: -8              # 說話時再壓低多少（合計比人聲小 16 dB，聽得到但不搶話）
+    ramp_ms: 300             # 壓低與恢復的漸變時間
+    fade_in_ms: 500
+    fade_out_ms: 1500
+  sfx_gain_db: -4            # 音效預設音量
+  voice_gain_db: 0           # 配音預設音量
+  sfx_auto:                  # 自動配音效：每種事件用哪個音效。role:xxx＝從素材庫同用途（sfx.roles）的音輪流挑、不連續重複；lib:… 指定檔案
+    hook: role:whoosh
+    title: role:whoosh
+    pop: role:pop
+    tap: role:tap            # 點擊（sfx_auto 帶 taps 秒數時用；和點擊波紋同一格）
+    gain_db: { hook: -3, title: -3, pop: -3, tap: -11 }   # 各事件的音量（品牌音效包的檔案峰值都是 -6 dBFS、配音峰值約 0）：標點音比人聲低約 9 dB、點擊低約 17 dB（brand/motion.yaml 的 sfx_roles）
+    gain_jitter_db: 1.5      # 非招牌音每次音量隨機 ±1.5 dB（同一份計畫結果固定）
+    max_per_minute: 6        # 裝飾性音效的上限（點擊不算）
+  clean_version: true        # 有 BGM 時，另外輸出一份不含 BGM 的乾淨版
+
+sfx_palette:                 # 音效調色盤：組合技用 @palette.xxx 指向這裡，換風格包就換一組音效
+  emphasis: [lib:sfx/boom.wav, lib:sfx/pop.wav]     # 多個會輪流用，避免每次都一樣
+  transition: [lib:sfx/whoosh.wav]
+  title_in: [lib:sfx/whoosh.wav]
+
+recipes:                     # 組合技：一個名字包多個步驟，用 recipe 工具套在某幾個字上
+  emphasis:
+    description: 金句爆點：爆字＋推近＋強調色＋低音
+    steps:
+      - pop: { zoom: true }
+      - highlight: true
+      - sfx: "@palette.emphasis"
+  chapter:
+    description: 換段落：甩鏡轉場＋咻＋標題字卡（要套在切點後的第一個字）
+    steps:
+      - transition: whip
+      - sfx: "@palette.transition"
+      - title: { template: title }
+  callout:
+    description: 小提醒：小標籤字卡＋音效
+    steps:
+      - title: { template: label }
+      - sfx: "@palette.emphasis"
+
+voice:                       # 配音（TTS）
+  engine: macos              # macOS 內建語音；之後可以換成聲音克隆模型
+  voice: Meijia              # Meijia、Eddy、Flo、Grandma、Grandpa、Reed、Rocko、Sandy、Shelley（台灣中文）
+  rate: 190                  # 每分鐘字數
+
+text_styles:                 # 花字樣式：字幕、字卡、爆字共用。內建 classic yellow gradient neon depth double tag news bubble hollow，
+                             # 這裡可以覆寫部分欄位或新增（尺寸都用 em＝字級的倍數）。編輯台「字幕」「屬性」面板可以直接點選
+  # OneClick 品牌樣式（OneClick 亮色風格包會用到）：在影片上用白字＋深藍描邊，在亮色背景上用深藍字
+  oc_caption: { name: 品牌字幕・影片上, fill: "#FFFFFF", stroke: { color: "@navy", width: 0.13 }, highlight: "@sky", highlight_text: "@navy", shadow: true }
+  oc_light: { name: 品牌字幕・亮底, fill: "@navy", highlight: "@sky", highlight_text: "@navy" }   # 亮底上的強調字用螢光筆底（天空藍底、深藍字）
+  oc_title: { name: 品牌標題・影片上, fill: "#FFFFFF", stroke: { color: "@navy", width: 0.12 }, highlight: "@sky", shadow: true }
+  oc_title_light: { name: 品牌標題・亮底, fill: "@navy", highlight: "@teal" }
+  oc_tag: { name: 品牌標籤, fill: "#FFFFFF", box: { color: "@teal", radius: 0.22, pad_x: 0.4, pad_y: 0.14 }, highlight: "@sky", shadow: true }
+  oc_sky_tag: { name: 天空藍標籤, fill: "@navy", box: { color: "@sky", radius: 0.22, pad_x: 0.4, pad_y: 0.14 }, highlight: "@teal" }
+  oc_pop: { name: 品牌爆字, fill: "@sky", stroke: { color: "@navy", width: 0.11 }, outer: { color: "#FFFFFF", width: 0.16 }, highlight: "#FFFFFF", shadow: true }
+  # brand_red: { name: 品牌紅, fill: "#FFFFFF", stroke: { color: "#B71C1C", width: 0.12 }, highlight: "#FFD400", shadow: true }
+  # neon: { glow: "#00E5FF", stroke: { color: "#00E5FF", width: 0.045 } }        # 霓虹改成藍色
+  # 欄位：fill（色碼或 linear-gradient、transparent＝空心）、stroke、outer（外層描邊）、glow、depth（立體陰影色）、
+  #       box: { color, radius, pad_x, pad_y, tail（對話框尾巴） }、highlight、tilt（傾斜度數）、shadow
+
+text_templates:              # 文字軌的範本（位置是畫面高度比例；highlight 是【】包起來的字的顏色）
+                             # 也可以加 text_style（花字）和 anim: { in, out, loop }（進場、出場、停留時循環：breathe wiggle float）
+  headline: { size: 96, position_y: 0.15, color: "#FFFFFF", highlight: "#BFE5EC", text_style: oc_title }   # 常駐標題（大字、可兩行，框式版型會自動放到框上方）
+  hook: { size: 88, position_y: 0.2, color: "#FFFFFF", background: "#007C8A", text_style: oc_tag }    # 開頭 hook 字卡
+  title: { size: 80, position_y: 0.3, color: "#FFFFFF", text_style: oc_title }                       # 標題、章節
+  label: { size: 46, position_y: 0.12, color: "#12324A", background: "#BFE5EC", text_style: oc_sky_tag }   # 小標籤
+  subtitle: { size: 50, position_y: 0.74, color: "#FFFFFF" }                       # 第二語言字幕
+
+# --- 後續啟用 ---
+
+title_cards:
+  tone: "口語、短、有梗但不浮誇；數字用阿拉伯數字"
+
+never:
+  - 字卡不能蓋到人臉
+  - 字幕和字卡不能放進安全區外
+  - 不刪笑點後的停頓

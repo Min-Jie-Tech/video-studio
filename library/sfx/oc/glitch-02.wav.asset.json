@@ -1,0 +1,43 @@
+{
+ "id": "lib:sfx/oc/glitch-02.wav",
+ "rel": "sfx/oc/glitch-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "glitch-02.wav",
+ "tags": [
+  "glitch",
+  "sfx",
+  "品牌音效包",
+  "故障",
+  "錯誤",
+  "雜訊"
+ ],
+ "addedAt": "2026-11-23T05:06:56.255Z",
+ "durationMs": 560,
+ "lufs": -24.7,
+ "peakDb": -6,
+ "hitMs": 390,
+ "sfx": {
+  "roles": [
+   "glitch"
+  ],
+  "variantGroup": "glitch",
+  "signature": false,
+  "segment": "old-way",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "mattwasser",
+  "url": "https://freesound.org/people/mattwasser/sounds/58929",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「interference.aif」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

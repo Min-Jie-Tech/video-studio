@@ -1,0 +1,24 @@
+{
+ "id": "lib:music/test-beat.wav",
+ "rel": "music/test-beat.wav",
+ "category": "music",
+ "type": "audio",
+ "name": "test-beat.wav",
+ "tags": [
+  "music",
+  "test",
+  "測試用",
+  "不可發布"
+ ],
+ "addedAt": "2026-10-25T16:44:28.468Z",
+ "durationMs": 8000,
+ "lufs": -17.8,
+ "peakDb": -9.4,
+ "hitMs": 4210,
+ "license": {
+  "source": "自製（ffmpeg 合成的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25"
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "id": "lib:sticker/dot.png",
+ "rel": "sticker/dot.png",
+ "category": "sticker",
+ "type": "image",
+ "name": "dot.png",
+ "tags": [
+  "sticker",
+  "dot",
+  "圓點",
+  "貼圖"
+ ],
+ "addedAt": "2026-10-25T16:44:28.497Z",
+ "width": 400,
+ "height": 400,
+ "alpha": true,
+ "license": {
+  "source": "自製（ffmpeg 合成的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25"
+ }
+}

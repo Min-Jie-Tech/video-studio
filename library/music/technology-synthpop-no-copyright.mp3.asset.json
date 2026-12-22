@@ -1,0 +1,25 @@
+{
+ "id": "lib:music/technology-synthpop-no-copyright.mp3",
+ "rel": "music/technology-synthpop-no-copyright.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "technology-synthpop-no-copyright.mp3",
+ "tags": [
+  "music",
+  "科技感",
+  "合成器流行",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T11:58:06.094Z",
+ "durationMs": 127399,
+ "lufs": -5.6,
+ "peakDb": 0,
+ "hitMs": 18680,
+ "license": {
+  "source": "Pixabay（MiroMaxMusic〈Technology Synthpop〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/synth-pop-technology-synthpop-no-copyright-633148/",
+  "recordedAt": "2026-11-15"
+ }
+}

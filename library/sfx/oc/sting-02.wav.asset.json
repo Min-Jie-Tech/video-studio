@@ -1,0 +1,53 @@
+{
+ "id": "lib:sfx/oc/sting-02.wav",
+ "rel": "sfx/oc/sting-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "sting-02.wav",
+ "tags": [
+  "logo",
+  "sfx",
+  "sting",
+  "品牌音效包",
+  "招牌音",
+  "結尾",
+  "3秒",
+  "橫式介紹片"
+ ],
+ "addedAt": "2026-12-01T12:00:00.000Z",
+ "durationMs": 3000,
+ "lufs": -19.6,
+ "peakDb": -6,
+ "hitMs": 367,
+ "sfx": {
+  "roles": [
+   "sting"
+  ],
+  "variantGroup": "sting",
+  "signature": true,
+  "segment": "any",
+  "template": "any",
+  "tonal": true
+ },
+ "license": {
+  "source": "自製（程式合成）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "downloadedAt": "2026-12-01",
+  "recordedAt": "2026-12-01"
+ },
+ "generator": {
+  "tool": "sfx-local/sting.py",
+  "palette": "bright",
+  "ui": false,
+  "date": "2026-12-01",
+  "layers": "點擊（tap-01）、漣漪掃頻與空氣聲、圓點上滑音、八個字母的撥弦琶音（E 大調五聲）、收和弦；LINE 卡的「啵」（pop-02）。沒有留言卡、游標點擊、追蹤按鈕",
+  "click": "mouse",
+  "clickGain": 1.8,
+  "lineOnly": true
+ },
+ "note": "OneClick logo 音的 3 秒版（2026-12-01，橫式品牌介紹片 DESIGN.md 14.9）：和 sting-01 同一組聲音，只留 logo、slogan、LINE 卡（第 62 格）的部分。sfx-local/sting.py --line-only 產生。"
+}

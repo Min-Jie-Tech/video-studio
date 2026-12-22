@@ -1,0 +1,24 @@
+{
+ "id": "lib:music/demo-pop-112bpm.wav",
+ "rel": "music/demo-pop-112bpm.wav",
+ "category": "music",
+ "type": "audio",
+ "name": "demo-pop-112bpm.wav",
+ "tags": [
+  "music",
+  "demo",
+  "測試用",
+  "不可發布"
+ ],
+ "addedAt": "2026-10-26T03:17:45.657Z",
+ "durationMs": 56000,
+ "lufs": -22.8,
+ "peakDb": -1,
+ "hitMs": 26090,
+ "license": {
+  "source": "自製（numpy 合成的測試配樂）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-26"
+ }
+}

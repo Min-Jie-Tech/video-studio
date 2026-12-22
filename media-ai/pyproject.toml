@@ -1,0 +1,14 @@
+[project]
+name = "media-ai"
+version = "0.1.0"
+description = "本機媒體 AI：轉錄（之後加入 TTS、追蹤、音訊分析）"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "mlx-whisper>=0.4",
+    "opencc>=1.1.9",
+    "pyobjc-framework-quartz>=12.2.2",
+    "pyobjc-framework-vision>=12.2.2",
+]
+
+[tool.uv]
+package = false

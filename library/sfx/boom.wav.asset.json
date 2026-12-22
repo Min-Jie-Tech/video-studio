@@ -1,0 +1,41 @@
+{
+ "id": "lib:sfx/boom.wav",
+ "rel": "sfx/boom.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "boom.wav",
+ "tags": [
+  "sfx",
+  "boom",
+  "碰",
+  "低音",
+  "衝擊",
+  "爆點",
+  "不可發布"
+ ],
+ "addedAt": "2026-10-25T16:44:28.377Z",
+ "durationMs": 1200,
+ "lufs": -23.1,
+ "peakDb": -9,
+ "hitMs": 40,
+ "license": {
+  "source": "自製（ffmpeg 合成的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25",
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": ""
+ },
+ "sfx": {
+  "roles": [
+   "impact"
+  ],
+  "variantGroup": "impact",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "note": "2026-11-23：程式合成的測試音，不可用在發布的影片（音效研究第 0 階段）；第 1 階段的品牌音效包取代"
+}

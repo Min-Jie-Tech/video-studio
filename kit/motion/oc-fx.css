@@ -1,0 +1,121 @@
+/* OneClick 動畫元件・第二批（2026-11-27，學 references/SaveClip.App_… 那支「20 種特效」）。
+   顏色、圓角、字級、陰影一律用 tokens.css 的變數；用法見 kit/README.md「品牌設計系統」、樣式板 kit/motion/board-fx.png。
+   頁面引用順序：tokens.css → oc.css → oc-fx.css；tokens.js → oc.js → oc-fx.js。 */
+
+/* 共用的白卡 */
+.oc-fx-card { background: var(--oc-white); border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-high); padding: 28px 32px; color: var(--oc-navy); }
+.oc-fx-card .hd { display: flex; justify-content: space-between; align-items: center; font-size: 30px; color: var(--oc-muted); margin-bottom: 18px; }
+.oc-fx-card .hd b { color: var(--oc-navy); font-size: 34px; font-weight: normal; }
+.oc-fx-num { font-family: var(--oc-font-latin); font-weight: 800; }
+
+/* 左上角的單元標籤：01/03 ＋ 標題 */
+.oc-pill { display: flex; align-items: center; gap: 14px; background: var(--oc-navy); color: var(--oc-white); border-radius: var(--oc-r-pill); padding: 8px 26px 10px 10px; font-size: 30px; white-space: nowrap; box-shadow: var(--oc-shadow-mid); z-index: 20; }
+.oc-pill b { background: var(--oc-sky); color: var(--oc-navy); border-radius: var(--oc-r-pill); padding: 4px 16px 6px; font-family: var(--oc-font-latin); font-weight: 800; font-size: 28px; }
+
+/* 功能清單：一項一項打勾 */
+.oc-check { width: 420px; padding: 22px 26px; z-index: 12; }
+.oc-check .hd { margin-bottom: 10px; }
+.oc-check .it { display: flex; align-items: center; gap: 14px; font-size: 30px; padding: 7px 0; color: var(--oc-muted); white-space: nowrap; }
+.oc-check .it i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--oc-pale); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 22px; color: var(--oc-white); }
+.oc-check .it.on { color: var(--oc-navy); }
+.oc-check .it.done i { background: var(--oc-teal); border-color: var(--oc-teal); }
+.oc-check .it.now i { border-color: var(--oc-teal); }
+
+/* 排行長條 */
+.oc-tier { width: 900px; z-index: 12; }
+.oc-tier .row { display: grid; grid-template-columns: 220px 1fr 120px; align-items: center; gap: 16px; height: 72px; font-size: 32px; }
+.oc-tier .bar { height: 40px; border-radius: 20px; background: var(--oc-frost); overflow: hidden; }
+.oc-tier .bar i { display: block; height: 100%; border-radius: 20px; background: var(--oc-teal); width: 0; }
+.oc-tier .row.best .bar i { background: var(--oc-navy); }
+.oc-tier .row .v { text-align: right; font-family: var(--oc-font-latin); font-weight: 800; }
+
+/* 數字成長＋折線 */
+.oc-growth { width: 900px; height: 470px; z-index: 12; }
+.oc-growth .big { font-family: var(--oc-font-latin); font-weight: 800; font-size: 120px; line-height: 1; color: var(--oc-navy); }
+.oc-growth .big small { font-family: var(--oc-font); font-size: 40px; color: var(--oc-muted); margin-left: 12px; font-weight: normal; }
+.oc-growth svg { position: absolute; left: 32px; right: 32px; bottom: 26px; width: calc(100% - 64px); height: 200px; overflow: visible; }
+
+/* 環繞的關鍵字卡 */
+.oc-orbit-chip { font-size: 40px; background: var(--oc-white); color: var(--oc-navy); padding: 10px 30px 14px; border-radius: var(--oc-r-chip); box-shadow: var(--oc-shadow-mid); white-space: nowrap; z-index: 12; }
+.oc-orbit-chip.hl { background: var(--oc-navy); color: var(--oc-white); }
+
+/* 通知一則則疊上來 */
+.oc-notif { width: 940px; display: flex; align-items: center; gap: 22px; padding: 20px 26px; border-radius: 30px; background: rgba(var(--oc-white-rgb), .96); box-shadow: var(--oc-shadow-mid); z-index: 14; }
+.oc-notif .ic { flex: none; width: 76px; height: 76px; border-radius: 20px; background: var(--oc-teal); color: var(--oc-white); display: flex; align-items: center; justify-content: center; font-size: 38px; }
+.oc-notif .ic.navy { background: var(--oc-navy); }
+.oc-notif .ic.alert { background: var(--oc-alert); }
+.oc-notif .tx { flex: 1; min-width: 0; }
+.oc-notif .tx small { display: block; font-size: 24px; color: var(--oc-muted); }
+.oc-notif .tx b { display: block; font-size: 34px; font-weight: normal; color: var(--oc-navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-notif .tm { font-size: 24px; color: var(--oc-muted); align-self: flex-start; }
+
+/* 圓環進度 */
+.oc-ring { width: 320px; height: 320px; z-index: 12; }
+.oc-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.oc-ring .c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.oc-ring .c b { font-family: var(--oc-font-latin); font-weight: 800; font-size: 92px; color: var(--oc-navy); line-height: 1; }
+.oc-ring .c small { font-size: 28px; color: var(--oc-muted); margin-top: 8px; }
+
+/* 以前 vs 現在 滑桿 */
+.oc-ba { overflow: hidden; border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-high); z-index: 12; background: var(--oc-cloud); }
+.oc-ba .side { position: absolute; inset: 0; }
+.oc-ba .after { clip-path: inset(0 0 0 var(--cut, 100%)); }
+.oc-ba .knob { position: absolute; top: 0; bottom: 0; width: 8px; margin-left: -4px; background: var(--oc-white); box-shadow: var(--oc-shadow-mid); }
+.oc-ba .knob::after { content: '⟷'; position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: var(--oc-white); color: var(--oc-navy); font-size: 38px; display: flex; align-items: center; justify-content: center; box-shadow: var(--oc-shadow-mid); }
+.oc-ba .lb { position: absolute; top: 22px; font-size: 30px; padding: 4px 20px 8px; border-radius: var(--oc-r-pill); }
+.oc-ba .lb.l { left: 22px; background: var(--oc-navy); color: var(--oc-white); }
+.oc-ba .lb.r { right: 22px; background: var(--oc-teal); color: var(--oc-white); }
+
+/* 動態大標 */
+.oc-kin { text-align: center; z-index: 16; }
+.oc-kin .ln { font-size: 170px; line-height: 1.08; color: var(--oc-navy); white-space: nowrap; }
+.oc-kin .ln span { display: inline-block; }
+.oc-kin .ln.accent { color: var(--oc-teal); }
+.oc-kin .sub { margin-top: 18px; font-family: var(--oc-font-latin); font-weight: 800; letter-spacing: 12px; font-size: 30px; color: var(--oc-muted); }
+.oc-kin.on-video .ln { color: var(--oc-white); -webkit-text-stroke: 14px var(--oc-navy); paint-order: stroke fill; }
+.oc-kin.on-video .ln.accent { color: var(--oc-sky); }
+
+/* 追蹤卡 */
+.oc-follow { width: 900px; display: flex; align-items: center; gap: 24px; padding: 26px 30px; z-index: 14; }
+.oc-follow .av { flex: none; width: 110px; height: 110px; border-radius: 50%; background: var(--oc-cloud); border: 6px solid var(--oc-sky); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.oc-follow .av img { width: 70%; }
+.oc-follow .nm { flex: 1; }
+.oc-follow .nm { min-width: 0; }
+.oc-follow .nm b { display: block; font-size: 38px; font-weight: normal; white-space: nowrap; }
+.oc-follow .nm small { font-size: 28px; color: var(--oc-muted); font-family: var(--oc-font-latin); }
+.oc-follow .btn { flex: none; font-size: 34px; padding: 12px 36px 16px; border-radius: var(--oc-r-pill); background: var(--oc-teal); color: var(--oc-white); }
+.oc-follow .btn.done { background: var(--oc-frost); color: var(--oc-navy); }
+
+/* 留言框：打字＋送出 */
+.oc-comment { width: 900px; padding: 24px 28px; z-index: 14; }
+.oc-comment .box { display: flex; align-items: center; gap: 18px; background: var(--oc-cloud); border-radius: var(--oc-r-pill); padding: 14px 18px 14px 26px; font-size: 38px; }
+.oc-comment .box .in { flex: 1; color: var(--oc-navy); white-space: nowrap; }
+.oc-comment .box .in.ph { color: var(--oc-muted); }
+.oc-comment .box .send { font-size: 30px; padding: 8px 26px 12px; border-radius: var(--oc-r-pill); background: var(--oc-teal); color: var(--oc-white); }
+.oc-comment .li { display: flex; align-items: center; gap: 12px; font-size: 32px; margin-top: 16px; }
+.oc-comment .li i { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--oc-teal); color: var(--oc-white); font-style: normal; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+
+/* ── 第三批（2026-12-01，橫式品牌介紹片）── */
+/* 深色舞台上的動態大標、單元標籤、環繞關鍵字 */
+.oc-dark .oc-kin .ln { color: var(--oc-white); }
+.oc-dark .oc-kin .ln.accent { color: var(--oc-sky); }
+.oc-dark .oc-kin .sub { color: var(--oc-pale); }
+.oc-dark .oc-pill { background: var(--oc-teal); }
+.oc-dark .oc-orbit-chip.hl { background: var(--oc-sky); color: var(--oc-navy); }
+/* 真的系統畫面卡片：影格圖放在白框圓角卡片裡；phone：手機外框 */
+.oc-shot { background: var(--oc-white); border-radius: var(--oc-r-window); box-shadow: var(--oc-shadow-high); overflow: hidden; z-index: 10; }
+.oc-shot img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 0 0; }
+.oc-shot.phone { border-radius: 64px; border: 16px solid var(--oc-navy); background: var(--oc-navy); }
+.oc-shot.phone img { border-radius: 48px; }
+/* 掃描光：天空藍的光帶從上往下刷過（發票辨識） */
+.oc-scan { pointer-events: none; z-index: 14; overflow: hidden; border-radius: var(--oc-r-doc); }
+.oc-scan .beam { position: absolute; left: 0; right: 0; height: 140px; margin-top: -120px;
+  background: linear-gradient(180deg, rgba(var(--oc-sky-rgb), 0) 0%, rgba(var(--oc-sky-rgb), .45) 80%, var(--oc-sky) 100%); }
+.oc-scan .beam::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--oc-white); box-shadow: 0 0 24px 6px rgba(var(--oc-sky-rgb), .9); }
+.oc-scan .tint { position: absolute; left: 0; right: 0; top: 0; background: rgba(var(--oc-sky-rgb), .10); }
+/* 重點框：圈住畫面上的結果（發票號碼、核准鈕…），天空藍粗框＋外光暈，出現時從大縮到剛好 */
+.oc-spot { pointer-events: none; z-index: 15; border: 8px solid var(--oc-sky); border-radius: 22px; box-shadow: 0 0 0 6px rgba(var(--oc-navy-rgb), .35), 0 0 40px 10px rgba(var(--oc-sky-rgb), .75); }
+/* 環繞關鍵字的連線（從中心連到每個字） */
+.oc-orbit-links { pointer-events: none; z-index: 10; overflow: visible; }
+.oc-orbit-links line { stroke: var(--oc-sky); stroke-width: 4; stroke-linecap: round; opacity: .7; }
+.oc-orbit-links circle { fill: var(--oc-sky); }

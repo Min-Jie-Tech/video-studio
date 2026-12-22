@@ -1,0 +1,43 @@
+{
+ "id": "lib:sfx/oc/whoosh-03.wav",
+ "rel": "sfx/oc/whoosh-03.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "whoosh-03.wav",
+ "tags": [
+  "sfx",
+  "whoosh",
+  "咻",
+  "品牌音效包",
+  "快速",
+  "轉場"
+ ],
+ "addedAt": "2026-11-23T05:06:54.799Z",
+ "durationMs": 674,
+ "lufs": -22.9,
+ "peakDb": -6,
+ "hitMs": 150,
+ "sfx": {
+  "roles": [
+   "whoosh"
+  ],
+  "variantGroup": "whoosh",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "Sadiquecat",
+  "url": "https://freesound.org/people/Sadiquecat/sounds/706679",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Whoosh Bamboo 4」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

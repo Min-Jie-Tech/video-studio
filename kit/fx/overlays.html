@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- 光效疊層（2026-11-27，學 references/SaveClip.App_… 的光芒爆發、震波擴散、動漫衝擊）：黑底，studio 用 screen 疊上去（黑色會消失，只剩光）。
+     黑底是 screen 疊加的「透明色」，不是品牌色；光的顏色只用天空藍、白色、主色。
+     算成素材庫的疊層：node kit/render-html.mjs kit/fx/overlays.html <秒數> library/overlay/<名稱>.mp4 <種類>
+       rays（光芒，3 秒可循環）、shockwave（震波，1 秒）、sparkle（星光迸發，1.2 秒）、speedlines（速度線，2 秒可循環） -->
+<link rel="stylesheet" href="../motion/tokens.css">
+<style>
+  * { margin: 0; }
+  body { width: 1080px; height: 1920px; overflow: hidden; background: black; }
+  canvas { position: absolute; inset: 0; }
+</style>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="../motion/tokens.js"></script>
+<script>
+const C = window.OC_TOKENS.colors;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const rgb = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
+// 固定的亂數（同一格每次都一樣）
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const CX = 540, CY = 760;   // 光的中心：人頭附近（直式畫面上方 40%）
+
+const KINDS = {
+  // 光芒：從中心放射的光束慢慢轉，3 秒一圈循環
+  rays(t) {
+    // 柔和的光束：14 道、長短亮度不一、模糊過，慢慢轉（3 秒循環）
+    const n = 14, rot = (t / 3) * (Math.PI * 2 / n);
+    const glow = g.createRadialGradient(CX, CY, 0, CX, CY, 620);
+    glow.addColorStop(0, rgb(C.white, 0.6)); glow.addColorStop(0.3, rgb(C.sky, 0.28)); glow.addColorStop(1, rgb(C.sky, 0));
+    g.fillStyle = glow; g.fillRect(0, 0, 1080, 1920);
+    g.filter = 'blur(18px)';
+    for (let i = 0; i < n; i++) {
+      const a = rot + (i / n) * Math.PI * 2 + rnd(i) * 0.2, w = 0.035 + 0.05 * rnd(i + 3);
+      const len = 700 + rnd(i + 9) * 700, al = 0.25 + rnd(i + 5) * 0.4 * (0.75 + 0.25 * Math.sin(t * 2 + i));
+      const grd = g.createLinearGradient(CX, CY, CX + Math.cos(a) * len, CY + Math.sin(a) * len);
+      grd.addColorStop(0, rgb(C.white, al)); grd.addColorStop(0.45, rgb(C.sky, al * 0.5)); grd.addColorStop(1, rgb(C.sky, 0));
+      g.fillStyle = grd;
+      g.beginPath(); g.moveTo(CX, CY);
+      g.lineTo(CX + Math.cos(a - w) * len, CY + Math.sin(a - w) * len);
+      g.lineTo(CX + Math.cos(a + w) * len, CY + Math.sin(a + w) * len);
+      g.closePath(); g.fill();
+    }
+    g.filter = 'none';
+  },
+  // 震波：兩道光環從中心擴散出去
+  shockwave(t) {
+    for (const [d, w] of [[0, 46], [0.12, 22]]) {
+      const k = out3((t - d) / 0.9);
+      if (k <= 0) continue;
+      const r = 40 + k * 1100, a = 1 - k;
+      g.lineWidth = w * (1 - k * 0.6);
+      g.strokeStyle = rgb(C.sky, a * 0.9); g.shadowColor = rgb(C.white, a); g.shadowBlur = 40;
+      g.beginPath(); g.arc(CX, CY, r, 0, Math.PI * 2); g.stroke();
+    }
+    g.shadowBlur = 0;
+    const f = clamp(1 - t / 0.25);
+    if (f > 0) { const grd = g.createRadialGradient(CX, CY, 0, CX, CY, 420); grd.addColorStop(0, rgb(C.white, 0.8 * f)); grd.addColorStop(1, rgb(C.white, 0)); g.fillStyle = grd; g.fillRect(0, 0, 1080, 1920); }
+  },
+  // 星光迸發：亮點往外噴、閃爍後消失
+  sparkle(t) {
+    for (let i = 0; i < 46; i++) {
+      const a = rnd(i) * Math.PI * 2, sp = 300 + rnd(i + 50) * 650, d = rnd(i + 99) * 0.15;
+      const k = clamp((t - d) / 1.0);
+      if (k <= 0 || k >= 1) continue;
+      const r = out3(k) * sp, x = CX + Math.cos(a) * r, y = CY + Math.sin(a) * r;
+      const s = (1 - k * 0.7) * (22 + rnd(i + 7) * 30) * (0.6 + 0.4 * Math.sin(t * 40 + i));
+      g.shadowColor = rgb(C.white, 0.9); g.shadowBlur = 24;
+      g.fillStyle = rgb(i % 3 ? C.white : C.sky, 1 - k);
+      g.beginPath();
+      for (let j = 0; j < 8; j++) { const aa = (j / 8) * Math.PI * 2, rr = j % 2 ? s * 0.3 : s; g.lineTo(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr); }
+      g.closePath(); g.fill();
+    }
+    g.shadowBlur = 0;
+  },
+  // 速度線：從畫面邊緣往中心的白色細線，一直閃動（2 秒循環）；中間留空給人物
+  speedlines(t) {
+    const n = 90, phase = Math.floor(t * 15);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd(i + phase * 0.37) * 0.05;
+      const r0 = 520 + rnd(i * 3 + phase) * 260, r1 = 1500;
+      const w = 2 + rnd(i * 7 + phase) * 9;
+      g.strokeStyle = rgb(C.white, 0.35 + rnd(i + phase) * 0.55); g.lineWidth = w;
+      g.beginPath(); g.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0 * 1.4); g.lineTo(CX + Math.cos(a) * r1, CY + Math.sin(a) * r1 * 1.4); g.stroke();
+    }
+  },
+};
+window.render = (t, kind) => { g.clearRect(0, 0, 1080, 1920); KINDS[kind](t); };
+render(0.5, 'rays');
+</script>

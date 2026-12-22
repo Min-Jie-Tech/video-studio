@@ -1,0 +1,25 @@
+{
+ "id": "lib:music/digital-technology.mp3",
+ "rel": "music/digital-technology.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "digital-technology.mp3",
+ "tags": [
+  "music",
+  "科技感",
+  "企業",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T11:58:06.289Z",
+ "durationMs": 156029,
+ "lufs": -10.2,
+ "peakDb": 0,
+ "hitMs": 4920,
+ "license": {
+  "source": "Pixabay（AtlasAudio〈Digital Technology〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/corporate-digital-technology-617560/",
+  "recordedAt": "2026-11-15"
+ }
+}

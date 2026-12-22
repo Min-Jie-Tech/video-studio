@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "studio": {
+      "command": "bash",
+      "args": ["studio/bin/studio-mcp"]
+    }
+  }
+}

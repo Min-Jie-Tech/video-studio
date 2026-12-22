@@ -1,0 +1,18 @@
+{
+ "id": "lib:lut/warm.cube",
+ "rel": "lut/warm.cube",
+ "category": "lut",
+ "type": "lut",
+ "name": "warm.cube",
+ "tags": [
+  "lut",
+  "warm"
+ ],
+ "addedAt": "2026-10-25T17:07:02.161Z",
+ "license": {
+  "source": "自製（手寫的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25"
+ }
+}

@@ -1,0 +1,10 @@
+[project]
+name = "voice-local"
+version = "0.1.0"
+description = "本機配音盲測（Qwen3-TTS，透過 mlx-audio）；測完不滿意整個資料夾刪掉即可，模型在 ~/.cache/huggingface"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "mlx-audio==0.6.5",
+    "mlx-whisper>=0.4",
+    "opencc>=1.1.9",
+]

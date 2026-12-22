@@ -1,0 +1,12 @@
+{
+ "note": "盲測用：Qwen3-TTS CustomVoice 內建中文女聲 Vivian（明亮、帶點個性的年輕女聲）＋情緒指示。",
+ "engine": "qwen-custom",
+ "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
+ "speaker": "Vivian",
+ "persona": "用台湾腔、语速快、活泼有精神的语气说，像短视频博主。这句：",
+ "pass_score": 0.92,
+ "max_attempts": 4,
+ "target_s": 12.67,
+ "seed": 7,
+ "simplify": true
+}

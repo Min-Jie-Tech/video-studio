@@ -1,0 +1,33 @@
+{
+ "id": "lib:overlay/oc-speedlines.mp4",
+ "rel": "overlay/oc-speedlines.mp4",
+ "category": "overlay",
+ "type": "video",
+ "name": "oc-speedlines.mp4",
+ "tags": [
+  "oc",
+  "overlay",
+  "speedlines",
+  "動漫",
+  "可循環",
+  "品牌光效",
+  "漫畫",
+  "衝擊",
+  "速度線"
+ ],
+ "addedAt": "2026-11-27T03:28:50.292Z",
+ "durationMs": 2000,
+ "width": 1080,
+ "height": 1920,
+ "alpha": false,
+ "license": {
+  "source": "自製（kit/fx/overlays.html 程式產生）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "recordedAt": "2026-11-27"
+ },
+ "note": "速度線：畫面邊緣往中心的白色細線（2 秒可循環），中間留給人物。配震驚、反差、「轟！」這類時刻。 黑底，studio 會自動用 screen 疊上去（黑色消失）。2026-11-27 學 references/SaveClip.App_… 的 20 種特效做的；改樣子改 kit/fx/overlays.html 再重算。"
+}

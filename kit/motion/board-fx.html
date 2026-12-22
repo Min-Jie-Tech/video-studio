@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- 動畫元件第二批的樣式板（2026-11-27）：每個元件放一段，內容用 OneClick 的例子。
+     算成影片：node kit/render-html.mjs kit/motion/board-fx.html 26.4 kit/motion/board-fx.mp4
+     每段最後一格拼成 board-fx.png（給使用者核准） -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="oc.css">
+<link rel="stylesheet" href="oc-fx.css">
+<style>
+  .lab { left: 0; width: 1080px; top: 1420px; text-align: center; z-index: 30; }
+  .lab small { display: block; font-family: var(--oc-font-latin); font-weight: 800; font-size: 40px; color: var(--oc-teal); }
+  .lab b { display: block; font-size: 84px; font-weight: normal; color: var(--oc-navy); }
+  .after-panel { position: absolute; inset: 0; background: var(--oc-teal); color: var(--oc-white); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 64px; }
+  .after-panel i { font-style: normal; font-size: 160px; line-height: 1; }
+  .center-chip { z-index: 14; }
+</style>
+<body>
+<script src="tokens.js"></script>
+<script src="oc.js"></script>
+<script src="oc-fx.js"></script>
+<script>
+OC.stage({ blobs: true });
+const SCENE = 2.4;
+const lab = OC.make('<div class="oc-abs lab"><small></small><b></b></div>');
+const pill = OC.place(OC.pill(1, 10, 'OneClick 動畫元件'), 60, 300);
+const scenes = [];
+const add = (slug, name, el, upd) => scenes.push({ slug, name, el, upd });
+
+// 1 功能清單
+const ck = OC.place(OC.checklist('功能清單', ['派工單傳照片', '相簿自動分類', '照片畫線標記']), 330, 560);
+add('/checklist', '功能清單', [ck], (t) => ck.update(t, OC.clamp((t - 0.4) / 1.6) * 3));
+// 2 排行長條
+const tl = OC.place(OC.tierList('每天找照片花多久', [{ label: 'LINE 相簿', value: 45, unit: ' 分' }, { label: '主機資料夾', value: 30, unit: ' 分' }, { label: 'OneClick', value: 3, unit: ' 分' }], { best: 2, note: '老闆的一天' }), 90, 560);
+add('/tier-list', '動態排行', [tl], (t) => tl.update(t));
+// 3 數字成長
+const gr = OC.place(OC.growth('每個月省下的時間', 0, 12, { unit: '小時', note: '導入 OneClick 後' }), 90, 560);
+add('/growth-chart', '數據增長', [gr], (t) => gr.update(t));
+// 4 環繞關鍵字
+const cc = OC.place(OC.chip('OneClick', { teal: true }), 0, 0); cc.classList.add('center-chip');
+const ob = OC.orbit(['報價', '派工', '簽名', '發票', '相簿'], 540, 860, { rx: 380, ry: 300 });
+const obChips = [...document.querySelectorAll('.oc-orbit-chip')];
+add('/orbit-cards', '卡片環繞', [cc, ...obChips], (t) => { OC.place(cc, 540 - cc.offsetWidth / 2, 860 - cc.offsetHeight / 2); OC.pop(cc, OC.at(t, 0)); ob.update(t); });
+// 5 通知疊加
+const ns = OC.notifStack([
+  { app: 'OneClick', title: '報價單已簽名', text: '立揚會計師事務所', icon: '✓' },
+  { app: 'OneClick', title: '派工照片已歸檔', text: 'FO1003 屋頂會勘・4 張', icon: '▣', tone: 'navy' },
+  { app: 'OneClick', title: '電子發票已開立', text: 'AB-12345678', icon: '$' },
+  { app: 'OneClick', title: '客戶已付款', text: 'NT$ 5,000', icon: '✓', tone: 'navy' },
+], 70, 520, { gap: 0.4 });
+const nsEls = [...document.querySelectorAll('.oc-notif')];
+add('/notif-stack', '通知疊加', nsEls, (t) => ns.update(t));
+// 6 圓環進度
+const rg = OC.place(OC.ring('設定完成'), 380, 640);
+add('/progress-ring', '圓環進度', [rg], (t) => rg.update(t));
+// 7 以前 vs 現在
+const beforeHtml = '<div style="position:absolute;inset:0;background:var(--oc-frost)"></div>';
+const ba = OC.place(OC.beforeAfter(beforeHtml, '<div class="after-panel"><i>✓</i>自動歸檔</div>', 900, 760), 90, 520);
+const baPhone = OC.place(OC.phone('工地群組（8）', [{ who: '阿明師傅', text: '屋頂拍好了' }, { who: '小陳', text: 'IMG_9940.JPG' }, { who: '阿明師傅', text: '那張在哪？' }], { parent: ba.querySelector('.before'), w: 380, h: 680 }), 40, 40);
+add('/before-after', '以前 vs 現在', [ba], (t) => ba.update(t));
+// 8 動態大標
+const kn = OC.place(OC.kinetic(['照片', '自動歸檔'], { sub: 'AUTO SORT' }), 0, 560); kn.style.width = '1080px';
+add('/kinetic-type', '動態大標', [kn], (t) => kn.update(t));
+// 9 追蹤卡
+const fc = OC.place(OC.followCard('OneClick 企業管理系統', '@oneclick.tw', { logo: '../../brand/logo/oneclick-icon-dark.png', tap: 1.2 }), 90, 700);
+add('/follow-pop', '追蹤按鈕', [fc, document.querySelector('.oc-cursor')], (t) => fc.update(t));
+// 10 留言框
+const cb = OC.place(OC.commentBox('照片', ['一對一示範給你看', '加 LINE 官方帳號 @oneclick.tw']), 90, 640);
+add('/comment-box', '留言動畫', [cb], (t) => cb.update(t));
+
+window.BOARD_TOTAL = scenes.length * SCENE;
+window.render = (t) => {
+  const i = Math.min(scenes.length - 1, Math.floor(t / SCENE)), lt = t - i * SCENE;
+  scenes.forEach((s, j) => { if (j !== i) { s.upd(-1); s.el.forEach((e) => e && (e.style.display = 'none')); } });
+  scenes[i].el.forEach((e) => e && (e.style.display = ''));
+  scenes[i].upd(lt);
+  pill.set(i + 1); pill.update(t);
+  lab.querySelector('small').textContent = scenes[i].slug; lab.querySelector('b').textContent = scenes[i].name;
+  OC.enter(lab, OC.at(lt, 0, 0.2), 30);
+};
+render(0);
+</script>

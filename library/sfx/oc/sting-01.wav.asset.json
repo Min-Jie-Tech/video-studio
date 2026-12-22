@@ -1,0 +1,50 @@
+{
+ "id": "lib:sfx/oc/sting-01.wav",
+ "rel": "sfx/oc/sting-01.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "sting-01.wav",
+ "tags": [
+  "logo",
+  "sfx",
+  "sting",
+  "品牌音效包",
+  "招牌音",
+  "結尾"
+ ],
+ "addedAt": "2026-11-23T05:43:44.630Z",
+ "durationMs": 4500,
+ "lufs": -19.6,
+ "peakDb": -6,
+ "hitMs": 367,
+ "sfx": {
+  "roles": [
+   "sting"
+  ],
+  "variantGroup": "sting",
+  "signature": true,
+  "segment": "any",
+  "template": "any",
+  "tonal": true
+ },
+ "license": {
+  "source": "自製（程式合成）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "generator": {
+  "tool": "sfx-local/sting.py",
+  "palette": "bright",
+  "ui": true,
+  "date": "2026-11-23",
+  "layers": "點擊（tap-01）、漣漪掃頻與空氣聲、圓點上滑音、八個字母的撥弦琶音（E 大調五聲）、收和弦；留言卡、LINE 卡的「啵」（pop-01、pop-02）、游標點擊（tap-05，使用者從 Freesound 挑的滑鼠點擊）、追蹤按鈕",
+  "click": "mouse",
+  "clickGain": 1.8
+ },
+ "note": "OneClick logo 音（招牌音）：2026-11-23 使用者在 reports/logo音試看.html 選「明亮科技（E 大調）」，要求游標點下去也有聲音。整段 4.5 秒對準結尾 logo 動畫的每個動作（studio/src/remotion/Brand.tsx 的 LogoOutro），由 brand_kit.outro.sound 自動放在結尾開頭；動畫時間改了要用 sfx-local/sting.py 重做。 2026-11-23 使用者嫌游標點擊太沉，改用 tap-05（清脆的滑鼠點擊）。 同日使用者要滑鼠點擊大聲一點：音量 ×2（+6 dB，點擊峰值和 logo 段一樣約 -6 dBFS）。"
+}

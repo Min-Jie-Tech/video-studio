@@ -1,0 +1,25 @@
+{
+ "id": "lib:lottie/bounce-dot.json",
+ "rel": "lottie/bounce-dot.json",
+ "category": "lottie",
+ "type": "lottie",
+ "name": "bounce-dot.json",
+ "tags": [
+  "lottie",
+  "bounce",
+  "dot",
+  "圓點",
+  "貼圖"
+ ],
+ "addedAt": "2026-10-25T17:20:32.234Z",
+ "durationMs": 2000,
+ "width": 400,
+ "height": 400,
+ "alpha": true,
+ "license": {
+  "source": "自製（手寫的測試素材）",
+  "type": "CC0",
+  "commercial": true,
+  "recordedAt": "2026-10-25"
+ }
+}

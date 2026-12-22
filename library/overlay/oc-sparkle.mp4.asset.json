@@ -1,0 +1,33 @@
+{
+ "id": "lib:overlay/oc-sparkle.mp4",
+ "rel": "overlay/oc-sparkle.mp4",
+ "category": "overlay",
+ "type": "video",
+ "name": "oc-sparkle.mp4",
+ "tags": [
+  "oc",
+  "overlay",
+  "sparkle",
+  "品牌光效",
+  "完成",
+  "成功",
+  "星光",
+  "迸發",
+  "閃亮"
+ ],
+ "addedAt": "2026-11-27T03:30:02.337Z",
+ "durationMs": 1200,
+ "width": 1080,
+ "height": 1920,
+ "alpha": false,
+ "license": {
+  "source": "自製（kit/fx/overlays.html 程式產生）",
+  "type": "自製",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "recordedAt": "2026-11-27"
+ },
+ "note": "星光迸發：亮點往外噴（1.2 秒）。配「完成」「成功叮」、結果出來。 黑底，studio 會自動用 screen 疊上去（黑色消失）。2026-11-27 學 references/SaveClip.App_… 的 20 種特效做的；改樣子改 kit/fx/overlays.html 再重算。"
+}

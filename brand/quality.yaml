@@ -1,0 +1,254 @@
+# OneClick 功能影片的品質規格（DESIGN.md 第 14 節）。
+# 自動項目由 kit/qa.py 量；review 項目由審片 Agent（.claude/agents/video-reviewer.md）看。
+# level：fail＝不過不准發；warn＝提醒，要寫理由才放行。
+# 改這份要在 DESIGN.md 決策紀錄寫原因，並把 kit/VERSION 升版。
+version: 1
+
+narration:                     # 旁白（voice/timing.json）
+  total_seconds: [26, 36]      # 不含結尾；成片要 30 秒以上（使用者 2026-11-16 決定），功能講仔細，但每句還是要短、節奏要快
+  hook_max_seconds: 4.2        # 第一句（痛點 hook）
+  line_max_chars: 18           # 每句字數（英文字算 0.5）
+  line_count: [8, 12]
+  pass_score: 0.92             # narrate.py 的轉錄分數；沒過但只是同音字誤判的，在 voice/approved.json 寫明可放行
+  level: fail
+
+script:                        # 稿子（script.json，kit/lint_script.py）
+  first_line_is_question: true # 第一句是問句或驚嘆，丟痛點
+  mood_required: true
+  last_line_contains: 追蹤 OneClick
+  unverified_claims: ['省一半', '省下', '%', '倍', '最便宜', '第一名', '唯一']   # 出現這些要在 brief.yaml 的 claims 寫明根據
+  pronunciation_from_glossary: true   # say 要照 glossary 的讀音（例如 LINE → Line）
+  level: fail
+
+output:                        # 成片
+  size: [1080, 1920]
+  fps: 30
+  duration_seconds: [30, 40]   # 含 4.5 秒結尾；使用者 2026-11-16 決定成片 30 秒以上
+  loudness_lufs: [-15.0, -13.0]
+  true_peak_max_db: -1.0
+  video_kbps_min: 900          # 目前 studio 輸出約 1.1 Mbps；調高輸出畫質後改成 3000
+  level: fail
+
+captions:                      # 字幕（studio 的 short-props）
+  match_script: true           # 字幕和稿子逐字相同（不算標點、空白、大小寫）
+  max_chars_per_page: 10
+  highlight_per_page_max: 1
+  level: fail
+
+layout:                        # 五個平台（IG、FB、Threads、TikTok、YouTube）的安全區，1080×1920 像素
+  safe_zone: { top: 285, bottom: 320, left: 60, right: 40, column: { from_y: 845, width: 120 } }
+  card_box: [60, 285, 900, 1155]     # 操作畫面卡片的範圍（x, y, 寬, 高）
+  layout_issues_max: 0               # studio 版面檢查（字幕、字卡被擋）的問題數
+  level: fail
+
+frames:                        # 逐格檢查（10 fps 抽樣）
+  first_frame_min_sd: 20       # 第一格要有主體（灰階標準差；只有背景＋字幕約 12，有痛點動畫的主體約 30 以上）
+  blank_frames_max: 0          # 單一顏色的格（痛點動畫的轉場最後 0.3 秒除外）
+  black_frames_max: 0
+  flash_frames_max: 0           # 標題卡、章節卡閃一格（前後兩格很像、中間那格不一樣：算圖截到沒字的畫面、轉場倒退；逐格檢查，2026-12-02 加）。系統畫面裡的只提醒（真的錄影，網頁提示框加速後可能只出現一格）
+  level: fail
+
+audio:
+  sfx_tap_early_max_frames: 1  # 每次點擊都要有點擊音：最多早 1 格、晚 2 格（2026-11-23 起；原本前後各 0.12 秒，早到太多會被看出來）
+  sfx_tap_late_max_frames: 2
+  music_required: true
+  music_commercial: true       # 素材庫授權記錄可商用
+  music_forbidden_tags: [不可發布]
+  music_repeat_window: 3       # 最近 3 支不能用同一首
+  level: fail
+
+sfx:                           # 音效（brand/motion.yaml 的 sfx_*；研究在 reports/短影音音效工具研究.md）
+  forbidden_tags: [不可發布]    # 素材庫的合成測試音
+  require_license: true        # 音效要有授權紀錄、可商用、永久授權
+  license_types: [CC0, 自製]   # 只收 CC0（2026-11-23 使用者決定；文案不加署名）；程式、AI 自己產生的標「自製」
+  ads_allowed: true            # 會投放付費廣告（2026-11-23 使用者說），音效要能用在廣告
+  check_voice_level: true      # 混音後的峰值要在 sfx_roles 規定的「比人聲低」範圍內
+  voice_level_level: fail      # 2026-11-23 使用者聽過試聽檔（reports/音效包試聽/2-配人聲音量.mp3）核准這個音量，改成 fail
+  no_repeat: true              # 同用途不連續用同一個檔（招牌音除外）
+  level: fail                  # 2026-11-23 品牌音效包（library/sfx/oc/，21 個 CC0）做好，改成 fail
+
+brand:
+  outro_style: logo            # 結尾要是 logo 動畫版
+  cta_keyword_required: true   # 結尾 CTA 的留言關鍵字 = brief.yaml 的 cta_keyword
+  palette_only: true           # 痛點動畫、cover.json、shots.json 的顏色、字型都在品牌設計系統裡（kit/lint_brand.py，2026-11-23 加）
+  design_system_since: 2026.11.23-1   # 這個模板版本之後的單集，痛點動畫一定要用 kit/motion/ 的元件
+  level: fail
+
+footage:
+  desktop_min_width: 2304      # 電腦畫面要用 2 倍解析度錄
+  level: fail
+
+template:
+  version_match: true          # episode.yaml 記的模板版本 = kit/VERSION
+  level: warn
+
+caption:                       # 發布文案（單集的 caption.md，kit/lint_caption.py；寫法在 brand/caption.md）
+  sections: [Reels, Threads, TikTok, 置頂留言, 私訊回覆]
+  search_keywords: [5, 8]      # 選題卡 brief.yaml 的 search_keywords 幾個（第一個是主關鍵字）
+  reels_first_line_max: 30     # 第一行（hook）字數
+  reels_hashtags: [5, 8]
+  reels_keywords_min: 4        # 寫在句子裡的搜尋關鍵字（不算 hashtag）至少幾個；主關鍵字要在前兩行
+  threads_max_chars: 500
+  threads_keywords_min: 3      # 主關鍵字要在第一段
+  tiktok_max_chars: 150        # 不算 hashtag
+  tiktok_hashtags: [3, 5]
+  tiktok_keywords_min: 3       # 主關鍵字要在第一行
+  emoji_max: { Reels: 2, Threads: 1, TikTok: 2, 置頂留言: 0, 私訊回覆: 1 }   # 使用者 2026-11-16：「文字太 AI」
+  threads_ends_with_question: true   # Threads 最後問讀者一個問題（溫度打法，帶回覆）
+  product_by_name: [系統]       # 講到 OneClick 不要用這些詞代稱（2026-11-17 使用者要求）；搜尋關鍵字、hashtag 裡的（派工系統）不算
+  ai_phrases: [告別, 從此, 再也不用, 輕鬆搞定, 一鍵搞定, 神器, 一站式, 全方位, 不僅, 省時省力, 提升效率, 讓你輕鬆, 必備, 快來, 秒懂, 超方便]
+  level: fail
+
+cover:                         # Reels 首圖（單集的 cover.json → publish/cover.png，kit/render-cover.mjs；寫法在 brand/cover.md）
+  size: [1080, 1920]
+  safe_box: [60, 300, 1020, 1620]   # x1, y1, x2, y2：IG 個人頁格狀裁 3:4（y 240–1680）、動態牆裁 4:5（y 285–1635）都看得到
+  title_lines: [1, 2]
+  title_max_chars: 9           # 每行字數（中文 1、英數 0.5）
+  kicker_is_main_keyword: true # 小標＝選題卡 search_keywords 的第一個
+  level: fail
+
+# ── 橫式教學片（brief.yaml 寫 format: tutorial；2026-11-24 起，DESIGN.md 14.8）──
+# 放 YouTube／說明中心的操作教學，1920×1080。上面的規格照這裡蓋掉（只列不一樣的），沒列的照上面。
+formats:
+  tutorial:
+    narration: { required: false }        # 使用者 2026-11-24：先不配音，內容清楚、節奏穩定；步驟字幕帶（有配音時再打開）
+    script: { required: false }
+    output:
+      size: [1920, 1080]
+      duration_seconds: [60, 360]         # 含 4.5 秒結尾；1–6 分鐘（2026-12-01 使用者把下限從 90 秒改成 60 秒：一個主題講清楚就好）；原本 1.5–6 分鐘（2026-11-24 定 YouTube／說明中心用；2026-11-27 使用者要報價系統教學拆三集，第 3 集放報價單、審核簽名、範本外觀，約 5 分鐘，上限從 4 分鐘放寬到 6 分鐘）
+    captions:                             # 步驟字幕（shots.json 的 captions，kit/compose.py 畫在卡片下面）
+      source: shots
+      max_chars: 20                       # 一句最多幾個字（中文 1、英數 0.5）
+      min_seconds: 1.8                    # 每句最少停幾秒
+      max_chars_per_second: 7             # 讀得完：字數 ÷ 秒數
+    layout:
+      safe_zone: null                     # YouTube 橫式沒有平台介面蓋在畫面上；只檢查卡片在畫面內、留邊
+      card_box: [210, 96, 1500, 844]
+      frame_margin: 40
+    frames:
+      first_frame_min_sd: 8               # 第一格是標題卡（品牌底色），不用痛點主體
+      wipe_exempt_seconds: 0.7            # 標題卡、章節卡最後的品牌色圓圈轉場會有整片單色，不算空白格
+    sfx: { check_voice_level: false }     # 沒有人聲可以比
+    brand: { cta_keyword_required: false }   # YouTube 教學片不放留言關鍵字；結尾 CTA 是 LINE 官方帳號
+  tutorial_full:                          # 橫式教學完整版（2026-12-02 加）：把一個系列的幾集接成一支，給 YouTube 想一次看完的人；DESIGN.md 14.8
+    extends: tutorial                     # 其他規格照 tutorial
+    output:
+      duration_seconds: [180, 1200]       # 含結尾；第一支「報價系統完整教學」4 集約 6 分 50 秒
+    audio:
+      music_repeat_window: 0              # 每一段沿用那一集自己的配樂，不檢查和前幾支重複
+  intro:                                  # 橫式品牌介紹片（DESIGN.md 14.9；2026-12-01 加）：放進投影片裡播，沒有旁白
+    narration: { required: false }        # 配樂＋音效＋大字；上台的人邊播邊講
+    script: { required: false }
+    output:
+      size: [1920, 1080]
+      duration_seconds: [24.5, 25.5]      # 25 秒＝內容 22 秒＋收尾 3 秒
+    captions: { source: none }            # 沒有字幕；大字是畫面的一部分
+    text:
+      title_min_px: 110                   # 大標字高（1920 寬的畫面裡）；影片在投影片裡只佔約 58% 寬
+      body_min_px: 72                     # 說明句（例如「50+ 家工程公司在用」、系統名稱）
+      label_min_px: 52                    # 單元標籤（01/04 報價）、打勾清單：輔助的字，主訊息在大標（2026-12-01 第一次審片後訂的）
+    layout:
+      safe_zone: null                     # 不上社群平台；改成避開投影片框上的裝飾（第一支：左上 440×150、右下 200×160）
+      avoid_boxes: [[0, 0, 440, 150], [1720, 920, 1920, 1080]]
+      frame_margin: 40
+    frames:
+      first_frame_min_sd: 20              # 第一格就是痛點動畫的主體
+      wipe_exempt_seconds: 0.3            # 品牌色圓圈轉場會有整片單色；轉場結束的秒數寫在 brief.yaml 的 wipes
+    sfx: { check_voice_level: false }     # 沒有人聲可以比
+    audio: { events: intro/sfx.json }     # 點擊時間在音效事件表（role: tap），不是 compose.py 的 events.json
+    brand: { cta_keyword_required: false }   # 不放留言關鍵字；結尾是 slogan＋LINE 官方帳號
+  explainer:                              # 直式科普動畫片（DESIGN.md 14.10；2026-12-16 加，第一支：RO水通道蛋白原理）
+    narration:                            # 整支是動畫＋AI 旁白，沒有系統畫面；客戶品牌（風格包換色票）
+      total_seconds: [48, 66]             # 使用者 2026-12-16：「深度解析」約 60 秒；同一天加「RO 用久了會不會變差」一段，上限 64 → 66
+      line_count: [18, 32]
+    script:
+      last_line_contains: LINE            # 結尾導到客戶的 LINE 官方帳號
+      old_way_required: false             # 沒有「以前的做法」痛點動畫；科普片的 hook 是觀眾的疑問
+    output:
+      duration_seconds: [52, 70]          # 結尾卡在動畫裡（anim/）
+    audio:
+      taps_required: false                # 沒有螢幕點擊；轉場、動畫事件的音效在 anim/sfx.json
+      events: anim/sfx.json
+    frames:
+      first_frame_min_sd: 20              # 第一格就是動畫的主體
+    brand:
+      outro_style: null                   # 結尾卡畫在動畫裡（客戶的 logo、LINE）；studio 的品牌結尾是 OneClick 的，關掉
+      cta_keyword_required: false
+      palette_only: false                 # 客戶的色票在單集的動畫裡（不是 OneClick 的品牌設計系統）
+    caption:
+      product_by_name: []                 # 「講到產品寫 OneClick」只管 OneClick 的片；客戶的 LINE 帳號、品牌 hashtag 寫在 brief.yaml（line_id、brand_hashtag）
+  brandmap:                               # 直式品牌地圖片（DESIGN.md 14.11；2026-12-18 加）
+    narration: { required: false }        # 沒有旁白：配樂＋音效＋畫面上的大字
+    script: { required: false }
+    output:
+      duration_seconds: [28, 34]          # 約 30 秒；結尾卡（客戶 logo）畫在動畫裡
+    captions: { source: none }            # 沒有字幕；大字、數字是畫面的一部分
+    text:
+      title_min_px: 88                    # 大標（1080 寬）
+      number_min_px: 120                  # 主角數字（家數、縣市數）
+      label_min_px: 36                    # 縣市標籤、單位、資料來源小字
+    audio:
+      taps_required: false                # 沒有螢幕點擊；發芽、計數、轉場的音效在 anim/sfx.json
+      events: anim/sfx.json
+    sfx: { check_voice_level: false }     # 沒有人聲可以比（同 intro、explainer）
+    frames:
+      first_frame_min_sd: 8               # 第一格是深色底＋地圖線條，本來就比較暗
+    brand:
+      outro_style: null                   # 結尾卡畫在動畫裡（客戶 logo）；studio 的 OneClick 品牌結尾關掉
+      cta_keyword_required: false
+      palette_only: false                 # 客戶的色票在單集的 anim/brand.js
+    caption:
+      product_by_name: []
+  talking:                                # 真人出鏡片（DESIGN.md 14.6、/talking-head；2026-11-27 加）
+    narration: { required: false }        # 出鏡的人現場收音，沒有 AI 配音
+    script: { required: false }           # 使用者可以不照稿子講
+    captions: { source: live }            # 字幕來自轉錄，不和稿子逐字比
+    audio: { taps_required: false }       # 沒有螢幕點擊
+    output:
+      duration_seconds: [25, 60]          # 含 4.5 秒結尾
+    frames:
+      first_frame_min_sd: 12              # 第一格是人物（開場大字）
+
+# 審片 Agent 的清單：每項 1–5 分。通過條件：每項 ≥ 3、平均 ≥ 4。
+# return_to：照「問題出在哪個產出」退回，不是照項目固定退回：
+#   稿子、旁白 → 2｜錄影（少拍、錄到不該錄的）→ 3｜痛點動畫 → 4｜鏡頭、模糊、畫面時間（shots.json）→ 5｜字幕、音效、配樂、CTA（studio）→ 6｜模板本身 → 提出來給使用者決定
+# 每項的 return_to 是最常見的情況，問題出在別的產出就照上面改。
+review:
+  pass_min_each: 3
+  pass_min_average: 4.0
+  readable_text_min_px: 28     # 正在講的重點（按鈕、數字、結果）在成片原尺寸裡的字高至少幾像素
+  sync_tolerance_s: 0.5        # 旁白講到某個結果，畫面要在前後幾秒內出現
+  safe_zone_tolerance_px: 10   # 重要元素超出安全區幾像素以內不扣分
+  items:
+    - { id: hook, name: 前 3 秒抓得住人, return_to: [2, 4],
+        desc: 第一句就丟痛點；第一格就看得到痛點動畫的主體（不是只有背景和字幕）；前 3 秒畫面一直在動 }
+    - { id: pain_real, name: 痛點是真的, return_to: [4],
+        desc: 「以前的做法」和 brief.yaml 寫的一致，是客戶真的在用的方式（例如 Excel、PDF 傳 LINE） }
+    - { id: pacing, name: 節奏, return_to: [5],
+        desc: 沒有拖、沒有空白；旁白講到的操作或結果，畫面在 sync_tolerance_s 內出現（例如說「直接變訂單」時，畫面要看得到變成訂單） }
+    - { id: ui_complete, name: 操作畫面完整, return_to: [5],
+        desc: 正在講的重點（按鈕、數字、結果）不能被切到；推近時畫面邊緣切到旁邊不相關的字可以接受；手機推近時是整支手機一起放大；提示框在畫面裡 }
+    - { id: ui_readable, name: 重點看得清楚, return_to: [5],
+        desc: 正在講的重點在原尺寸關鍵格（qa/frames）裡字高至少 readable_text_min_px；手機每次點擊都要推近；點擊波紋不能蓋住按鈕字 }
+    - { id: camera, name: 鏡頭跟著操作, return_to: [5],
+        desc: 電腦畫面點擊前推近按鈕、視窗跳出來時拉開；不會整段固定裁一塊；手機點擊、結果出現時推近 }
+    - { id: captions, name: 字幕, return_to: [6],
+        desc: 字幕正確、強調字落在重點、不擋操作畫面 }
+    - { id: brand, name: 品牌一致, return_to: [6, 5],
+        desc: 背景、卡片位置大小、字幕樣式和位置、配色、結尾和 kit/README.md 的規則一致（對照標竿片的抽圖，但標竿片的已知缺點不算標準，見下方 reference） }
+    - { id: cta, name: 結尾 CTA, return_to: [6],
+        desc: 留言關鍵字正確、和這支片的主題相關；追蹤按鈕看得到 }
+    - { id: facts, name: 講的是真的, return_to: [2, 5],
+        desc: 旁白講的功能和畫面做的一致。「一鍵」這類行銷講法可以，但不能和畫面流程矛盾；片子跳過的步驟（例如手機掃 QR 碼、選聊天室）要用畫面或旁白交代，不能讓人以為不存在 }
+    - { id: privacy, name: 沒有不該出現的資訊, return_to: [5, 3],
+        desc: 不能清楚出現：聊天室名稱、別人的對話、真實客戶資料、LINE 貼圖、錄影中的紅點、存取 token／分享連結／掃得出來的 QR 碼（demo 系統而且已經失效的可以，要在報告寫明）；模糊是在 shots.json 的 blur 加的 }
+    - { id: safe_zone, name: 安全區, return_to: [5, 4],
+        desc: 重要的東西都在五個平台的安全區內（看 qa/ 的安全區疊圖，誤差 safe_zone_tolerance_px 以內不扣分）；痛點動畫裡的元素也要看 }
+
+# 標竿片：審片時拿它的抽圖（kit/reference/）比對樣子。已知缺點不能當成標準。
+reference:
+  episode: episodes/2026-11-15-報價單LINE簽名
+  sheets: kit/reference/
+  known_issues:
+    - 旁白「客戶點開卡片…」到「手指一簽」之間，片子從電腦 QR 碼直接切到 LINE 收到卡片，沒有交代手機掃 QR、選聊天室（facts）
+    - 電腦畫面的分享連結（含 access_token）和 QR 碼看得清楚；是 demo 系統的單子，QR 連結 24 小時後失效（privacy）

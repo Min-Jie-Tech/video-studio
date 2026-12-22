@@ -1,0 +1,43 @@
+{
+ "id": "lib:sfx/oc/impact-02.wav",
+ "rel": "sfx/oc/impact-02.wav",
+ "category": "sfx",
+ "type": "audio",
+ "name": "impact-02.wav",
+ "tags": [
+  "impact",
+  "sfx",
+  "品牌音效包",
+  "碰",
+  "衝擊",
+  "重擊"
+ ],
+ "addedAt": "2026-11-23T05:06:56.004Z",
+ "durationMs": 1586,
+ "lufs": -32,
+ "peakDb": -6,
+ "hitMs": 10,
+ "sfx": {
+  "roles": [
+   "impact"
+  ],
+  "variantGroup": "impact",
+  "signature": false,
+  "segment": "any",
+  "template": "any",
+  "tonal": false
+ },
+ "license": {
+  "source": "Freesound",
+  "type": "CC0",
+  "commercial": true,
+  "perpetual": true,
+  "adsAllowed": true,
+  "attribution": "",
+  "author": "Rickplayer",
+  "url": "https://freesound.org/people/Rickplayer/sounds/530486",
+  "downloadedAt": "2026-11-23",
+  "recordedAt": "2026-11-23"
+ },
+ "note": "原名「Metal Impact」。2026-11-23 使用者試聽挑選（音效第 1 階段）；下載 Freesound 的 HQ 試聽檔，去頭尾靜音、高通 150 Hz、單聲道、峰值 -6 dBFS。"
+}

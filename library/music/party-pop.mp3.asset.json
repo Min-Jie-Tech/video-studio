@@ -1,0 +1,26 @@
+{
+ "id": "lib:music/party-pop.mp3",
+ "rel": "music/party-pop.mp3",
+ "category": "music",
+ "type": "audio",
+ "name": "party-pop.mp3",
+ "tags": [
+  "music",
+  "輕快流行",
+  "派對",
+  "流行",
+  "pixabay"
+ ],
+ "addedAt": "2026-11-15T11:58:05.313Z",
+ "durationMs": 139886,
+ "lufs": -10,
+ "peakDb": 0,
+ "hitMs": 15660,
+ "license": {
+  "source": "Pixabay（Kulakovka〈Party Pop〉，2026-11-15 下載時頁面未標示 Content ID 登記）",
+  "type": "Pixabay Content License",
+  "commercial": true,
+  "url": "https://pixabay.com/music/pop-party-pop-624646/",
+  "recordedAt": "2026-11-15"
+ }
+}
