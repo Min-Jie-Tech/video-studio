@@ -2,6 +2,7 @@
   "name": "video-studio",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "本機自動剪輯：Studio 常駐服務、MCP 工具、編輯台",
   "scripts": {
