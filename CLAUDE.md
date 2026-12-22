@@ -21,6 +21,8 @@
 - **做真人出鏡的片一律用 `/talking-head`**（流程：稿子＋提詞示意影片 → 使用者錄影 → studio 剪人物 → `kit/render-talk.mjs` 合成版型 → studio 上字幕、配樂、音效、結尾）；使用者自己錄、不照稿子的也用它，從剪人物開始。
 - 真人出鏡的稿子，一律附一支**提詞示意影片**給出鏡的人邊看邊講邊做：沒有聲音，1920×1200（筆電 16:10）全螢幕播。使用者把手機放在筆電正中間錄，中間 x 700–1220 是看不到的死區，什麼都不放；左區是示意人物（像照鏡子），動作、手掌手指、表情、動作記號（箭頭、弧線）全部畫在人物身上，整個人物不能被裁切；右區只放大字台詞、下一句、進度條、「停 1 秒」，不要另外的文字提示。開頭有「安靜 5 秒錄底噪」和倒數。稿子寫成 `.cue.json`（每句 `text`、`action`、`hand`、`face`、`gesture`；`action`、`hand` 是給稿子 .md 看的說明），用 `node kit/render-cue.mjs <稿子.cue.json> <輸出.mp4>` 算（模板 `kit/cue/cue.html`，可用的動作、表情寫在它開頭；缺的動作就加進模板；螢幕或手機位置不同用 `dead_zone` 改）。
 - 做系統、產品演示影片時，一律用真的系統畫面（使用者給的螢幕錄影，或使用者指定的系統網址、測試環境實際操作錄製），不要自己畫示意畫面來代替。沒有真實素材就先問使用者；登入由使用者自己來，不要輸入真實密碼。
+- **先看 `brand/local.yaml`**（這台電腦的品牌，`/getting-started` 設的，不進 GitHub）：`default_pack` 不是 `oneclick-` 開頭，就是別的品牌在用。那時用他的風格包，這份文件裡 OneClick 專屬的規定（logo、色票、CIS 元件、CTA、LINE 帳號、slogan、「追蹤 OneClick」）都不適用，片子裡不能出現 OneClick。沒有這個檔就照 OneClick。
+- 第一次用、裝不起來、要換品牌：`/getting-started`；檢查電腦缺什麼：`studio/bin/doctor`。
 - 開工前讀 `brand/style.yaml`、`brand/glossary.yaml`、`brand/lessons.md`。
 - 編輯台在 http://localhost:7788 。首頁「影片」分頁是每支片（`episodes/`）的成片、首圖、文案、進度，使用者在那裡複製文案、下載、核准文案和首圖、勾已發布的平台（寫回 `episode.yaml` 的 `stages`、`published`）；「剪輯專案」分頁是 studio 的時間軸。使用者在那裡的修改（`by: you`）要尊重、不要覆蓋；先用 `history`（action: changes）看他改了什麼。
 - 對使用者一律用繁體中文（台灣用語）。

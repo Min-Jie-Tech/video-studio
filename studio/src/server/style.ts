@@ -81,6 +81,8 @@ export interface BrandKit {
     style: 'logo' | 'card';
     /** logo 零件（brand/logo/parts/parts.json，絕對路徑） */
     logoParts?: string;
+    /** 結尾卡背景的大圓圈和圓點（OneClick 的圖形）；別的品牌寫 false */
+    shapes: boolean;
     /** logo 圓點、O 的顏色 */
     dot?: string;
     ink?: string;
@@ -128,6 +130,7 @@ function parseKit(raw: unknown): BrandKit | undefined {
       accent: str(outro.accent, c('teal', '#007C8A')),
       style: outro.style === 'card' ? 'card' : outro.logo_parts ? 'logo' : 'card',
       ...(file(outro.logo_parts) && { logoParts: file(outro.logo_parts) }),
+      shapes: outro.shapes !== false,
       ...(typeof outro.dot === 'string' && { dot: outro.dot }),
       ...(typeof outro.ink === 'string' && { ink: outro.ink }),
       ...(typeof outro.slogan === 'string' && { slogan: outro.slogan }),

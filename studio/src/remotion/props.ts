@@ -201,6 +201,8 @@ export type ShortProps = {
     color: string;
     accent: string;
     dot?: string;
+    /** 結尾卡（kind 不是 logo）背景的大圓圈和圓點：OneClick 的圖形，別的品牌關掉（預設有） */
+    shapes?: boolean;
     logo?: string;
     /** logo：logo 動畫版（要有 parts）；沒寫是舊的結尾卡 */
     kind?: 'logo' | 'card';

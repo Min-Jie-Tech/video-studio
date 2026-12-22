@@ -17,6 +17,11 @@ async function healthy(): Promise<boolean> {
   }
 }
 
+/** 服務最多等多久。剛裝好的第一次啟動要打包 Remotion、下載 Chrome，這段時間服務忙到不回應，10 秒不夠（2026-12-22 用全新下載的一份測到） */
+const START_TIMEOUT_MS = 60_000;
+/** 服務程序自己結束了（例如套件沒裝好）就不用等滿；多等一下是因為可能是別的工作階段正在啟動同一個服務 */
+const EXITED_TIMEOUT_MS = 10_000;
+
 let starting: Promise<void> | null = null;
 
 export function ensureDaemon(): Promise<void> {
@@ -25,8 +30,11 @@ export function ensureDaemon(): Promise<void> {
     mkdirSync(RUN_DIR, { recursive: true });
     const log = openSync(join(RUN_DIR, 'daemon.log'), 'a');
     const child = spawn(join(STUDIO_DIR, 'bin', 'studio-daemon'), [], { detached: true, stdio: ['ignore', log, log] });
+    let exited = false;
+    child.on('exit', () => (exited = true));
     child.unref();
-    for (let i = 0; i < 40; i++) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (exited ? EXITED_TIMEOUT_MS : START_TIMEOUT_MS)) {
       await new Promise((r) => setTimeout(r, 250));
       if (await healthy()) return;
     }

@@ -24,31 +24,35 @@ export const Outro: React.FC<{ outro: NonNullable<ShortProps['outro']>; look: Ca
   const unit = width / 1080;
   return (
     <AbsoluteFill style={{ ...bg, opacity: fade, overflow: 'hidden' }}>
-      {/* 品牌圖形：大圓圈＋小圓點（OneClick 的 O 和點） */}
-      <div
-        style={{
-          position: 'absolute',
-          right: -0.18 * width,
-          top: -0.08 * height,
-          width: 0.8 * width,
-          height: 0.8 * width,
-          borderRadius: '50%',
-          border: `${90 * unit}px solid rgba(255,255,255,0.65)`,
-          transform: `scale(${0.85 + 0.15 * enter(0)})`,
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          right: 0.14 * width,
-          top: 0.1 * height,
-          width: 0.13 * width,
-          height: 0.13 * width,
-          borderRadius: '50%',
-          background: outro.dot ?? outro.accent,
-          transform: `scale(${enter(4)})`,
-        }}
-      />
+      {/* 品牌圖形：大圓圈＋小圓點（OneClick 的 O 和點；別的品牌用 outro.shapes: false 關掉） */}
+      {outro.shapes !== false && (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              right: -0.18 * width,
+              top: -0.08 * height,
+              width: 0.8 * width,
+              height: 0.8 * width,
+              borderRadius: '50%',
+              border: `${90 * unit}px solid rgba(255,255,255,0.65)`,
+              transform: `scale(${0.85 + 0.15 * enter(0)})`,
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              right: 0.14 * width,
+              top: 0.1 * height,
+              width: 0.13 * width,
+              height: 0.13 * width,
+              borderRadius: '50%',
+              background: outro.dot ?? outro.accent,
+              transform: `scale(${enter(4)})`,
+            }}
+          />
+        </>
+      )}
       <div style={{ position: 'absolute', left: 0.1 * width, right: 0.1 * width, top: 0.38 * height, display: 'flex', flexDirection: 'column', gap: 40 * unit }}>
         {outro.logo && <Img src={outro.logo} style={{ width: 0.62 * width, height: 'auto', opacity: enter(2), transform: `translateY(${(1 - enter(2)) * 30 * unit}px)` }} />}
         {outro.subtitle && (

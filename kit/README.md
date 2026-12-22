@@ -12,6 +12,7 @@
 | `qa.py` | 自動品檢（階段 7），照 `brand/quality.yaml` |
 | `review_sheets.py` | 審片抽圖（階段 8），標竿片的抽圖在 `kit/reference/` |
 | `render-html.mjs` | HTML 動畫算成影片（背景、痛點動畫）；`cdp.mjs` 是共用的 headless Chrome 工具。2026-11-27 起預設開 4 個瀏覽器分段平行截圖（約快 2.5 倍），頁面的 `render(t)` 一定要只看 t 決定畫面；要改回單一瀏覽器設 `RENDER_JOBS=1` |
+| `new_brand.py` | 把使用者的品牌（名稱、logo、主色、LINE）做成風格包，設成這台電腦的預設（`/getting-started` 用，DESIGN.md 14.13） |
 | `frames-html.mjs` | 不算整支片、只抽幾個秒數的畫面看（`node kit/frames-html.mjs <頁面.html> <輸出資料夾> 1 5 12.5`），頁面出錯會印出來；改動畫時先用它看關鍵格再算整支（2026-12-18 加） |
 | `talk-sfx.mjs` | 真人片自動配音效：`node kit/talk-sfx.mjs <單集> <studio 成片專案>` 讀 `talk.json` 的音效事件表，交給 studio 的 `sfx_auto`（`cues`）；預設只列計畫，`--apply` 才放上去 |
 | `tests/` | kit 工具的自動測試：`uv run --project kit python -m unittest discover -s kit/tests`（品牌檢查、tokens、清理）；`render-talk.mjs` 的事件表測試在 `studio/test/kit-talk.test.ts` |

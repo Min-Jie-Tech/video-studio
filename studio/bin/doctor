@@ -1,0 +1,61 @@
+#!/bin/bash
+# 檢查這台電腦能不能用 Video Studio：缺什麼、怎麼裝。只看不改，不會安裝東西。
+#   studio/bin/doctor
+# 給 /getting-started 和使用者用。必要的都有就 exit 0，缺就 exit 1；選用的缺了不算失敗。
+# 用 bash 寫：新電腦可能還沒有 node、uv、python。相容 macOS 內建的 bash 3.2。
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH:/usr/sbin:/sbin"
+cd "$(dirname "$0")/../.." || exit 1
+
+missing=0
+ok()   { echo "✓ $1"; }
+need() { echo "✗ $1"; echo "    怎麼做：$2"; missing=$((missing + 1)); }
+opt()  { echo "－ $1"; [ -n "${2:-}" ] && echo "    需要時：$2"; }
+has()  { command -v "$1" >/dev/null 2>&1; }
+
+echo "【電腦】"
+if [ "$(uname -s)" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+  ok "Apple 晶片的 Mac（macOS $(sw_vers -productVersion)）"
+else
+  echo "✗ 這台不是 Apple 晶片的 Mac：語音轉字幕只能在 M 系列晶片上跑，這台電腦不能用"
+  exit 1
+fi
+free_gb=$(df -g . | awk 'NR==2 {print $4}')
+if [ "${free_gb:-0}" -ge 10 ]; then ok "硬碟剩 ${free_gb} GB"; else need "硬碟只剩 ${free_gb} GB" "清出 10 GB 以上（套件約 2.5 GB、語音模型約 1.6 GB，再加影片）"; fi
+
+echo
+echo "【工具】"
+if has brew; then ok "Homebrew"; else need "沒有 Homebrew" "使用者自己照 https://brew.sh 安裝（會要電腦密碼）"; fi
+if has node; then
+  major=$(node -p 'process.versions.node.split(".")[0]')
+  if [ "$major" -ge 22 ]; then ok "Node $(node -v)"; else need "Node $(node -v) 太舊（要 22 以上）" "brew install node"; fi
+else need "沒有 Node" "brew install node"; fi
+if has ffmpeg && has ffprobe; then ok "ffmpeg"; else need "沒有 ffmpeg" "brew install ffmpeg"; fi
+if has uv; then ok "uv（管理 Python，不用自己裝 Python）"; else need "沒有 uv" "brew install uv"; fi
+
+echo
+echo "【專案】"
+if [ -x studio/node_modules/.bin/tsx ]; then ok "studio 套件"; else need "studio 套件還沒裝" "(cd studio && npm ci)"; fi
+if [ -f studio/web/dist/main.js ]; then ok "編輯台"; else need "編輯台還沒建置" "(cd studio && npm run build:web)"; fi
+if [ -x media-ai/.venv/bin/python ]; then ok "media-ai（語音轉字幕）"; else need "media-ai 還沒裝" "uv sync --project media-ai"; fi
+if [ -x kit/.venv/bin/python ]; then ok "kit（品牌、檢查工具）"; else need "kit 還沒裝" "uv sync --project kit"; fi
+pack=$(sed -n 's/^default_pack:[[:space:]]*\([A-Za-z0-9._-]*\).*/\1/p' brand/local.yaml 2>/dev/null)
+if [ -z "$pack" ]; then opt "還沒選品牌" "/getting-started 第 3 步"
+elif [ -f "packs/$pack/pack.yaml" ]; then ok "品牌：$pack"
+else need "brand/local.yaml 指定的風格包 packs/$pack 不存在" "重做 /getting-started 第 3 步"; fi
+
+echo
+echo "【第一次用到會自動下載】"
+hub="${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub}"
+if ls "$hub"/models--mlx-community--whisper-large-v3-turbo/snapshots/*/config.json >/dev/null 2>&1; then ok "語音模型"; else opt "語音模型（約 1.6 GB，第一次轉字幕時下載）"; fi
+if [ -d studio/node_modules/.remotion/chrome-headless-shell ]; then ok "輸出影片用的 Chrome"; else opt "輸出影片用的 Chrome（第一次輸出時下載）"; fi
+
+echo
+echo "【選用】剪片、上字幕都不需要"
+if [ -f voice-cloud/keys.env ]; then ok "AI 配音設定檔"; else opt "AI 配音沒設定" "docs/SETUP.md 第 4 節"; fi
+if [ -f social/keys.env ]; then ok "自動發布設定檔"; else opt "自動發布沒設定" "docs/SETUP.md 第 6 節"; fi
+if xcode-select -p >/dev/null 2>&1; then ok "Xcode 命令列工具（人像去背）"; else opt "沒有 Xcode 命令列工具，不能做人像去背" "xcode-select --install"; fi
+music=$(ls library/music/*.mp3 2>/dev/null | wc -l | tr -d ' ')
+if [ "$music" -gt 0 ]; then ok "配樂 $music 首"; else opt "還沒有配樂（授權不允許放進專案）" "用自己的音樂檔，或照 docs/SETUP.md 第 5 節下載"; fi
+
+echo
+if [ "$missing" -eq 0 ]; then echo "結果：可以開始剪片"; else echo "結果：還缺 $missing 項必要的"; exit 1; fi

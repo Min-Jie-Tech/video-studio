@@ -1,8 +1,14 @@
 # Video Studio
 
-> **OneClick 功能影片**：照 [docs/WORKFLOW.md](docs/WORKFLOW.md) 做（在 Claude Code 說 `/oneclick-video <題目>`）。新電腦先看 [docs/SETUP.md](docs/SETUP.md)。
+> **第一次用**（需要 Apple 晶片的 Mac 和 [Claude Code](https://claude.com/claude-code)）：
 >
-> 這是公開版：有工具、模板和文件；做過的影片單集、客戶資料、配樂原檔、金鑰都不在裡面。需要 Apple 晶片的 Mac。
+> 1. 下載：`git clone https://github.com/Min-Jie-Tech/video-studio.git`
+> 2. 用 Claude Code 打開 `video-studio` 資料夾
+> 3. 輸入 `/getting-started`：Claude 會檢查電腦、帶你安裝、換成你的品牌，再陪你剪第一支
+>
+> 想自己手動裝：[docs/SETUP.md](docs/SETUP.md)。OneClick 功能影片：[docs/WORKFLOW.md](docs/WORKFLOW.md)（`/oneclick-video <題目>`）。
+>
+> 這是公開版：有工具、模板和文件；做過的影片單集、客戶資料、配樂原檔、金鑰都不在裡面。
 
 在本機用 Claude Code 剪直式短影音。你說要怎麼剪，Claude 透過 `studio` MCP 操作時間軸；你在編輯台隨時手動修正。設計細節見 [DESIGN.md](DESIGN.md)。
 
@@ -103,7 +109,7 @@ studio/bin/studio-daemon         # 手動啟動服務（平常 MCP 會自動啟�
 
 程式、模板、文件採用 [MIT 授權](LICENSE)：可以自由使用、修改、再散布（包含商用），保留授權聲明就好。下面這些**不包含在 MIT 裡**：
 
-- **OneClick 品牌**：OneClick 的名稱、logo 和品牌識別（`brand/logo/`、`social/assets/`，以及其他檔案裡出現的 logo）保留所有權利。拿去做自己的影片時，請在 `brand/style.yaml` 換成自己的品牌。
+- **OneClick 品牌**：OneClick 的名稱、logo 和品牌識別（`brand/logo/`、`social/assets/`，以及其他檔案裡出現的 logo）保留所有權利。拿去做自己的影片時，請用 `/getting-started` 換成自己的品牌。
 - **字型**：Manrope、Noto Sans TC 是 SIL Open Font License 1.1，授權全文在 `studio/remotion-public/fonts/`。
 - **素材庫**：`library/` 每個素材的授權和來源寫在旁邊的 `.asset.json`。
 - **Remotion**：影片合成用的 Remotion 有自己的授權，個人和 3 人以下的公司免費，4 人以上的營利公司要買授權，見 [Remotion License](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md)。其他安裝時下載的套件和模型照各自的授權。

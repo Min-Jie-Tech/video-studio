@@ -16,7 +16,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 - 給的是專案 id：`project_summary`。若版本比上次多了使用者的變更，先 `history`（action: changes）看他改了什麼，**不要覆蓋**。
 - 素材是橫式（螢幕錄影、Podcast、橫拍）時，用 `project_settings` 的 layout 設成框式版型（例如 {aspect: "4:3", background: "blur"}）：上方常駐標題、中間畫面、下方字幕；字幕和標題會自動移到框外。不要直接裁切填滿（會切掉重點）。
 
-- **品牌**：`brand/style.yaml` 有 `brand_kit`（OneClick）時，新專案用 `pack` 套用 `oneclick-bright`（品牌色系、角落 logo、結尾卡、亮色調色）；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或結尾卡時，用 `project_settings` 的 brand 關掉。
+- **品牌**：新專案用 `pack` 套用這台電腦的預設風格包：`brand/local.yaml` 的 `default_pack`（`/getting-started` 設的）；沒有這個檔就用 `oneclick-bright`（OneClick 的品牌色系、角落 logo、結尾卡、亮色調色）。使用者指定了別的風格包就用他指定的；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或結尾卡時，用 `project_settings` 的 brand 關掉。
 
 ## 2. 轉錄並校字
 

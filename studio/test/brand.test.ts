@@ -36,6 +36,14 @@ describe('品牌色票', () => {
     expect(b.textStyles.oc_tag!.box).toMatchObject({ color: '#007C8A', padX: 0.4 });
   });
 
+  it('別的品牌的風格包：結尾卡不放 OneClick 的圓圈圖形，空的 logo、招牌音、LINE 蓋掉預設', () => {
+    const over = { brand_kit: { logo: { light: null, dark: null }, outro: { style: 'card', shapes: false, sound: null, logo_parts: null, line: null, cta: null, title: '追蹤 測試店' } } };
+    const kit = brandFrom(composeStyle(yaml(join(BRAND_DIR, 'style.yaml')), over)).kit!;
+    expect(kit.outro).toMatchObject({ style: 'card', shapes: false, title: '追蹤 測試店' });
+    expect([kit.outro.sound, kit.outro.line, kit.outro.cta, kit.outro.logoParts, kit.logo.light, kit.logo.dark]).toEqual(Array(6).fill(undefined));
+    expect(brandFrom(composeStyle(yaml(join(BRAND_DIR, 'style.yaml')), {})).kit!.outro.shapes).toBe(true);
+  });
+
   it('OneClick 亮色風格包：全螢幕用白字深藍描邊；框式版型改用亮底的深藍字', () => {
     const base = yaml(join(BRAND_DIR, 'style.yaml'));
     const pack = yaml(join(PACKS_DIR, 'oneclick-bright', 'pack.yaml'));

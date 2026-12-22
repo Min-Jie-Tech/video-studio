@@ -2,6 +2,8 @@
 
 把這個專案搬到另一台電腦，或給同事用時照這份做。專案本身（程式、模板、規則、文件）在 GitHub，是公開的；做過的單集（`episodes/`）、客戶資料、決策紀錄不在裡面，文件提到的範例單集要另外跟維護者拿；素材、成品、金鑰、音樂原檔不在，要各台電腦自己準備（見最後一節）。
 
+> 最快的方法：用 Claude Code 打開專案資料夾，輸入 `/getting-started`，Claude 會照這份帶你做。隨時可以跑 `studio/bin/doctor` 看還缺什麼。
+
 ## 1. 需要什麼
 
 - **Mac，Apple 晶片（M 系列）**：轉錄用 mlx-whisper，只能在 Apple 晶片上跑。
@@ -26,7 +28,7 @@ cd video-studio
 ```
 
 ```bash
-cd studio && npm install && npm run build:web && cd ..
+cd studio && npm ci && npm run build:web && cd ..
 ```
 
 ```bash
@@ -270,13 +272,14 @@ TikTok 自動發布是「送到草稿匣」：編輯台按一下，影片送到 
 | 金鑰、Google 專案 ID | `voice-cloud/keys.env` | 第 4 節 |
 | 自動發布的權杖（FB、IG、Threads、TikTok、YouTube） | `social/keys.env` | 第 6 節 |
 | studio 專案 | `projects/` | 每台電腦自己建（裡面記的是這台電腦的素材路徑） |
-| 每支片的錄影、配音、成品 | `episodes/*/footage/`、`voice/*.wav`、`publish/` | 做片時產生；要交接成品請另外傳檔 |
+| 每支片的單集資料夾（稿子、錄影、配音、成品） | `episodes/` | 做片時產生；要交接請另外傳檔 |
+| 自己的品牌 | `brand/local.yaml`、`brand/logo/local/`、`packs/<代號>/` | `/getting-started`，或 `kit/new_brand.py` |
 | 配樂原檔 | `library/music/*.mp3` | 第 5 節 |
 | 試做的素材 | `samples/` | 不需要（只是試做過程，結論都寫在 DESIGN.md） |
 | 編好的去背工具 | `kit/segment/.bin/` | 第一次去背時自動編譯（要 Xcode 命令列工具） |
 | 音效試聽候選、AI 音效模型 | `sfx-local/out/`、Hugging Face 快取 | 第 5 節（選用） |
 
-每支片的稿子、選題卡、畫面設定（shots.json）、錄影腳本、品檢報告都在 GitHub 上，有原始錄影就能重做出一模一樣的片。
+單集整個資料夾（稿子、選題卡、畫面設定、錄影腳本、品檢報告）從 2026-12-22 起也不進 GitHub，要交接請另外傳。
 
 ## 8. 清理空間
 

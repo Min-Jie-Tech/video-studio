@@ -104,3 +104,6 @@ docs/internal/
 .claude/launch.json
 # 標竿片的抽圖：有示範系統的分享 QR code
 kit/reference/
+# 使用者自己的品牌（/getting-started 產生）
+brand/local.yaml
+brand/logo/local/

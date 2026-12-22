@@ -910,6 +910,7 @@ export class Studio {
         color: kit.outro.color,
         accent: kit.outro.accent,
         ...(kit.colors.sky && { dot: kit.colors.sky }),
+        ...(!kit.outro.shapes && { shapes: false }),
         ...(this.brandUrl(kit.logo.dark, base) && { logo: this.brandUrl(kit.logo.dark, base) }),
         ...this.logoOutro(p, kit, base),
       };

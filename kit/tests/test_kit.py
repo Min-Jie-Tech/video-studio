@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, 'kit'))
 import brand_tokens  # noqa: E402
 import cleanup  # noqa: E402
 import lint_brand  # noqa: E402
+import new_brand  # noqa: E402
 
 
 class LintBrandTest(unittest.TestCase):
@@ -97,6 +98,38 @@ class CleanupTest(unittest.TestCase):
         for d in (fresh, old, other):
             os.rmdir(d)
         self.assertTrue(tmp)
+
+
+class NewBrandTest(unittest.TestCase):
+    def test_palette_is_always_readable(self):
+        rgb, contrast = new_brand.rgb, new_brand.contrast
+        for main in ('#E4572E', '#FFE600', '#FFFFFF', '#000000', '#71C6D4', '#192D5F'):
+            for accent in (None, '#FFC145', '#0A0A40'):
+                c, _ = new_brand.palette(rgb(main), rgb(accent) if accent else None)
+                self.assertGreaterEqual(contrast(rgb(c['teal']), new_brand.WHITE), 2.95, (main, 'teal'))
+                self.assertGreaterEqual(contrast(rgb(c['navy']), new_brand.WHITE), 9.9, (main, 'navy'))
+                self.assertGreaterEqual(contrast(rgb(c['sky']), rgb(c['navy'])), 4.4, (main, accent))
+
+    def test_light_main_color_is_reported(self):
+        _, notes = new_brand.palette(new_brand.rgb('#FFE600'))
+        self.assertTrue(any('太淺' in n for n in notes))
+        with self.assertRaises(ValueError):
+            new_brand.rgb('red')
+
+    def test_nothing_from_oneclick_leaks(self):
+        """疊在 style.yaml 上之後，不能剩下 OneClick 的 logo、LINE、slogan、招牌音、主色"""
+        import yaml
+        colors, _ = new_brand.palette(new_brand.rgb('#E4572E'))
+        pack = new_brand.build_pack('測試店', colors, None, None, 1)
+        base = yaml.safe_load(open(os.path.join(ROOT, 'brand', 'style.yaml'), encoding='utf-8'))
+
+        def merge(a, b):
+            return {**a, **{k: merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v for k, v in b.items()}}
+        kit = merge(base, pack)['brand_kit']
+        kit.pop('font_hand')
+        text = json.dumps(kit, ensure_ascii=False).lower()
+        for leak in ('oneclick', '沒有做不到', 'sting-01', 'parts.json', '#007c8a', '#12324a', '#bfe5ec'):
+            self.assertNotIn(leak, text)
 
 
 if __name__ == '__main__':

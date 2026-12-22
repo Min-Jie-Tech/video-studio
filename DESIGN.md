@@ -593,6 +593,14 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **片尾**：`anim/outro.html`（客戶 logo 動畫＋LINE 官方帳號 CTA）接在主軌最後，配樂副歌對在水滴落下。logo 向量在 `anim/logo/`，照客戶給的圖重描。
 - **風格包**：`packs/<客戶>/`（從客戶 logo 取色；關掉 OneClick 結尾和角落 logo；不進 GitHub）。
 
+### 14.13 給別人用：上手與換品牌（2026-12-22）
+
+公開版下載後，用 `/getting-started` 帶路：檢查電腦 → 安裝 → 選品牌 → 選功能 → 剪第一支。
+- **檢查**：`studio/bin/doctor`（bash，不需要先裝任何東西；只看不改）。必要的缺了 exit 1。
+- **品牌疊上去，不改原本的**：`kit/new_brand.py` 產生 `packs/<代號>/pack.yaml` 和 logo 複本，都不進 git，所以更新專案不會衝突。色票沿用 `teal`／`navy`／`sky` 的名稱，花字樣式不用改就換色；深色、淺色、背景色由主色推算，保證字看得清楚。OneClick 專屬的（logo、logo 動畫、招牌音、LINE、slogan、CTA）沒有對應的就明確設成空，`kit/tests` 有測試擋漏出來。
+- **預設風格包**：`brand/local.yaml` 的 `default_pack`，`/rough-cut` 會用；沒有這個檔就是 `oneclick-bright`。
+- **限制**：logo 動畫結尾只有 OneClick 有，別的品牌用一般結尾卡（`outro.style: card`）；`/oneclick-video`、`/talking-head` 的稿子規則、版型、動畫元件還是 OneClick 的。
+
 ## 13. 決策紀錄
 
 每次決定的日期、原因寫在 `docs/internal/decisions.md`。那份有客戶和內部資訊，只在維護者的電腦，不進公開的 GitHub。
