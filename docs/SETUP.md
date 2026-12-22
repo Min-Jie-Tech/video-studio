@@ -21,7 +21,7 @@
 ## 2. 安裝
 
 ```bash
-git clone https://github.com/ChuJeffery/video-studio.git
+git clone https://github.com/Min-Jie-Tech/video-studio.git
 cd video-studio
 ```
 
