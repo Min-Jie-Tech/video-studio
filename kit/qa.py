@@ -17,7 +17,7 @@ from PIL import Image, ImageStat
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'kit'))
-STUDIO = os.environ.get('STUDIO_URL', 'http://127.0.0.1:7788')
+STUDIO = os.environ.get('STUDIO_URL') or f"http://127.0.0.1:{os.environ.get('STUDIO_PORT', '7788')}"
 PARTICLES = '欸誒唉耶啊呀喔哦啦嘛囉'
 
 
@@ -55,6 +55,8 @@ def frames(path, fps=10):
         st = ImageStat.Stat(Image.frombytes('L', (108, 192), buf))
         yield i / fps, st.mean[0], st.stddev[0]
         i += 1
+    p.stdout.close()
+    p.wait()
 
 
 def flash_frames(path, w=64, h=36):
@@ -78,6 +80,8 @@ def flash_frames(path, w=64, h=36):
             d_prev = d_cur
         prev2, prev = prev, cur
         i += 1
+    p.stdout.close()
+    p.wait()
     return out
 
 
@@ -419,6 +423,19 @@ def rest(d, q, ep, brief, script, shots, video, results, add, tutorial):
 
 
 def finish(d, results):
+    fails, _ = write_report(d, os.path.basename(d), results)
+    # 單集進度：過了標 done，沒過標 doing
+    ep_p = os.path.join(d, 'episode.yaml')
+    if os.path.exists(ep_p):
+        ep = yaml.safe_load(open(ep_p, encoding='utf-8'))
+        ep.setdefault('stages', {})['qa'] = 'done' if not fails else 'doing'
+        with open(ep_p, 'w', encoding='utf-8') as f:
+            yaml.safe_dump(ep, f, allow_unicode=True, sort_keys=False)
+    sys.exit(1 if fails else 0)
+
+
+def write_report(d, title, results, note=None):
+    """把結果寫成 <d>/qa/report.md、report.json 並印出來；提醒寫在 qa/waivers.yaml 的算放行。回傳（不通過, 提醒）"""
     wv_p = os.path.join(d, 'qa', 'waivers.yaml')
     waivers = yaml.safe_load(open(wv_p, encoding='utf-8')) or {} if os.path.exists(wv_p) else {}
     for r in results:
@@ -428,27 +445,22 @@ def finish(d, results):
                 r['status'], r['waived'] = 'pass', why
     fails = [r for r in results if r['status'] == 'fail']
     warns = [r for r in results if r['status'] == 'warn']
-    # 單集進度：過了標 done，沒過標 doing
-    ep_p = os.path.join(d, 'episode.yaml')
-    if os.path.exists(ep_p):
-        ep = yaml.safe_load(open(ep_p, encoding='utf-8'))
-        ep.setdefault('stages', {})['qa'] = 'done' if not fails else 'doing'
-        with open(ep_p, 'w', encoding='utf-8') as f:
-            yaml.safe_dump(ep, f, allow_unicode=True, sort_keys=False)
     os.makedirs(os.path.join(d, 'qa'), exist_ok=True)
-    json.dump({'pass': not fails, 'fails': len(fails), 'warns': len(warns), 'results': results},
-              open(os.path.join(d, 'qa', 'report.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    with open(os.path.join(d, 'qa', 'report.json'), 'w', encoding='utf-8') as f:
+        json.dump({'pass': not fails, 'fails': len(fails), 'warns': len(warns), 'results': results}, f, ensure_ascii=False, indent=1)
     mark = {'pass': '✓', 'warn': '⚠', 'fail': '✗'}
-    lines = [f"# 自動品檢：{os.path.basename(d)}", '', f"結果：{'通過' if not fails else f'不通過（{len(fails)} 項）'}{f'；提醒 {len(warns)} 項' if warns else ''}", '',
+    lines = [f"# 自動品檢：{title}", '', f"結果：{'通過' if not fails else f'不通過（{len(fails)} 項）'}{f'；提醒 {len(warns)} 項' if warns else ''}", '',
+             *([note, ''] if note else []),
              '| | 項目 | 檢查 |', '|---|---|---|']
     for r in results:
-        note = f"（放行：{r['waived']}）" if r.get('waived') else ''
-        lines.append(f"| {mark[r['status']]} | {r['group']} | {r['msg']}{note} |")
-    open(os.path.join(d, 'qa', 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+        waived = f"（放行：{r['waived']}）" if r.get('waived') else ''
+        lines.append(f"| {mark[r['status']]} | {r['group']} | {r['msg']}{waived} |")
+    with open(os.path.join(d, 'qa', 'report.md'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
     for r in results:
         print(f"{mark[r['status']]} [{r['group']}] {r['msg']}")
     print(f"\n{'通過' if not fails else f'不通過：{len(fails)} 項'}；報告：{os.path.join(d, 'qa', 'report.md')}")
-    sys.exit(1 if fails else 0)
+    return fails, warns
 
 
 if __name__ == '__main__':

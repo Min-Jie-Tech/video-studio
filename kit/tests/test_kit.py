@@ -3,6 +3,7 @@
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -15,6 +16,8 @@ import brand_tokens  # noqa: E402
 import cleanup  # noqa: E402
 import lint_brand  # noqa: E402
 import new_brand  # noqa: E402
+import qa  # noqa: E402
+import review_cut  # noqa: E402
 
 
 class LintBrandTest(unittest.TestCase):
@@ -130,6 +133,114 @@ class NewBrandTest(unittest.TestCase):
         text = json.dumps(kit, ensure_ascii=False).lower()
         for leak in ('oneclick', '沒有做不到', 'sting-01', 'parts.json', '#007c8a', '#12324a', '#bfe5ec'):
             self.assertNotIn(leak, text)
+
+
+class ReviewCutTest(unittest.TestCase):
+    """通用審片（/rough-cut，DESIGN.md 14.14）"""
+
+    def setUp(self):
+        self.c = review_cut.load_yaml(os.path.join(ROOT, 'brand', 'quality.yaml'))['general']['checks']
+        self.got = []
+
+    def add(self, group, ok, msg, level):
+        self.got.append((group, 'pass' if ok else level, msg))
+
+    def bad(self, status):
+        return [m for _, s, m in self.got if s == status]
+
+    def props(self, **over):
+        word = lambda t, hl=False: {'text': t, 'highlight': hl}   # noqa: E731
+        return {'fps': 30, 'width': 1080, 'height': 1920, 'durationInFrames': 180, 'speech': [[0, 170]], 'layoutIssues': [], 'visuals': [], 'pops': [], 'audio': [],
+                'video': {'segments': [{'from': 0, 'duration': 90, 'src': 'm1'}, {'from': 90, 'duration': 90, 'src': 'm1'}]},
+                'captions': {'pages': [{'start': 0, 'end': 60, 'words': [word('維'), word('修', True), word('孔', True)]},
+                                       {'start': 60, 'end': 120, 'words': [word('好')]}, {'start': 120, 'end': 170, 'words': [word('了')]}]}, **over}
+
+    def test_pick_video_newest_version_then_full_and_never_clean(self):
+        tmp = tempfile.mkdtemp()
+        for f in ('片-v9.mp4', '片-v12-preview.mp4', '片-v12-乾淨版.mp4', '片-v12-preview-乾淨版.mp4', '片-cover.png'):
+            open(os.path.join(tmp, f), 'w').close()
+        self.assertEqual(review_cut.pick_video(tmp), (os.path.join(tmp, '片-v12-preview.mp4'), 12, True))
+        open(os.path.join(tmp, '片-v12.mp4'), 'w').close()
+        self.assertEqual(review_cut.pick_video(tmp)[1:], (12, False))
+        self.assertIsNone(review_cut.pick_video(tempfile.mkdtemp()))
+
+    def test_only_cover_edits_do_not_make_the_video_stale(self):
+        log = [{'version': 5, 'op': 'cut'}, {'version': 6, 'op': 'cover'}]
+        self.assertEqual(review_cut.changed_since(log, 5), [])
+        self.assertEqual(len(review_cut.changed_since(log + [{'version': 7, 'op': 'items'}], 5)), 1)
+
+    def test_oneclick_leftovers_only_fail_for_other_brands(self):
+        props = {'watermark': {'src': '/brand-file/logo/oneclick-white.png'}, 'outro': {'title': '追蹤 OneClick', 'logo': '/brand-file/logo/local/shop/dark.png'}}
+        self.assertEqual(review_cut.other_brand(props, 'OneClick'), [])
+        self.assertEqual(review_cut.other_brand(props, '老王水電'), ['角落 logo', '結尾文字'])
+        self.assertEqual(review_cut.other_brand({'watermark': None, 'outro': None}, '老王水電'), [])
+
+    def test_brand_comes_from_the_project_pack_first(self):
+        self.assertEqual(review_cut.own_brand({}, {}), 'OneClick')
+        self.assertEqual(review_cut.own_brand({'default_pack': 'oneclick-bright'}, {}), 'OneClick')
+        self.assertEqual(review_cut.own_brand({'default_pack': 'no-such-shop'}, {}), 'no-such-shop')
+        self.assertEqual(review_cut.own_brand({'default_pack': 'oneclick-bright'}, {'brand_kit': {'name': '老王水電'}}), '老王水電')
+
+    def test_clean_props_pass_and_problems_are_found(self):
+        review_cut.check_props(self.props(), self.c, self.add)
+        self.assertEqual(self.bad('fail') + self.bad('warn'), [])
+        self.got = []
+        review_cut.check_props(self.props(captions=None, speech=[[0, 60]], layoutIssues=['字卡擋到字幕'],
+                                          audio=[{'src': '/work/p/tts/v1.wav'}]), self.c, self.add)
+        self.assertEqual(len(self.bad('fail')), 1)
+        self.assertEqual(len(self.bad('warn')), 3)       # 沒字幕、結尾太長、草稿配音
+
+    def test_a_separate_ending_clip_is_not_a_long_tail(self):
+        segs = [{'from': 0, 'duration': 90, 'src': 'm1'}, {'from': 90, 'duration': 90, 'src': 'outro'}]
+        review_cut.check_props(self.props(speech=[[0, 88]], video={'segments': segs}), self.c, self.add)
+        self.assertEqual(self.bad('warn'), [])
+        review_cut.check_props(self.props(speech=[[0, 88]]), self.c, self.add)   # 同一段錄影剩下的尾巴
+        self.assertEqual(len(self.bad('warn')), 1)
+
+    def test_license_and_test_sounds(self):
+        review_cut.check_license('營利頻道：否\n用到 2 個素材庫素材；沒問題 1 個\n⚠ lib:music/a.mp3：授權未記錄\n需要標註：\n・曲名 — 作者', self.add)
+        self.assertEqual((len(self.bad('fail')), len(self.bad('warn'))), (1, 1))
+        self.got = []
+        props = self.props(audio=[{'src': '/library/music/demo.wav'}])
+        review_cut.check_library(props, self.c, lambda rel: {'tags': ['不可發布']} if rel == 'music/demo.wav' else {}, self.add)
+        self.assertEqual(len(self.bad('fail')), 1)
+
+    def test_cut_times_merge_neighbours(self):
+        props = self.props(visuals=[{'kind': 'video', 'start': 30, 'end': 91}, {'kind': 'text', 'start': 10, 'end': 20, 'text': 'x'}])
+        self.assertEqual(review_cut.cut_times(props), [1.0, 3.0])
+
+    def test_insert_ending_one_frame_early_is_reported(self):
+        props = self.props(visuals=[{'kind': 'video', 'start': 30, 'end': 89}])
+        self.assertEqual([n for _, n in review_cut.near_cuts(props)], [1])
+        self.assertEqual(review_cut.near_cuts(self.props(visuals=[{'kind': 'video', 'start': 30, 'end': 90}])), [])
+        self.assertIn('insert1b', dict(review_cut.key_frames(props, 6)))
+
+    def test_timeline_marks_highlights(self):
+        text = review_cut.timeline_md('p', '老王水電', '/x/p-v1.mp4', True, self.props())
+        self.assertIn('維【修孔】', text)
+        self.assertIn('品牌：老王水電', text)
+
+    def clip(self, video, audio, out):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', video, '-f', 'lavfi', '-i', audio, '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast',
+                        '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', out], check=True)
+
+    def test_broken_video_is_caught_and_good_video_passes(self):
+        tmp = tempfile.mkdtemp()
+        style = {'shorts': {'target_seconds': [5, 45]}, 'audio': {'loudness_lufs': -14}}
+        bad, good = os.path.join(tmp, 'bad.mp4'), os.path.join(tmp, 'good.mp4')
+        pic = 'testsrc2=s=540x960:r=30:d=6'
+        # 第一格黑、2–4 秒黑、聲音太小、1–4 秒沒聲音
+        self.clip(pic + ",drawbox=t=fill:c=black:enable='lt(t,0.2)+between(t,2,4)'", "sine=f=440:d=6,volume='if(between(t,1,4),0,0.05)':eval=frame", bad)
+        self.clip(pic, 'sine=f=440:d=6', good)
+        lufs, _ = qa.loudness(good)
+        review_cut.check_video(good, True, self.props(), {**style, 'audio': {'loudness_lufs': lufs}}, self.c, self.add)
+        self.assertEqual(self.bad('fail'), [])
+        self.got = []
+        review_cut.check_video(bad, True, self.props(), style, self.c, self.add)
+        fails, warns = ' '.join(self.bad('fail')), ' '.join(self.bad('warn'))
+        for want in ('響度', '第一格', '長的黑畫面 1 段'):
+            self.assertIn(want, fails)
+        self.assertIn('完全沒聲音的段落 1 處', warns)
 
 
 if __name__ == '__main__':

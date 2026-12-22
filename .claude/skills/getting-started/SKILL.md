@@ -80,7 +80,7 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 
 用幾句話告訴他以後怎麼用：
 
-- 剪片：給影片路徑，說「剪這支」（`/rough-cut`）
+- 剪片：給影片路徑，說「剪這支」（`/rough-cut`）。交給他之前會先過自動品檢和審片 Agent；想省額度可以說「不用審」
 - 剪完改了很多：說「學一下我改了什麼」（`/retro`），下一支會更像他的習慣
 - 想跟某種風格：給本機的參考影片，說「照這個感覺」（`/trend-scan`）
 - `/oneclick-video`、`/talking-head` 是照 OneClick 的產品、品牌寫的。別的品牌要用，先說明稿子規則、版型和動畫元件還是 OneClick 的樣子，要另外改

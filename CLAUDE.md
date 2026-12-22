@@ -14,6 +14,7 @@
 - 每支片都要有一張 Reels 首圖（縮圖）：寫單集的 `cover.json`，用 `node kit/render-cover.mjs` 套固定模板 `kit/cover/cover.html`，輸出 `publish/cover.png`。版面是主關鍵字小標＋兩行標題＋「以前 vs 現在」（痛點動畫一格 vs 真的系統畫面一格）＋logo，規則在 `brand/cover.md`。
 - 功能介紹影片不能只帶功能介面：開頭講痛點的地方要用示意動畫把情境演出來（紙本、Excel、LINE 群組這類「以前的做法」，用品牌色的動態圖像），講到解法才切到真的系統畫面。示意動畫只畫情境，不畫假的產品介面。「以前的做法」要照客戶真的在用的方式（例如報價單是 Excel、PDF 傳 LINE，不是印出來），不確定就問使用者。
 - **做 OneClick 功能影片一律用 `/oneclick-video`**：九個階段，每個階段有關卡（品質規格 `brand/quality.yaml`、自動品檢 `kit/qa.py`、審片 Agent `video-reviewer`），不過關不往下；設計見 DESIGN.md 第 14 節，給人看的說明在 `docs/WORKFLOW.md`。標竿片是 `episodes/2026-11-15-報價單LINE簽名`。
+- 用 `/rough-cut` 剪的片（任何品牌、不是單集）交給使用者前要過通用審片：`kit/review_cut.py <專案 id>`（規格是 `brand/quality.yaml` 的 `general`）＋審片 Agent `video-reviewer`，見 DESIGN.md 14.14。
 - 橫式的操作教學片（YouTube／說明中心）用橫式教學片模板（DESIGN.md 14.8、`kit/README.md`「橫式教學片」）：1920×1080、分章節、步驟字幕，目前不配音；範例 `episodes/2026-11-24-電腦版開電子發票教學`。
 - 放進投影片裡播的公司介紹影片用橫式品牌介紹片（DESIGN.md 14.9、`kit/README.md`「橫式品牌介紹片」）：16:9、約 25 秒、深色底、沒有旁白、大字、切點對拍子，結尾 3 秒 logo＋品牌 slogan＋LINE 官方帳號；範例 `episodes/2026-12-01-OneClick公司介紹25秒`。結尾一律用品牌 slogan，不換成投影片上的標語。
 - 幫客戶做的直式科普片（講原理、發在客戶的帳號）用直式科普動畫片（DESIGN.md 14.10）：先寫 `research.md` 查證，整支 canvas 動畫＋AI 旁白，客戶的色票、風格包、結尾卡，不套 OneClick 的品牌設計系統；範例 `episodes/2026-12-16-RO水通道蛋白原理`。

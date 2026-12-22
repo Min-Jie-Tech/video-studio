@@ -601,6 +601,15 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **預設風格包**：`brand/local.yaml` 的 `default_pack`，`/rough-cut` 會用；沒有這個檔就是 `oneclick-bright`。
 - **限制**：logo 動畫結尾只有 OneClick 有，別的品牌用一般結尾卡（`outro.style: card`）；`/oneclick-video`、`/talking-head` 的稿子規則、版型、動畫元件還是 OneClick 的。
 
+### 14.14 通用審片：/rough-cut 也有品檢和審片 Agent（2026-12-23）
+
+原本的審片（`kit/qa.py`）吃單集資料夾、照 OneClick 的稿子和版面規則，別的品牌用 `/rough-cut` 剪的片等於沒有關卡。通用審片補這一塊：
+- **直接吃剪輯專案**：`kit/review_cut.py <專案 id>` 從 studio 服務讀字幕、字卡、音軌，量 `projects/<id>/out/` 最新的輸出（預覽版或成品）。影片比時間軸舊就不通過，要重新輸出。
+- **規格獨立**：`brand/quality.yaml` 的 `general`，不繼承 OneClick 的。只查不分品牌的：尺寸、長度、響度、真峰值、黑畫面、空的第一格、字幕、版面、授權、測試音；響度和長度的目標跟著 `style.yaml` 和專案的風格包。
+- **不通過和提醒分開**：一定是錯的（響度不對、沒聲音、長的黑畫面、字卡互相擋到、沒有授權紀錄、別的品牌出現 OneClick 的 logo）才不通過；可能是刻意的（閃一格、短的黑、長度超過）只提醒，可以在 `qa/waivers.yaml` 寫理由放行。
+- **審片 Agent 是同一個**：`video-reviewer` 看資料夾決定用哪一套；一般剪輯看 `general.review` 十一項，不比標竿片。它沒有 studio 工具，所以品檢另外寫 `qa/timeline.md` 給它讀內容。
+- **額度**：Agent 只在預覽版跑，最多兩輪；成品只跑自動品檢。
+
 ## 13. 決策紀錄
 
 每次決定的日期、原因寫在 `docs/internal/decisions.md`。那份有客戶和內部資訊，只在維護者的電腦，不進公開的 GitHub。

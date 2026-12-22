@@ -48,7 +48,7 @@ cd studio && npm test && npm run typecheck && cd ..
 第一次用 Claude Code 打開這個資料夾時，會問要不要允許專案的 `studio` MCP 伺服器，選允許。打開後可以用：
 - `/oneclick-video`：做 OneClick 功能影片（見 [WORKFLOW.md](WORKFLOW.md)）
 - `/rough-cut`、`/retro`、`/trend-scan`
-- 審片 Agent `video-reviewer`
+- 審片 Agent `video-reviewer`：`/rough-cut`（任何品牌）和 `/oneclick-video` 交片前會自動用
 
 ## 3. 第一次會自動下載的東西
 

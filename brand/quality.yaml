@@ -1,4 +1,4 @@
-# OneClick 功能影片的品質規格（DESIGN.md 第 14 節）。
+# OneClick 功能影片的品質規格（DESIGN.md 第 14 節）。一般剪輯（/rough-cut、別的品牌）只看最下面的 general。
 # 自動項目由 kit/qa.py 量；review 項目由審片 Agent（.claude/agents/video-reviewer.md）看。
 # level：fail＝不過不准發；warn＝提醒，要寫理由才放行。
 # 改這份要在 DESIGN.md 決策紀錄寫原因，並把 kit/VERSION 升版。
@@ -252,3 +252,47 @@ reference:
   known_issues:
     - 旁白「客戶點開卡片…」到「手指一簽」之間，片子從電腦 QR 碼直接切到 LINE 收到卡片，沒有交代手機掃 QR、選聊天室（facts）
     - 電腦畫面的分享連結（含 access_token）和 QR 碼看得清楚；是 demo 系統的單子，QR 連結 24 小時後失效（privacy）
+
+# ── 通用審片（2026-12-23 加，DESIGN.md 14.14）：/rough-cut 剪的片，任何品牌都能用 ──
+# kit/review_cut.py 量 checks（直接吃 studio 剪輯專案，不用單集資料夾）；審片 Agent 看 review。
+# 這裡自成一套，不繼承上面 OneClick 功能影片的規格。響度、真峰值、長度的目標讀 brand/style.yaml（專案的風格包有寫就用風格包的）。
+general:
+  checks:
+    loudness_tolerance_lu: 1.0     # 和目標響度差多少以內
+    true_peak_max_db: -1.0
+    video_kbps_min: 900            # 只看成品，預覽版不看
+    first_frame_min_sd: 8          # 第一格不能是空的（灰階標準差；整片單色約 0–3）
+    black_fail_seconds: 1.0        # 連續黑畫面到這麼久＝素材掉了，不通過；比較短的可能是刻意的，只提醒
+    ending_exempt_seconds: 1.0     # 結尾淡出的黑、單色不算
+    silence_warn_seconds: 1.5      # 完全沒有聲音超過這麼久就提醒
+    tail_warn_seconds: 1.5         # 沒有結尾卡時，最後一句講完後還留多久就提醒（短影音會自動重播）
+    highlight_page_share_max: 0.34 # 有強調字的字幕頁最多佔幾成
+    forbidden_tags: [不可發布]      # 素材庫的合成測試音
+  review:
+    pass_min_each: 3
+    pass_min_average: 4.0
+    readable_text_min_px: 28       # 1080 寬的畫面裡，要讀的字至少幾像素高
+    # fix：問題通常用哪個 studio 工具改（/rough-cut 的對應步驟）
+    items:
+      - { id: hook, name: 前 3 秒抓得住人, fix: clip_edit、items_edit（步驟 5）,
+          desc: 第一句就是結論、數字、反差或問句，不是「大家好」；第一格不是閉眼、模糊、空畫面 }
+      - { id: story, name: 內容接得起來, fix: cut、clip_edit（步驟 3）,
+          desc: 照 qa/timeline.md 的字幕從頭讀一次：沒有剩下的 NG 重講、講一半的句子、剪掉後前後接不起來的地方 }
+      - { id: pacing, name: 節奏, fix: remove_silence、clip_edit（步驟 4）,
+          desc: 沒有拖太久的段落、停頓；連續好幾秒畫面和字都沒變化要扣分；結尾沒有多留 }
+      - { id: framing, name: 構圖, fix: effects_edit 的 clip_zoom、add_focus（步驟 8）,
+          desc: 推近後臉、手上的東西、螢幕上正在講的地方沒有被切掉；畫面沒有歪、左右相反（招牌、衣服上的字是反的） }
+      - { id: captions, name: 字幕, fix: captions_edit（步驟 7）,
+          desc: 沒有錯字、同音字、人名品牌名寫錯；斷頁沒有把詞拆開；字和背景分得開 }
+      - { id: text_fx, name: 字卡和特效, fix: items_edit、effects_edit（步驟 8）,
+          desc: 字卡、爆字不擋臉、不互相重疊、不超過兩三種樣子；內容和正在講的話對得上；數量不會太多 }
+      - { id: inserts, name: 插入的畫面, fix: items_edit（步驟 8）,
+          desc: 插入的影片、圖片和正在講的內容有關，解析度夠；沒有插入畫面就寫 N/A，不算平均 }
+      - { id: brand, name: 品牌一致, fix: pack（步驟 1）,
+          desc: 從頭到尾同一個品牌的 logo、顏色、名稱（品牌寫在 qa/timeline.md 開頭），沒有出現別的品牌 }
+      - { id: ending, name: 結尾, fix: clip_edit、project_settings 的 brand,
+          desc: 最後看得出要觀眾做什麼（追蹤、留言、加 LINE），字看得完；沒有突然斷掉。使用者說不要 CTA 就看有沒有好好收尾 }
+      - { id: privacy, name: 沒有不該出現的資訊, fix: clip_edit、items_edit（步驟 8）,
+          desc: 沒有清楚的車牌、門牌、證件、別人的對話、客戶資料、密碼、掃得出來的私人 QR 碼；拿不準的寫進提醒，請使用者確認 }
+      - { id: safe_zone, name: 安全區, fix: items_edit 的 pos、captions_edit,
+          desc: 字幕、字卡、logo 沒有落在抽圖的紅色區域（平台的按鈕、說明文字會蓋住） }

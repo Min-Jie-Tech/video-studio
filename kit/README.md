@@ -10,6 +10,7 @@
 | `lint_caption.py` | 發布文案檢查（階段 9 的關卡：段落、搜尋關鍵字、留言關鍵字、LINE 帳號、字數；規則在 `brand/caption.md`） |
 | `compose.py` | 畫面合成（動態背景、操作畫面卡片、鏡頭、點擊效果） |
 | `qa.py` | 自動品檢（階段 7），照 `brand/quality.yaml` |
+| `review_cut.py` | 通用審片（`/rough-cut` 用，任何品牌）：`review_cut.py <專案 id>` 量剪輯專案最新的輸出、抽圖、寫 `qa/timeline.md`，照 `brand/quality.yaml` 的 `general`（DESIGN.md 14.14） |
 | `review_sheets.py` | 審片抽圖（階段 8），標竿片的抽圖在 `kit/reference/` |
 | `render-html.mjs` | HTML 動畫算成影片（背景、痛點動畫）；`cdp.mjs` 是共用的 headless Chrome 工具。2026-11-27 起預設開 4 個瀏覽器分段平行截圖（約快 2.5 倍），頁面的 `render(t)` 一定要只看 t 決定畫面；要改回單一瀏覽器設 `RENDER_JOBS=1` |
 | `new_brand.py` | 把使用者的品牌（名稱、logo、主色、LINE）做成風格包，設成這台電腦的預設（`/getting-started` 用，DESIGN.md 14.13） |
