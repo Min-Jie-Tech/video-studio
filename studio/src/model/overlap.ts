@@ -15,6 +15,8 @@ export interface TextElement {
   /** 字幕：有幾行（carry＝留在上面的上一頁）、每個詞什麼時候出現 */
   rows?: (number | 'carry')[];
   beats?: number[];
+  /** 每一行的詞什麼時候出現（和 rows 同順序；carry 一開始就在） */
+  rowBeats?: number[][];
 }
 
 /** 這支片畫面上所有的字 */
@@ -40,6 +42,7 @@ export function textElements(p: ShortProps): TextElement[] {
         end: g.end,
         rows: [...rows.keys(), ...(g.carry ? (['carry'] as const) : [])],
         beats: rows.flat().map((k) => k.start),
+        rowBeats: [...rows.map((r) => r.map((k) => k.start)), ...(g.carry ? [[g.start]] : [])],
       });
     }
     for (const k of c.fx.chips) add({ id: k.id, name: '條列徽章', text: `${k.n}${k.title ? ` ${k.title}` : ''}`, start: k.start, end: k.end });
@@ -65,11 +68,13 @@ const keyOf = (x: ProbePart) => `${x.id}|${x.row ?? ''}|${x.ink ?? ''}`;
 /**
  * 要看哪幾格：
  * - 兩樣字同時在畫面上：剛一起出現（進場動畫會放大）、中間、快結束
- * - 每頁字幕自己：上下兩行、相鄰的字，在每個詞出現後和快結束時各看一次
+ * - 每頁字幕自己：上下兩行、相鄰的字，在每個詞出現後和快結束時各看一次；
+ *   詞剛彈進來的頭兩格也看（重點詞是放大著進來的，那時最容易頂到旁邊）
  */
 export function probeMoments(els: readonly TextElement[], fps: number): ProbeMoment[] {
   const pairs: Pair[] = [];
   const out: ProbeMoment[] = [];
+  const entering = (beats: readonly number[]) => beats.flatMap((x) => [x + fps * 0.034, x + fps * 0.067]);
   const at = (s: number, e: number, frames: number[]) => [...new Set(frames.map((f) => Math.min(e - 1, Math.max(s, Math.round(f)))))];
   els.forEach((a, i) => {
     for (const b of els.slice(i + 1)) {
@@ -79,9 +84,13 @@ export function probeMoments(els: readonly TextElement[], fps: number): ProbeMom
     }
     if (!a.beats) return;
     const last = Math.max(...a.beats);
-    for (const frame of at(a.start, a.end, [...a.beats.map((x) => x + fps * 0.14), last + fps * 0.4, a.end - 3])) out.push({ frame, parts: [{ id: a.id, ink: 0 }, { id: a.id, ink: 1 }, { id: a.id, ink: 'seen' }] });
+    for (const frame of at(a.start, a.end, [...entering(a.beats), ...a.beats.map((x) => x + fps * 0.14), last + fps * 0.4, a.end - 3])) out.push({ frame, parts: [{ id: a.id, ink: 0 }, { id: a.id, ink: 1 }, { id: a.id, ink: 'seen' }] });
     a.rows?.forEach((r, k) => {
-      for (const q of a.rows!.slice(k + 1)) for (const frame of at(a.start, a.end, [last + fps * 0.14, a.end - 3])) pairs.push({ frame, a: { id: a.id, row: r }, b: { id: a.id, row: q } });
+      a.rows!.slice(k + 1).forEach((q, j) => {
+        const [x, y] = [a.rowBeats?.[k] ?? [], a.rowBeats?.[k + 1 + j] ?? []];
+        const both = Math.max(Math.min(...x), Math.min(...y));      // 兩行都在畫面上之後才有得比
+        for (const frame of at(a.start, a.end, [...entering([...x, ...y].filter((b) => b >= both)), last + fps * 0.14, a.end - 3])) pairs.push({ frame, a: { id: a.id, row: r }, b: { id: a.id, row: q } });
+      });
     });
   });
   // 一格最多放三樣（紅、綠、藍）：同一格的塞在一起，少算幾張

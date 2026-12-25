@@ -107,7 +107,8 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 
 ## 10. 封面
 
-- `cover`：at 選 hook 那句或表情最好的畫面，title 用 hook 字卡的文字，關鍵字用【】包起來變成強調色。
+- 先看風格包有沒有 `cover:`（`packs/<id>/pack.yaml`）。有就照那個品牌固定的首圖版型做：寫單集的 `cover.json`，跑 `node kit/render-cover.mjs`（規則在 `brand/cover.md`「客戶品牌」），放到單集的 `publish/cover.png`，不用下面的 `cover` 工具。
+- 沒有的話用 `cover`：at 選 hook 那句或表情最好的畫面，title 用 hook 字卡的文字，關鍵字用【】包起來變成強調色。
 - 回報封面預覽圖給使用者看。
 
 ## 11. 審片（交給使用者之前）

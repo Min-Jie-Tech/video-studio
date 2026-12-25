@@ -37,6 +37,7 @@
   P.label = dark ? B.sky : B.teal;
   P.labelText = best(P.label, B.navy, WHITE);
   P.alertText = contrast(P.alert, WHITE) >= 2.6 ? WHITE : P.ink;   // 標籤字很大，白字夠清楚就用白字
+  P.dye = '#8A5A2B';
   P.rust = '#B5623A'; P.copper = '#C9814A'; P.lit = dark ? '#FFE9A8' : '#FFC94D';      // 東西本身的顏色（鐵鏽、銅、亮著的燈），不是品牌色
   Object.assign(P, L.roles ?? {});
   let DIM = 0;      // 停掉的零件整個暗下來（照它自己的形狀，不是蓋一個方塊）
@@ -165,6 +166,8 @@
       c.save(); c.globalAlpha = pul * v; strokePts(p, l.width + (FIN === 'blueprint' ? 8 : 12), P.alert); c.globalAlpha = 1; strokePts(p, l.width - 6, FIN === 'blueprint' ? P.below : P.shade); c.restore(); strokePts(pathOf[l.id], bore(l), FIN === 'paper' ? mix(P.below, BLACK, 0.2) : P.below);
     }
   }
+  // 染色（滴墨水測漏、換了別種液體）：慢慢變成模型 colors.dye 的顏色
+  const dyed = (color, id, t) => { const v = st(t, id, 'dye', 1.1); return v > 0 ? mix(color, col('dye'), v) : color; };
   const wave = (x, t) => Math.sin(x * 0.09 + t * 5) * 2.2 + Math.sin(x * 0.05 - t * 3.1) * 1.8;
   // 裝水：把低於水面的那幾段畫滿，水面是平的（微微晃）
   function water(l, surface, to, color, t, a = 1) {
@@ -185,7 +188,7 @@
   function contents(t, air) {
     for (const l of links) {
       if ((lookOf(l) === 'air') !== !!air) continue;
-      const kind = lookOf(l), color = mediumColor(l.medium), f = S.flowAt(tl, t, l.id);
+      const kind = lookOf(l), base = mediumColor(l.medium), color = kind === 'pipe' && l.kind === 'liquid' ? dyed(base, l.id, t) : base, f = S.flowAt(tl, t, l.id);
       if (kind === 'pipe' && l.kind === 'liquid') {
         for (const r of l.seal) {      // 存水彎裡本來就有的水
           c.save(); const p = new Path2D(); p.rect(Math.min(...l.pts.slice(r.from, r.to + 1).map((q) => q.x)) - l.width / 2, r.y - 8, Math.max(...l.pts.slice(r.from, r.to + 1).map((q) => q.x)) - Math.min(...l.pts.slice(r.from, r.to + 1).map((q) => q.x)) + l.width, FAR); c.clip(p);
@@ -194,6 +197,9 @@
         if (f > 0.01) { c.save(); c.globalAlpha = f; strokePts(pathOf[l.id], bore(l) * 0.62, FIN === 'blueprint' ? alpha(color, 0.6) : color); c.setLineDash([26, 60]); c.lineDashOffset = -t * 460; strokePts(pathOf[l.id], bore(l) * 0.2, WHITE, 'round'); c.restore(); }
       } else if (kind === 'pipe' && l.kind === 'loop') {
         c.save(); c.globalAlpha = 0.25 + 0.75 * f; strokePts(pathOf[l.id], bore(l), FIN === 'blueprint' ? alpha(color, 0.55) : color); c.globalAlpha = f; c.setLineDash([10, 44]); c.lineDashOffset = -t * 260; strokePts(pathOf[l.id], bore(l) * 0.34, WHITE, 'round'); c.restore();
+      } else if (kind === 'stream' || kind === 'drip') {      // 沒有管子的水：一道流下來，或一滴一滴掉
+        if (f > 0.01 && kind === 'drip') drips(l.pts[0].x, l.pts[0].y, f, t, l.color ? col(l.color) : dyed(color, l.id, t), hash(l.id), l.len, l.drops ?? 2);
+        else if (f > 0.01) { const ink = l.color ? col(l.color) : dyed(color, l.id, t); c.save(); c.globalAlpha = f; strokePts(pathOf[l.id], l.width, ink, 'round'); c.globalAlpha = f * 0.6; c.setLineDash([16, 38]); c.lineDashOffset = -t * 420; strokePts(pathOf[l.id], l.width * 0.24, WHITE, 'round'); c.restore(); }
       } else if (kind === 'wire') {
         const off = 1 - f;
         strokePts(pathOf[l.id], 22, P.ink); strokePts(pathOf[l.id], 12, mix(color, P.slab, off));
@@ -309,8 +315,9 @@
     const path = shapePath(a.tank), y0 = a.tank.bottom ?? localBox(p)[3], y1 = a.tank.top ?? localBox(p)[1];
     let v = a.tank.rest ?? 0;
     for (const o of new Set(tl.flatMap((b) => b.sol.floods.map((f) => f.origin)))) { const f = S.floodOf(tl, o); if (f.parts.includes(p.id)) v = Math.max(v, lerp(a.tank.rest ?? 0, 1, S.floodAt(tl, t, o) ** 1.5)); }
+    v = Math.max(v, lerp(a.tank.rest ?? 0, 1, inOut(st(t, p.id, 'high', 0.9))));
     if (v <= 0) return;
-    c.save(); c.clip(path); const y = lerp(y0, y1, v), color = mediumColor(a.tank.medium ?? (m.nodes[p.id] ?? []).find((l) => l.kind === 'liquid')?.medium);
+    c.save(); c.clip(path); const y = lerp(y0, y1, v), color = dyed(mediumColor(a.tank.medium ?? (m.nodes[p.id] ?? []).find((l) => l.kind === 'liquid')?.medium), p.id, t);
     c.beginPath(); c.moveTo(-2000, 2000); c.lineTo(-2000, y); for (let x = localBox(p)[0]; x <= localBox(p)[2]; x += 8) c.lineTo(x, y + wave(x, t)); c.lineTo(2000, y); c.lineTo(2000, 2000); c.fillStyle = FIN === 'blueprint' ? alpha(color, 0.62) : color; c.fill(); c.restore();
   }
   function bubble(x, y, r, color, a) { if (r <= 0) return; c.save(); c.globalAlpha *= a * 0.6; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.globalAlpha = a; c.strokeStyle = FIN === 'blueprint' ? LINE : WHITE; c.lineWidth = Math.max(2.5, r * 0.14); c.stroke(); c.beginPath(); c.arc(x - r * 0.3, y - r * 0.35, r * 0.2, 0, 7); c.fillStyle = WHITE; c.fill(); c.restore(); }

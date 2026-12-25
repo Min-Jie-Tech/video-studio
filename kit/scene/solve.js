@@ -6,6 +6,7 @@
   const STATES = {
     // 可以指定的狀況
     block: '堵住', leak: '漏', break: '斷掉', off: '停掉', trip: '跳掉', dirty: '髒了', weak: '變弱', worn: '壞掉', ice: '結冰', hot: '過熱', overload: '過載',
+    high: '水位過高', dye: '染色',
     // 推演出來的結果（規則也可以指定）
     overflow: '滿出來', gurgle: '排不掉', starved: '沒東西來', pile: '塞住堆積',
   };

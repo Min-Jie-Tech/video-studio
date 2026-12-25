@@ -6,7 +6,7 @@
 |---|---|
 | `episode.py` | 建單集資料夾、看進度、更新階段狀態 |
 | `lint_script.py` | 稿子檢查（階段 2 的關卡） |
-| `render-cover.mjs` | Reels 首圖：照單集的 `cover.json` 套 `cover/cover.html`，輸出 `publish/cover.png`，檢查安全範圍（規則在 `brand/cover.md`） |
+| `render-cover.mjs` | Reels 首圖：照單集的 `cover.json` 套 `cover/cover.html`，輸出 `publish/cover.png`，檢查安全範圍（規則在 `brand/cover.md`）。風格包寫了 `cover: { style: scene }` 的品牌改用 `cover/scene.html`：情境模型的剖面圖＋去背加白邊的人（`segment/sticker.py`）＋logo、口號 |
 | `lint_caption.py` | 發布文案檢查（階段 9 的關卡：段落、搜尋關鍵字、留言關鍵字、LINE 帳號、字數；規則在 `brand/caption.md`） |
 | `compose.py` | 畫面合成（動態背景、操作畫面卡片、鏡頭、點擊效果） |
 | `qa.py` | 自動品檢（階段 7），照 `brand/quality.yaml` |
@@ -195,13 +195,13 @@ beats:                       # at 是講到的字（照逐字稿，依序往後�
 - `say`：逐字稿講到哪些字時會想到這個模型
 - `media`：什麼東西在流。`kind`：`liquid`（往低處流，堵住會往回積）、`flow`（有方向：風、有壓力的水）、`loop`（循環：冷媒）、`power`（電）、`items`（一件一件的：訂單、貨、人）；`color` 用角色名或 `colors:` 裡自己取的名字
 - `parts`：`name`、`at`、`art`（圖）；會排水的要寫 `rim`（水滿到哪個 y 會溢出來）；`outfall: true` 是出口；`breaker: true` 會跳電；`needs: all` 是每一條進來的都到齊才能做（組裝、打包；沒寫就是有一邊到就算有）；`behind`、`front` 前後圖層；`scale` 大小；`pin: [x, y]` 標籤指在圖上的哪裡（沒寫就是 `at`）；`fade: false` 停下來時不要變淡（人在等的時候用）；沒有 `art` 的是看不見的端點
-- `links`：`from`、`to`（可以接在 `零件.接口`）、`via` 轉折點、`medium`、`width`、`bend` 圓角、`color`、`name`（要出現在推演裡、要貼標籤的線才取名）、`pin`（標籤指在線上的哪裡，0–1；也是堵住的地方。有名字的線，這一點會算進 `look: all`，通到畫面外的線寫小一點）、`stuff` 堵住時卡什麼；`joints` 是單純的接頭
+- `links`：`from`、`to`（可以接在 `零件.接口`）、`via` 轉折點、`medium`、`width`、`bend` 圓角、`color`、`name`（要出現在推演裡、要貼標籤的線才取名）、`pin`（標籤指在線上的哪裡，0–1；也是堵住的地方。有名字的線，這一點會算進 `look: all`，通到畫面外的線寫小一點）、`stuff` 堵住時卡什麼；`look: stream` 沒有管子的一道水、`look: drip` 一滴一滴掉（`drops` 幾滴；都是有在流才畫）；`joints` 是單純的接頭
 - 一件一件的（`items`）：零件 block、off、break、overload 時，東西會塞在它前面、越積越多；後面等不到或變慢。「顧不來、人不夠」用 `overload`，不是 `weak`（`weak` 只會讓後面變慢，前面不會塞）
 - `view: [左, 上, 右, 下]`：自己指定 `look: all` 的範圍（沒寫就自動抓）
 - `rules`：引擎推不出來的因果，例如「冷排風量不夠 → 結冰」。一定要寫 `why` 和 `src`：`said`（他自己講的）、`known`（查證過）、`claude`（Claude 補的，交片時會列出來請他看）
 - `art`：圖庫 `scene/art.yaml` 沒有的零件自己畫（格式寫在那個檔的開頭；`ports` 接口、`mark` 驚嘆號位置、`drip` 滿出來時從哪裡滴、`tank` 會積水的地方）。`box` 要貼著圖，結冰、過熱都照它畫。顏色只寫角色名，品牌才套得上去
 - `stage`：背景分區（`tile` 磁磚、`plain` 牆、`below` 地下、`slab` 樓板、`outside` 戶外、`panel` 面板）
-- 狀態只有：block 堵住、leak 漏、break 斷掉、off 停掉、trip 跳掉、dirty 髒了、weak 變弱、worn 壞掉、ice 結冰、hot 過熱、overload 過載（推演出來的：overflow 滿出來、gurgle 排不掉、starved 沒東西來、pile 塞住堆積）
+- 狀態只有：block 堵住、leak 漏、break 斷掉、off 停掉、trip 跳掉、dirty 髒了、weak 變弱、worn 壞掉、ice 結冰、hot 過熱、overload 過載、high 水位過高（有 `tank` 的零件水位升到 `top`）、dye 染色（水慢慢變成模型 `colors.dye` 的顏色，滴墨水測漏用；要染到下游就寫規則）（推演出來的：overflow 滿出來、gurgle 排不掉、starved 沒東西來、pile 塞住堆積）
 
 ### 長相（風格包的 `scene:`，可以不寫）
 

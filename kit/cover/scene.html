@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Reels 首圖的「剖面圖＋出鏡的人」版型，1080×1920。用 kit/render-cover.mjs 輸出（cover.json 寫 style: scene，或風格包的 cover.style: scene）。
+     由上往下：品牌深色標題區（小標膠囊、兩行大標題，【】是重點字）→ 磁磚牆：白框剖面圖（情境模型算的）＋右下角去背加白邊的人 → 深色底：logo、口號。
+     品牌的顏色、logo、口號來自風格包，這裡不寫任何客戶的東西。規則在 brand/cover.md。
+     window.renderCover(data)：畫上內容；window.layoutBoxes()：每個元素的範圍，給輸出工具檢查。 -->
+<style>
+@font-face { font-family: Noto; src: url('../../studio/remotion-public/fonts/NotoSansTC-Black.ttf'); }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; position: relative; font-family: Noto, sans-serif; color: #fff; background: var(--ink); }
+.abs { position: absolute; }
+#kicker { left: 60px; top: 304px; font-size: 52px; line-height: 1; padding: 17px 38px 23px; border-radius: 999px; background: var(--kicker); white-space: nowrap; }
+#title { left: 60px; top: 410px; }
+#title div { line-height: 1.17; white-space: nowrap; letter-spacing: .01em; }
+#title b { font-weight: inherit; color: var(--accent); }
+#wall { left: 0; right: 0; top: 806px; height: 709px; overflow: hidden; background: linear-gradient(180deg, rgba(0,0,0,.10), transparent 60px), var(--tile); }
+#wall i { position: absolute; border-radius: 10px; background: linear-gradient(135deg, var(--shine), transparent 75%); }
+#card { border-radius: 40px; background: #fff; padding: 16px; box-shadow: 0 0 0 7px var(--accent), 0 26px 50px rgba(10,24,60,.34); }
+#card div { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; }
+#card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#person { filter: drop-shadow(0 14px 22px rgba(10,24,60,.38)); }
+#foot { left: 0; right: 0; top: 1515px; bottom: 0; background: var(--ink); }
+#logo { left: 60px; top: 1530px; height: 88px; }
+#say { right: 60px; top: 1548px; font-size: 48px; line-height: 1; white-space: nowrap; }
+#say b { font-weight: inherit; color: var(--accent); }
+</style>
+<body>
+<div class="abs" id="wall"></div>
+<div class="abs" id="card"><div><img></div></div>
+<img class="abs" id="person">
+<div class="abs" id="foot"></div>
+<div class="abs" id="kicker"></div>
+<div class="abs" id="title"></div>
+<img class="abs" id="logo">
+<div class="abs" id="say"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const SIDE = 60;
+// 【】裡的字換成重點色
+const rich = (el, s) => { el.replaceChildren(...String(s).split(/(【[^】]*】)/).filter(Boolean).map((x) => { if (x[0] !== '【') return document.createTextNode(x); const b = document.createElement('b'); b.textContent = x.slice(1, -1); return b; })); };
+const mix = (a, b, p) => { const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), [x, y] = [h(a), h(b)]; return `#${x.map((v, i) => Math.round(v + (y[i] - v) * p).toString(16).padStart(2, '0')).join('')}`; };
+window.renderCover = async (d) => {
+  const set = (k, v) => document.body.style.setProperty(k, v), { ink, accent } = d.colors;
+  set('--ink', ink); set('--accent', accent); set('--kicker', d.colors.kicker);
+  set('--tile', mix(mix(accent, ink, 0.35), '#FFFFFF', 0.42)); set('--shine', mix(accent, '#FFFFFF', 0.76));
+  const S = 186, X = -140, Y = -110;
+  $('wall').replaceChildren(...Array.from({ length: 7 * 5 }, (_, i) => { const t = document.createElement('i'); t.style.cssText = `left:${X + (i % 7) * S + 4}px;top:${Y + Math.floor(i / 7) * S + 4}px;width:${S - 8}px;height:${S - 8}px;background-color:${mix(accent, '#FFFFFF', 0.6 + ((i * 7) % 5) * 0.025)}`; return t; }));
+  $('kicker').textContent = d.kicker;
+  $('title').replaceChildren(...d.title.map((t) => { const div = document.createElement('div'); rich(div, t); return div; }));
+  // 兩行同一個字級：最長的那行剛好放得下
+  await document.fonts.load('100px Noto', d.title.join('')); await document.fonts.ready;
+  $('title').style.fontSize = '100px';
+  const wide = Math.max(...[...$('title').children].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().width; }));
+  $('title').style.fontSize = `${Math.min(164, Math.floor((100 * (1080 - SIDE * 2)) / wide))}px`;
+  const [x, y, w, h] = d.card;
+  Object.assign($('card').style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  $('card').querySelector('img').src = d.scene;
+  rich($('say'), d.say);
+  $('logo').src = d.logo;
+  if (d.person) Object.assign($('person').style, { width: `${d.person.w}px`, left: `${d.person.x}px`, top: `${d.person.y}px` });
+  if (d.person) $('person').src = d.person.src; else $('person').remove();
+  await Promise.all([...document.images].map((i) => i.decode()));
+  return true;
+};
+window.layoutBoxes = () => {
+  // 字的範圍：左右量實際的字，上下用字級（行高的空白不算）
+  const text = (el) => { const g = document.createRange(); g.selectNodeContents(el); const r = g.getBoundingClientRect(), s = parseFloat(getComputedStyle(el).fontSize) / 2, m = (r.top + r.bottom) / 2; return { left: r.left, right: r.right, top: m - s, bottom: m + s }; };
+  const box = (id, r) => ({ id, x1: Math.round(r.left), y1: Math.round(r.top), x2: Math.round(r.right), y2: Math.round(r.bottom) });
+  return [box('小標', $('kicker').getBoundingClientRect()), ...[...$('title').children].map((x, i) => box(`標題第 ${i + 1} 行`, text(x))), box('剖面圖', $('card').getBoundingClientRect()), box('logo', $('logo').getBoundingClientRect()), box('口號', text($('say')))];
+};
+</script>

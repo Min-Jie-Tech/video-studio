@@ -37,6 +37,8 @@ interface Box {
   left: number;
   beats: number[];
   noMark?: boolean;
+  /** 四周還空著多少（px）：旁邊沒有字就是無限大。進場會放大的，不能超過這個範圍 */
+  room?: { left: number; side: number; up: number };
 }
 
 export interface FxScene {
@@ -50,6 +52,8 @@ export interface FxScene {
   y: number;
   maxWidth: number;
   maxHeight?: number;
+  /** 上一頁縮小留在上面（對比）：上面有字 */
+  carried?: boolean;
   /** false：不畫裝飾用的游標 */
   cursor?: boolean;
   /** 安全區（px）：上、下、左 */
@@ -396,15 +400,21 @@ function inside(b: Box, fn: () => void) {
 
 // ── 進場手感：移動畫布、回傳透明度 ──
 
+/** 旁邊沒有字 */
+const OPEN = { left: Infinity, side: Infinity, up: Infinity };
 const ENTER: Record<Enter, (t: number, b: Box) => number> = {
   slam: (t, b) => {
     const p = prog(t, 0, 0.12);
-    const z = lerp(1.5, 1, p * p);
+    // 放大、轉角度都會往外長：旁邊、上下行空多少就演多大，一格都不能碰到別的字
+    const [hw, hh] = [b.w / 2, b.s / 2];
+    const { side, up } = b.room ?? OPEN;
+    const k = clamp(Math.min(side / (0.5 * hw + 0.09 * hh), up / (0.5 * hh + 0.09 * hw)));
+    const z = lerp(1 + 0.5 * k, 1, p * p);
     const q = Math.max(0, t - 0.12);
     const sh = p < 1 ? 0 : Math.exp(-q * 16) * Math.sin(q * 70);
     const cx = b.x + b.w / 2;
     c.translate(cx, b.y + sh * b.s * 0.07);
-    c.rotate((1 - p) * -0.09 + sh * 0.02);
+    c.rotate((1 - p) * -0.09 * k + sh * 0.02);
     c.scale(z + Math.max(0, sh) * 0.05, z - Math.max(0, sh) * 0.09);
     c.translate(-cx, -b.y);
     return clamp(p * 2.2);
@@ -1240,7 +1250,7 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
     c.save();
     turn(b, 5);
     c.globalAlpha *= p;
-    c.translate(0, (1 - p) * -b.s * 0.4 + Math.sin(now * 3) * 3);
+    c.translate(0, (1 - p) * -Math.min(b.s * 0.4, (b.room ?? OPEN).up) + Math.sin(now * 3) * 3);
     text(b, b.x, b.y, { fill: tint(B.accent, 0.15) });
     c.restore();
     for (let i = 0; i < 3; i++) {
@@ -1299,6 +1309,12 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
   name: (b, t) => {
     const p = out5(prog(t, -0.02, 0.28));
     c.save();
+    // 左邊有字：從那個字的旁邊冒出來，不要穿過去
+    if (p < 1 && (b.room ?? OPEN).left < Infinity) {
+      const m = new Path2D();
+      m.rect(b.x - b.s * (face(b).sw + 0.02), b.y - b.s, b.w * 2, b.s * 2);
+      c.clip(m);
+    }
     c.translate((1 - p) * -(b.x + b.w), 0);
     text(b, b.x, b.y);
     c.restore();
@@ -1347,6 +1363,12 @@ function row(r: readonly FxToken[], cx: number, cy: number, base: number, max: n
     q.b.y = line - q.b.s * 0.36;
     x += q.b.w;
   });
+  // 離旁邊的詞還有多少空位（扣掉兩邊的描邊）
+  cells.forEach((q, i) => {
+    const free = (l: Cell | undefined, r: Cell | undefined) => (l && r ? Math.max(0, r.b.x - l.b.x - l.b.w - rim(l) - rim(r)) : Infinity);
+    const left = free(cells[i - 1], q);
+    q.b.room = { left, side: Math.min(left, free(q, cells[i + 1])), up: Infinity };
+  });
   return cells;
 }
 
@@ -1374,6 +1396,7 @@ function rows(page: Pick<FxPage, 'rows' | 'end'>, s: FxScene, cy: number, frame:
   }
   // 平講的字最後畫：泡泡、碎屑、光暈、對話框的尾巴跑過來時，都在字的後面
   const calm: (() => void)[] = [];
+  const crowd = page.rows.length > 1 || s.carried === true;
   page.rows.forEach((r, i) => {
     const first = Math.min(...r.map((k) => k.start));
     const skip = typeof s.probe?.row === 'number' && s.probe.row !== i;
@@ -1383,6 +1406,7 @@ function rows(page: Pick<FxPage, 'rows' | 'end'>, s: FxScene, cy: number, frame:
       const from = n;
       n += [...k.text].length;
       if (frame < at || k.act === 'step') continue;
+      if (crowd && b.room) b.room.up = Math.max(0, hs[i]! / 2 - b.s * (0.46 + Math.max(face(b).sw, face(b).ow ?? 0)));
       const act = k.act;
       const draw = () => {
         ord = from;
@@ -1460,7 +1484,7 @@ export function drawCaptions(ctx: Ctx, s: FxScene, fx: { pages: readonly FxPage[
     c.globalAlpha *= lerp(1, 0.55, k);
     if (s.probe?.row === undefined || s.probe.row === 'carry') rows({ rows: page.carry, end: page.end }, { ...sc, probe: s.probe?.ink === undefined ? undefined : { ink: s.probe.ink } }, 0, frame, fps, true);
     c.restore();
-    if (own.length && s.probe?.row !== 'carry') rows({ rows: own, end: page.end }, s, ya + (ha * z) / 2 + h / 2, frame, fps);
+    if (own.length && s.probe?.row !== 'carry') rows({ rows: own, end: page.end }, { ...s, carried: true }, ya + (ha * z) / 2 + h / 2, frame, fps);
   } else if (own.length && s.probe?.row !== 'carry') rows({ rows: own, end: page.end }, s, clampY(s, want, h), frame, fps);
   c.restore();
 }

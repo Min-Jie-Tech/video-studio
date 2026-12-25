@@ -25,6 +25,13 @@ describe('字不能重疊', () => {
     expect(m.some((x) => x.parts.map((q) => q.row).join() === '0,1')).toBe(true);
     expect(m.every((x) => x.parts.length <= 3 && x.frame >= 0 && x.frame < 60)).toBe(true);
   });
+  it('詞剛彈進來的頭兩格也看：重點詞是放大著進來的，會頂到上一行', () => {
+    const m = probeMoments(textElements(props([page('P1', 0, ['止水皮都是', '消耗品'])])), 30);
+    const rows = m.filter((x) => x.parts[0]!.row !== undefined).map((x) => x.frame);
+    expect(rows).toEqual(expect.arrayContaining([11, 12]));      // 第二行在第 10 格出現
+    expect(rows.every((f) => f > 10)).toBe(true);      // 只有一行在的時候不用比
+    expect(m.filter((x) => x.parts[0]!.ink !== undefined).map((x) => x.frame)).toEqual(expect.arrayContaining([1, 2, 11, 12]));
+  });
   it('結尾卡之後的字不看；放到人後面的字算另一樣', () => {
     const p = props([page('P1', 0, ['九成', '不是'])], [card('a', '晚', 100, 200)], { outro: { from: 90 } as never });
     p.captions!.fx!.behind = [{ token: tok('P10', '九成', 0), end: 60, y: 0.3, mask: { base: '', first: 0, count: 60 } }] as never;

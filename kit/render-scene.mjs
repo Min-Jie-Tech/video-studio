@@ -207,6 +207,12 @@ function printStory(rep, tm) {
   return [...added.keys()];
 }
 
+/** 只要一張圖（首圖用）：分鏡 → 可以 render(t) 的網頁，和版面問題 */
+export async function scenePage(file, dir) {
+  const { data } = await prepare(resolve(file), true), page = writePage(dir, data);
+  return { page, width: data.width, height: data.height, issues: (await inspect(page, data)).issues };
+}
+
 async function main(argv) {
   const flags = new Set(argv.filter((a) => a.startsWith('--'))), [cmd, arg] = argv.filter((a) => !a.startsWith('--'));
   if (!cmd) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(1, 8).map((l) => l.slice(3)).join('\n')); process.exit(1); }

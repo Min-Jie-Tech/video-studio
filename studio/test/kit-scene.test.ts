@@ -47,6 +47,21 @@ describe('情境引擎的推演（kit/scene/solve.js）', () => {
     expect(st.outdoor).toBeUndefined();
   });
 
+  it('染色：規則把染色一路帶到下游；水位過高不會被當成堵住', () => {
+    const m = S.build({
+      id: 'd', name: '測漏', say: ['測漏'], media: { w: { kind: 'liquid', name: '水' } }, art: ART,
+      parts: { tank: { name: '水箱', at: [0, 0], art: 'box' }, seal: { name: '墊片', at: [0, 60], art: 'box', rim: 0 }, bowl: { name: '下面', at: [300, 300], art: 'box' } },
+      links: { duct: { from: 'seal', to: 'bowl', medium: 'w' }, drip: { from: 'seal', to: 'bowl', via: [[300, 60]], medium: 'w', look: 'drip' } },
+      rules: [{ when: { tank: 'dye', seal: 'worn' }, then: { duct: 'dye' }, why: '墊片壞了會漏', src: 'known' }, { when: { duct: 'dye' }, then: { bowl: 'dye' }, why: '流下去', src: 'known' }],
+    });
+    expect(m.bad).toEqual([]);
+    expect(states(S.solve(m, { tank: 'dye' }))).toEqual({ tank: ['dye'] });
+    const sol = S.solve(m, { tank: 'dye', seal: 'worn' });
+    expect(states(sol)).toMatchObject({ duct: ['dye'], bowl: ['dye'] });
+    expect(sol.st.bowl.dye.delay).toBeGreaterThan(sol.st.duct.dye.delay);
+    expect(S.solve(m, { tank: 'high' }).floods).toEqual([]);
+  });
+
   it('冷媒漏了，整個循環都不夠；排水管堵住只有水盤滿', () => {
     const m = model('aircon-leak');
     expect(states(S.solve(m, { cold_pipe: 'leak' }))).toMatchObject({ outdoor: ['weak'], back_pipe: ['weak'], pan: ['overflow'] });
