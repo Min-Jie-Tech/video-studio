@@ -41,6 +41,7 @@
 ## 給別台電腦、同事
 
 - **GitHub 是公開的**（使用者 2026-12-22 決定）：只放工具、模板、文件。單集（`episodes/`）、客戶的風格包、參考影片、決策紀錄（`docs/internal/`）只在本機，用 `.gitignore` 擋。要進 GitHub 的檔案不寫客戶名稱、客戶數字、內部網址；風格包、配音設定是白名單，客戶的預設就不會上傳。推送前先檢查。
+- 維護者提交到 GitHub 時：改動驗證完（測試都過、公開內容檢查過），直接提交到 `main` 再推，不另外開分支和合併請求（使用者 2026-12-25 決定）。
 - 這個專案會推上 GitHub，給別台電腦或同事用。規則、說明、決策一律寫進專案（CLAUDE.md、DESIGN.md、`docs/`、`kit/README.md`、`brand/`），不要只記在自己的記憶裡。
 - 不要寫死這台電腦的路徑（例如 `/Users/<名字>/...`）；用相對路徑或環境變數。素材、成品、金鑰、音樂原檔不進 GitHub（見 `.gitignore`、`docs/SETUP.md`）。
 - kit 的 Python 工具用 `uv run --project kit python kit/<工具>.py`，不要依賴系統的 python3。
