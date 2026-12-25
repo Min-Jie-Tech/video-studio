@@ -294,6 +294,8 @@
       const dirty = s('dirty', 0.9), ice = s('ice', 1.1), hotv = Math.max(s('hot', 0.6), s('overload', 0.6)), block = s('block', 0.5);
       if (dirty > 0) for (let i = 0, n = Math.min(120, 26 + area * 7); i < n; i++) { const k = clamp(dirty * 1.8 - rnd(i) * 0.8); if (k > 0) { c.fillStyle = STUFF.dust[i % 3]; c.globalAlpha = 0.9; c.beginPath(); c.ellipse(x0 + rnd(i + seed) * w, y0 + rnd(i * 2 + seed) * h, (5 + rnd(i + 3) * 10) * k, (4 + rnd(i + 4) * 7) * k, rnd(i) * 3, 0, 7); c.fill(); } } c.globalAlpha = 1;
       if (ice > 0) frost(x0, y0, w, h, ice, seed);
+      const thaw = ice > 0 && ice < 1 && healed(t, p.id) ? Math.min(1, (1 - ice) * 5, ice * 5) : 0;      // 正在化：水一滴一滴掉
+      if (thaw > 0) for (let i = 0; i < 3; i++) drips(x0 + w * (0.2 + i * 0.3), y1 + 14, thaw, t, WATER, seed + i * 7, 150, 2);
       if (hotv > 0) { const g = c.createRadialGradient((x0 + x1) / 2, (y0 + y1) / 2, 0, (x0 + x1) / 2, (y0 + y1) / 2, Math.max(w, h) * 0.75); g.addColorStop(0, alpha(P.alert, 0.6 * hotv * (0.8 + 0.2 * Math.sin(t * 9)))); g.addColorStop(1, alpha(P.alert, 0)); c.fillStyle = g; c.fillRect(x0 - w, y0 - h, w * 3, h * 3); c.strokeStyle = alpha(P.alert, 0.85 * hotv); c.lineWidth = 7; c.lineCap = 'round'; for (let i = -1; i <= 1; i++) { c.beginPath(); for (let y = 0; y <= 70; y += 5) c.lineTo((x0 + x1) / 2 + i * w * 0.26 + Math.sin(y * 0.13 + t * 7) * 9, y0 - 20 - y); c.stroke(); } }
       if (block > 0) lump((x0 + x1) / 2, (y0 + y1) / 2, 0, Math.min(w, h) * 0.24, block, tl.map((x) => x.sol.st[p.id]?.block?.stuff).find(Boolean) ?? p.stuff ?? 'sludge', seed);
       c.restore();
@@ -499,6 +501,31 @@
     }
   }
 
+  // ── 工具：拿東西來處理某個零件（tool）。圖照「往右」畫，tip 是出口；blow 是吹出去的顏色 ──
+  const WATER = '#9ADCFF';
+  const healed = (t, id) => { const b = tl[tl[S.beatAt(tl, t)].base]; return !!b.fix && !!b.over && [].concat(b.fix).some((x) => x === id || x === 'all'); };
+  const tools = [];
+  tl.forEach((b, i) => { if (!b.tool) return; const next = tl.slice(i + 1).find((x) => x.tool !== undefined); tools.push({ ...b.tool, t: b.t, to: next?.t ?? D.seconds + 1 }); });
+  function tool(t) {
+    for (const g of tools) {
+      const a = D.model.art?.[g.art] ?? D.art[g.art], p = m.parts[g.at], here = out3(pr(t, g.t, 0.34)) * (1 - inOut(pr(t, g.to, 0.3)));
+      if (!a || !p || here <= 0) continue;
+      const box = partBox(p), side = g.side === 'right' ? -1 : 1, k = g.scale ?? 1, gap = g.gap ?? 70, tip = a.tip ?? [a.box[2], 0], tilt = ((g.tilt ?? 0) * Math.PI) / 180;
+      const x0 = side > 0 ? box[0] - gap : box[2] + gap, y0 = (box[1] + box[3]) / 2 + (g.dy ?? 0), on = pr(t, g.t + 0.3, 0.2) * (1 - pr(t, g.to - 0.05, 0.15)), sway = Math.sin((t - g.t) * 7) * 0.05 * on;
+      c.save(); c.translate(x0 - side * (1 - here) * 760, y0); c.scale(side, 1); c.rotate(tilt + sway);
+      if (g.blow && on > 0) {      // 吹出去的風：從出口往零件散開、一直往前跑
+        const color = col(g.blow), reach = gap + (box[2] - box[0]) * 0.7, f = c.createLinearGradient(0, 0, reach, 0);
+        f.addColorStop(0, alpha(color, 0.5 * on)); f.addColorStop(1, alpha(color, 0)); c.fillStyle = f; c.beginPath(); c.moveTo(0, -26 * k); c.lineTo(reach, -74 * k); c.lineTo(reach, 74 * k); c.lineTo(0, 26 * k); c.fill();
+        c.lineCap = 'round'; c.lineWidth = 9 * k; c.strokeStyle = color;
+        for (let i = 0; i < 9; i++) { const u = (t * 2.4 + i / 9) % 1, x = u * reach, y = ((i % 3) - 1) * lerp(16, 46, u) * k; c.globalAlpha = on * Math.sin(u * Math.PI); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 14, y - 9, x + 28, y); c.quadraticCurveTo(x + 42, y + 9, x + 56, y); c.stroke(); }
+        c.globalAlpha = 1;
+      }
+      c.scale(k, k); c.translate(-tip[0], -tip[1]); if (FIN === 'paper') paperShadow(1.4);
+      for (const d of a.draw) shape(shapePath(d), d);
+      noShadow(); c.restore();
+    }
+  }
+
   // ── 帶路的主角（從客戶的 logo 來；沒有就是一顆亮點）──
   const trips = [];
   { let here = null; tl.forEach((b, i) => { if (!b.go) return; const from = b.from ?? here ?? Object.keys(m.parts).find((id) => ART[id] && S.route(m, id, b.go)); const pts = from && S.route(m, from, b.go); here = b.go; if (!pts) return; const next = tl[i + 1]?.t ?? D.seconds, dur = b.over ?? clamp((next - b.t) * 0.92, 0.5, 1.5); trips.push({ target: b.go, t: b.t, dur, pts, to: Math.min(D.seconds, (tl.slice(i + 1).find((x) => x.go || x.say !== b.go)?.t ?? D.seconds) + 0.1) }); }); }
@@ -550,7 +577,7 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; noShadow();
     const v = camera(t);
     c.save(); c.translate((R.x0 + R.x1) / 2, (R.y0 + R.y1) / 2); c.scale(v.s, v.s); c.translate(-v.x, -v.y);
-    stage(); parts(t, 'behind'); pipes(t); hot(t); contents(t); troubles(t); parts(t, 'back'); contents(t, true); spills(t); parts(t, 'front'); piles(t); guide(t);
+    stage(); parts(t, 'behind'); pipes(t); hot(t); contents(t); troubles(t); parts(t, 'back'); contents(t, true); spills(t); parts(t, 'front'); piles(t); tool(t); guide(t);
     c.restore();
     if (!man) { marks(t, v); drawLabels(t, v); }
     if (FIN === 'paper') { c.save(); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.32; c.imageSmoothingEnabled = false; c.drawImage(grain, 0, 0, W, H); c.restore(); }
@@ -575,7 +602,7 @@
       if (![b.view.x, b.view.y, b.view.s].every(Number.isFinite)) issues.push(`第 ${i + 1} 拍的鏡頭算不出來（引擎的問題，不是分鏡）`);
       const prevV = i ? tl[i - 1].view : null;
       if (prevV && (Math.abs(Math.log(b.view.s / prevV.s)) > 0.25 || Math.hypot(b.view.x - prevV.x, b.view.y - prevV.y) * b.view.s > 260)) ev.push({ t: b.t + M.cam * 0.4, role: 'whoosh' });
-      if (b.go) ev.push({ t: b.t + 0.05, role: 'swipe' });
+      if (b.go || b.tool) ev.push({ t: b.t + 0.05, role: 'swipe' });
       if (b.fault && !b.already) { const first = b.sol.chain.find((x) => x.by && isBad.includes(x.state)); if (first) ev.push({ t: b.t + first.delay + 0.05, role: 'notify' }); }
     });
     for (const l of labels) ev.push({ t: l.t + (l.from ? l.fly * 0.85 : 0.08), role: 'pop' });

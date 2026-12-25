@@ -48,6 +48,8 @@ library/music/*.m4a
 # 自製的 CC0 測試音樂（numpy／ffmpeg 合成，不可發布）可以留著
 !library/music/test-beat.wav
 !library/music/demo-*.wav
+# 客戶專用的音效（檔名用 client- 開頭）只在本機
+library/sfx/client-*
 
 # 本機 Claude Code 設定
 .claude/settings.local.json

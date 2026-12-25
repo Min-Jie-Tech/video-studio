@@ -144,6 +144,25 @@ describe('情境引擎的推演（kit/scene/solve.js）', () => {
 });
 
 describe('模型和分鏡寫錯時（kit/render-scene.mjs）', () => {
+  it('慢慢修好（fix 帶 over）：動手修的那個慢慢退，它害到的等它好了才好；沒寫 over 的照舊', () => {
+    const m = model('bath-drain'), at = (over?: number) => S.compile(m, [{ t: 0, fault: { main: 'block' }, already: true }, { t: 2, fix: 'main', over }]);
+    const slow = at(1), fast = at();
+    expect(S.stateAt(slow, 2.5, 'main', 'block')).toBeCloseTo(0.5);
+    expect(S.stateAt(slow, 2.9, 'sink', 'gurgle')).toBe(1);
+    expect(S.stateAt(slow, 3.5, 'sink', 'gurgle')).toBe(0);
+    expect(S.stateAt(fast, 2.5, 'main', 'block')).toBe(0);
+    expect(S.stateAt(fast, 2.5, 'sink', 'gurgle')).toBe(0);
+  });
+
+  it('工具（tool）：零件、圖、欄位寫錯都講得出來', () => {
+    const m = model('bath-drain'), raw = { name: 'x', art: { dryer: {} } }, bad = (tool: any) => beatProblems(m, [{ tool }], raw);
+    expect(bad({ art: 'dryer', at: 'floor', blow: 'accent' })).toEqual([]);
+    expect(bad({ art: 'dryer', at: 'nowhere' })[0]).toContain('nowhere');
+    expect(bad({ art: 'saw', at: 'floor' })[0]).toContain('saw');
+    expect(bad({ art: 'dryer', at: 'floor', size: 2 })[0]).toContain('size');
+    expect(beatProblems(m, [{ tool: false }], raw)).toEqual([]);
+  });
+
   it('講得出哪裡錯', () => {
     const bad = modelProblems({ id: 'x', name: 'x', media: { w: { kind: 'steam' } }, parts: { a: { name: 'A', at: [0, 0], art: 'nope' } }, links: { l: { from: 'a', to: 'b', medium: 'q' } }, rules: [{ when: { a: 'boom' }, then: { a: 'ice' } }] }, {}).join('\n');
     for (const s of ['steam', '不存在的「b」', '「q」沒有寫在 media', 'boom', '沒有這張圖', '沒寫 why', '沒寫 src', '沒寫 say']) expect(bad).toContain(s);

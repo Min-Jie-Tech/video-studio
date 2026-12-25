@@ -126,11 +126,17 @@ export function snapCuts(tm, segments, fps, near = 0.25) {
   return { ...tm, start, seconds: end - start, shift: start - tm.start, beats: tm.beats.map((b, i) => ({ ...b, t: typeof b.at === 'number' || b.at === undefined ? b.t : !i && b.t + d < near ? 0 : Math.max(0, b.t + d) })) };
 }
 
-export function beatProblems(m, beats, raw) {
-  const bad = [], KEYS = ['at', 't', 'fault', 'fix', 'use', 'look', 'say', 'text', 'go', 'from', 'over', 'check', 'marks', 'already', 'keep', 'hush', 'pos', 'zoom', 'px', 'fly', 'flyText', 'alert', 'note'];
+export function beatProblems(m, beats, raw, art = {}) {
+  const bad = [], KEYS = ['at', 't', 'fault', 'fix', 'use', 'look', 'say', 'text', 'go', 'from', 'over', 'check', 'marks', 'already', 'keep', 'hush', 'pos', 'zoom', 'px', 'fly', 'flyText', 'alert', 'note', 'tool'];
   beats.forEach((b, i) => {
     const who = `第 ${i + 1} 拍`;
     for (const k of Object.keys(b)) if (!KEYS.includes(k)) bad.push(`${who}的「${k}」不認得，可用：${KEYS.filter((x) => x !== 't').join('、')}`);
+    if (b.tool) {
+      if (!m.parts[b.tool.at]) bad.push(`${who}的 tool.at「${b.tool.at}」不是模型裡的零件`);
+      if (raw && !raw.art?.[b.tool.art] && !art[b.tool.art]) bad.push(`${who}的 tool.art「${b.tool.art}」沒有這張圖：畫在模型的 art 裡（往右畫，tip 是出口）`);
+      for (const k of Object.keys(b.tool)) if (!['art', 'at', 'side', 'gap', 'dy', 'tilt', 'scale', 'blow'].includes(k)) bad.push(`${who}的 tool 有不認得的「${k}」`);
+    }
+    if (b.over !== undefined && !(b.over > 0)) bad.push(`${who}的 over 要寫秒數`);
     const ref = (v, k) => { for (const id of [].concat(v ?? [])) if (id !== 'all' && !m.any(id)) bad.push(`${who}的 ${k}「${id}」不在模型裡：${[...Object.keys(m.parts), ...Object.keys(m.links)].join('、')}`); };
     ref(b.look, 'look'); ref(b.say, 'say'); ref(b.go, 'go'); ref(b.from, 'from'); ref(b.use, 'use'); ref(b.fix, 'fix'); ref(Object.keys(b.fault ?? {}), 'fault');
     for (const [id, f] of Object.entries(b.fault ?? {})) for (const s of typeof f === 'string' ? [f] : Array.isArray(f) ? f : Object.keys(f)) if (!S.STATES[s]) bad.push(`${who}的狀態「${s}」不認得，可用：${Object.keys(S.STATES).join('、')}`); else if (id && S.nameOf(m, id) === id && b.say === id && !b.text) bad.push(`${who}要標「${id}」，但它沒有名字：在模型補 name 或這一拍寫 text`);
@@ -164,7 +170,7 @@ async function prepare(file, frames) {
     fps = 30;
     lines.forEach((l, i) => { const cs = [...l.text.replace(/[，。！？、：；「」…\s]/g, '')], a = l.start * fps, b = (lines[i + 1]?.start ?? l.start + l.dur) * fps; cs.forEach((ch, k) => words.push({ id: `L${i + 1}.${k + 1}`, text: ch, start: a + (l.dur * fps * k) / cs.length, end: a + (l.dur * fps * (k + 1)) / cs.length, until: k === cs.length - 1 ? b : a + (l.dur * fps * (k + 1)) / cs.length })); });
   }
-  const tm = props?.video?.segments ? snapCuts(timing(spec, words, fps), props.video.segments, fps) : timing(spec, words, fps), m = S.build(raw, art), wrong = beatProblems(m, tm.beats, raw);
+  const tm = props?.video?.segments ? snapCuts(timing(spec, words, fps), props.video.segments, fps) : timing(spec, words, fps), m = S.build(raw, art), wrong = beatProblems(m, tm.beats, raw, art);
   if (wrong.length) fail(`分鏡要先修：\n  - ${wrong.join('\n  - ')}`);
   const width = props?.width ?? spec.size?.[0] ?? 1080, height = props?.height ?? spec.size?.[1] ?? 1920;
   let captions = null;

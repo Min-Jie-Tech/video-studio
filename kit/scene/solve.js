@@ -365,7 +365,7 @@
   }
 
   // ── 分鏡：一拍一拍的狀況 → 每一拍的推演結果。每一拍從上一拍的樣子慢慢變過去，render(t) 只看 t ──
-  // beat = { t, fault, fix, use, look, say, text, go, check }
+  // beat = { t, fault, fix, use, look, say, text, go, check, over, tool }
   function compile(m, beats) {
     let faults = {}, use = [];
     const out = [];
@@ -393,19 +393,26 @@
     return out;
   }
   const RISE = 0.95;   // 水位漲上來的秒數
+  // 慢慢修好（fix 帶 over 秒數）：動手修的那個零件花這麼久退掉，它害到的別人等它好了才跟著好
+  const healing = (b, id) => {
+    if (!b.fix || !b.over) return null;
+    const ids = [].concat(b.fix);
+    return ids.includes('all') || ids.includes(id) ? { wait: 0, dur: b.over } : { wait: b.over, dur: null };
+  };
   // 第 k 拍、時間 t 時，某個數值是多少（0–1）；get(sol) 回傳 { v, delay }
-  function value(tl, k, t, get, dur = 0.35) {
+  function value(tl, k, t, get, dur = 0.35, id) {
     k = tl[k].base;      // 狀況沒變的拍子，接著同一個變化繼續算
     const now = get(tl[k].sol);
     if (!k && tl[0].already) return now.v;   // 一開場就已經是這個狀況
     if (!k) return now.v ? clamp((t - tl[0].t - now.delay) / dur) * now.v : 0;
-    const before = value(tl, k - 1, tl[k].t, get, dur);
+    const before = value(tl, k - 1, tl[k].t, get, dur, id);
     if (before === now.v) return now.v;
-    const p = clamp((t - tl[k].t - (now.v > before ? now.delay : 0)) / dur);
+    const h = now.v < before ? healing(tl[k], id) : null;
+    const p = clamp((t - tl[k].t - (now.v > before ? now.delay : h?.wait ?? 0)) / (h?.dur ?? dur));
     return lerp(before, now.v, p);
   }
   const beatAt = (tl, t) => { let k = 0; while (k < tl.length - 1 && tl[k + 1].t <= t + 1e-6) k++; return k; };
-  const stateAt = (tl, t, id, s, dur) => value(tl, beatAt(tl, t), t, (sol) => ({ v: sol.st[id]?.[s] ? 1 : 0, delay: sol.st[id]?.[s]?.delay ?? 0 }), dur);
+  const stateAt = (tl, t, id, s, dur) => value(tl, beatAt(tl, t), t, (sol) => ({ v: sol.st[id]?.[s] ? 1 : 0, delay: sol.st[id]?.[s]?.delay ?? 0 }), dur, id);
   const flowAt = (tl, t, id) => {
     // 第一拍之前就在流的（風、電）不要從 0 開始
     const k = beatAt(tl, t);
@@ -413,8 +420,9 @@
       j = tl[j].base;
       const v = tl[j].sol.flow[id] ?? 0;
       if (!j && (tl[0].already || v >= 1 || !tl[0].sol.st[id])) return v;
-      const p = clamp((tt - tl[j].t - (tl[j].sol.st[id] && v < 1 ? Math.min(...Object.values(tl[j].sol.st[id]).map((x) => x.delay)) : 0)) / 0.4);
-      return lerp(j ? rec(j - 1, tl[j].t) : 1, v, p);      // 第一拍才出事的，出事之前照常在流
+      const before = j ? rec(j - 1, tl[j].t) : 1, wait = v > before && tl[j].fix && tl[j].over ? tl[j].over : 0;      // 慢慢修好的，好了才開始流
+      const p = clamp((tt - tl[j].t - wait - (tl[j].sol.st[id] && v < 1 ? Math.min(...Object.values(tl[j].sol.st[id]).map((x) => x.delay)) : 0)) / 0.4);
+      return lerp(before, v, p);      // 第一拍才出事的，出事之前照常在流
     };
     return rec(k, t);
   };
@@ -425,7 +433,7 @@
     while (k && tl[tl[k - 1].base].sol.st[id]?.[s]) k = tl[k - 1].base;
     return Math.max(0, t - tl[k].t - tl[k].sol.st[id][s].delay) + (!k && tl[0].already ? 3 : 0);
   };
-  const floodAt = (tl, t, origin) => value(tl, beatAt(tl, t), t, (sol) => { const f = sol.floods.find((x) => x.origin === origin); return { v: f ? 1 : 0, delay: f?.delay ?? 0 }; }, RISE);
+  const floodAt = (tl, t, origin) => value(tl, beatAt(tl, t), t, (sol) => { const f = sol.floods.find((x) => x.origin === origin); return { v: f ? 1 : 0, delay: f?.delay ?? 0 }; }, RISE, origin);
   const floodOf = (tl, origin) => tl.map((b) => b.sol.floods.find((f) => f.origin === origin)).find(Boolean);
 
   globalThis.SCENE = { STATES, KINDS, sample, along, standing, build, solve, explain, route, compile, stateAt, sinceAt, flowAt, floodAt, floodOf, beatAt, nameOf, pinOf, clamp, lerp, lengthOf };
