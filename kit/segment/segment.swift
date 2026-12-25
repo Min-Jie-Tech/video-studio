@@ -2,7 +2,9 @@
 // 輸入一個資料夾的影格（00001.jpg…），輸出同名的遮罩 PNG：白色、透明度＝人像（CSS mask-image 直接用）。
 // 用 VNSequenceRequestHandler 連續處理，邊緣在格與格之間比較穩。
 // 編譯：swiftc -O kit/segment/segment.swift -o kit/segment/.bin/segment（kit/render-talk.mjs 會自動編譯）
-// 用法：segment <影格資料夾> <遮罩資料夾> [accurate|balanced|fast]
+// 用法：segment <影格資料夾> <遮罩資料夾> [accurate|balanced|fast] [objects]
+//   objects（2026-12-24）：手上拿的東西（麥克風、工具）也留著。人像分割只認人，會把它們挖成洞；
+//   這個選項再跑一次主體分割（VNGenerateForegroundInstanceMaskRequest，macOS 14 以上），兩個遮罩取聯集。
 import AppKit
 import CoreImage
 import Foundation
@@ -12,7 +14,7 @@ import Vision
 
 let args = CommandLine.arguments
 guard args.count >= 3 else {
-  print("用法：segment <影格資料夾> <遮罩資料夾> [accurate|balanced|fast]")
+  print("用法：segment <影格資料夾> <遮罩資料夾> [accurate|balanced|fast] [objects]")
   exit(1)
 }
 let inDir = URL(fileURLWithPath: args[1]), outDir = URL(fileURLWithPath: args[2])
@@ -23,6 +25,7 @@ let files = (try FileManager.default.contentsOfDirectory(atPath: inDir.path)).fi
 let request = VNGeneratePersonSegmentationRequest()
 request.qualityLevel = level
 request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+let withObjects = args.count > 4 && args[4] == "objects"
 let handler = VNSequenceRequestHandler()
 let ctx = CIContext(options: [.workingColorSpace: NSNull()])
 
@@ -38,6 +41,17 @@ for (i, name) in files.enumerated() {
       let scaled = CIImage(cvPixelBuffer: mask).transformed(by: CGAffineTransform(scaleX: CGFloat(w) / mw, y: CGFloat(h) / mh))
       var gray = [UInt8](repeating: 0, count: w * h)
       ctx.render(scaled, toBitmap: &gray, rowBytes: w, bounds: CGRect(x: 0, y: 0, width: w, height: h), format: .L8, colorSpace: nil)
+      if withObjects, #available(macOS 14.0, *) {
+        let subject = VNGenerateForegroundInstanceMaskRequest()
+        let one = VNImageRequestHandler(cgImage: img)
+        try one.perform([subject])
+        if let obs = subject.results?.first {
+          let buf = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: one)
+          var extra = [UInt8](repeating: 0, count: w * h)
+          ctx.render(CIImage(cvPixelBuffer: buf), toBitmap: &extra, rowBytes: w, bounds: CGRect(x: 0, y: 0, width: w, height: h), format: .L8, colorSpace: nil)
+          for p in 0..<(w * h) where extra[p] > gray[p] { gray[p] = extra[p] }
+        }
+      }
       // 白色＋透明度＝遮罩
       var rgba = [UInt8](repeating: 255, count: w * h * 4)
       for p in 0..<(w * h) { rgba[p * 4 + 3] = gray[p] }

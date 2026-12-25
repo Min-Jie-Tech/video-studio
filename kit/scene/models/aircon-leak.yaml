@@ -1,0 +1,81 @@
+# 情境模型：分離式冷氣（滴水、不冷、結冰）。範例模型；同時有三種流動：風、冷媒（循環）、冷凝水（會往低處流）。
+id: aircon-leak
+name: 分離式冷氣
+say: [冷氣, 濾網, 冷排, 蒸發器, 冷媒, 滴水, 漏水, 結冰, 室外機, 排水管, 不冷]
+
+media:
+  air: { kind: flow, name: 風, color: line }
+  coolant: { kind: loop, name: 冷媒, color: coolant }
+  water: { kind: liquid, name: 冷凝水, color: medium }
+colors: { coolant: "#8E7CF0" }
+
+stage:
+  - { box: [null, null, 700, null], kind: plain }
+  - { box: [764, null, null, null], kind: outside }
+  - { box: [700, null, 764, null], kind: slab }
+
+parts:
+  unit: { name: 室內機, at: [350, 520], art: indoor-unit, behind: true }
+  filter: { name: 濾網, at: [350, 392], art: filter }
+  coil: { name: 冷排, say: [蒸發器], at: [350, 480], art: coil }
+  fan: { name: 風扇, at: [350, 590], art: fan, scale: 0.42 }
+  pan: { name: 水盤, at: [350, 652], art: pan, rim: 640, fall: 480 }
+  outdoor: { name: 室外機, at: [908, 940], art: outdoor-unit }
+  room: { at: [350, 230] }
+  out: { at: [230, 860] }
+  gutter: { at: [820, 2400], outfall: true }
+
+links:
+  suck: { from: room, to: filter, medium: air, width: 300 }
+  through: { from: filter, to: coil, medium: air, width: 300 }
+  blow1: { from: coil, to: fan, medium: air, width: 220 }
+  blow: { name: 出風口, from: fan, to: out, via: [[350, 700]], medium: air, width: 200, bend: 90 }
+  hose: { name: 排水管, from: pan.drain, to: gutter, via: [[640, 676], [820, 720]], medium: water, width: 40, bend: 40, pin: 0.06, stuff: sludge }
+  cold_pipe: { name: 冷媒管, from: outdoor.top, to: coil.right, via: [[900, 560], [900, 500]], medium: coolant, width: 26, bend: 30, color: copper, pin: 0.45 }
+  back_pipe: { from: coil.right2, to: outdoor.top2, via: [[960, 452]], medium: coolant, width: 26, bend: 30, color: copper }
+
+rules:
+  - { when: { coil: weak@air }, then: { coil: ice }, after: 0.5, why: 風量不夠，冷排的冷散不掉，表面的水氣就結冰, src: known }
+  - { when: { coil: weak@coolant }, then: { coil: ice }, after: 0.5, why: 冷媒不足，冷排溫度掉太低也會結冰, src: known }
+  - { when: { coil: ice }, then: { pan: overflow }, after: 0.9, why: 冰融化時一次流下來的水太多，水盤接不住, src: known }
+
+art:
+  indoor-unit:
+    box: [-290, -170, 290, 190]
+    draw:
+      - { path: "M-290 -130 Q-290 -170 -250 -170 H250 Q290 -170 290 -130 V120 Q290 190 220 190 H-220 Q-290 190 -290 120Z", fill: body }
+      - { path: "M-258 -112 Q-258 -140 -230 -140 H230 Q258 -140 258 -112 V110 Q258 162 206 162 H-206 Q-258 162 -258 110Z", fill: dark }
+      - { rect: [206, 166, 44, 8, 4], fill: accent }
+  filter:
+    box: [-236, -20, 236, 20]
+    mark: [-190, -150]
+    draw:
+      - { rect: [-236, -18, 472, 36, 8], fill: metal }
+      - { path: "M-224 -10 H224 M-224 0 H224 M-224 10 H224 M-200 -16 V16 M-160 -16 V16 M-120 -16 V16 M-80 -16 V16 M-40 -16 V16 M0 -16 V16 M40 -16 V16 M80 -16 V16 M120 -16 V16 M160 -16 V16 M200 -16 V16", stroke: body, width: 3 }
+  coil:
+    box: [-210, -48, 210, 48]
+    ports: { right: [210, 20], right2: [210, -28] }
+    draw:
+      - { rect: [-210, -48, 420, 96, 12], fill: metal }
+      - { path: "M-186 -48 V48 M-162 -48 V48 M-138 -48 V48 M-114 -48 V48 M-90 -48 V48 M-66 -48 V48 M-42 -48 V48 M-18 -48 V48 M6 -48 V48 M30 -48 V48 M54 -48 V48 M78 -48 V48 M102 -48 V48 M126 -48 V48 M150 -48 V48 M174 -48 V48", stroke: shade, width: 4 }
+      - { path: "M210 -28 H-180 Q-200 -28 -200 -4 Q-200 20 -180 20 H210", stroke: copper, width: 14 }
+  pan:
+    box: [-232, -14, 232, 34]
+    ports: { drain: [222, 24] }
+    mark: [-270, 120]
+    drip: [[-150, 40], [40, 40]]
+    draw:
+      - { path: "M-236 -14 H-218 L-206 26 H206 L218 -14 H236 L220 40 H-220Z", fill: shade }
+    tank: { path: "M-218 -14 L-206 26 H206 L218 -14Z", top: -12, bottom: 26, rest: 0.25 }
+  outdoor-unit:
+    box: [-136, -120, 136, 130]
+    ports: { top: [-8, -118], top2: [52, -118] }
+    mark: [0, -200]
+    draw:
+      - { rect: [-136, -120, 272, 240, 18], fill: body }
+      - { rect: [-100, 118, 50, 16, 4], fill: ink }
+      - { rect: [50, 118, 50, 16, 4], fill: ink }
+      - { circle: [-26, 0, 92], fill: dark }
+      - { path: "M-26 -10 C-76 -30 -72 -80 -30 -84 C-2 -80 -4 -34 -26 -10Z M-17 5 C25 -20 62 14 47 45 C30 68 -6 41 -17 5Z M-35 5 C-27 55 -72 75 -91 47 C-104 20 -68 1 -35 5Z", fill: shade, spin: [-26, 0] }
+      - { circle: [-26, 0, 16], fill: body }
+      - { path: "M88 -84 V84 M108 -84 V84", stroke: shade, width: 8 }

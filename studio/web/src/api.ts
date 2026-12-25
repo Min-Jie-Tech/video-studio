@@ -10,7 +10,7 @@ export type { EpisodeDetail, EpisodeSummary, AutoPlatform, PublishPlatform, Publ
 
 export interface JobView {
   id: string;
-  type: 'import' | 'transcribe' | 'render' | 'grade' | 'track' | 'analyze' | 'beats';
+  type: 'import' | 'transcribe' | 'render' | 'grade' | 'track' | 'analyze' | 'beats' | 'captions';
   project: string;
   label: string;
   status: 'queued' | 'running' | 'done' | 'error';
@@ -105,6 +105,23 @@ export interface BrandKitInfo {
   outro: { seconds: number; title: string; subtitle?: string; background: string; color: string; accent: string };
 }
 
+/** 這支片的固定片尾（/ending）：只有關鍵字、小字可以改 */
+export interface EndingInfo {
+  act: string;
+  name: string;
+  seconds: number;
+  say?: string;
+  ask?: string;
+  sub?: string;
+  line?: string;
+  locked?: string;
+  edits: ('keyword' | 'sub')[];
+  on: boolean;
+  cta: { keyword: string; sub: string; text: string };
+  issues: string[];
+  notes: string[];
+}
+
 /** 音樂剪輯器用的資料（/music-info） */
 export interface MusicInfo {
   src: string;
@@ -163,6 +180,8 @@ export const api = {
     request<{ project: Project; history: { undo: number; redo: number }; jobs: JobView[] }>('GET', p(id)),
   transcript: (id: string) => request<UiTranscript[]>('GET', `${p(id)}/transcript`),
   shortProps: (id: string) => request<ShortProps>('GET', `${p(id)}/short-props`),
+  /** 字有沒有重疊：真的把字畫出來比對，要十幾秒 */
+  overlaps: (id: string) => request<{ elements: number; frames: number; overlaps: { at: number; message: string }[] }>('GET', `${p(id)}/overlaps`),
   tracks: (id: string) => request<UiTracks>('GET', `${p(id)}/tracks`),
   library: (q: string, category: string) =>
     request<LibraryAsset[]>('GET', `/api/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`),
@@ -194,7 +213,8 @@ export const api = {
   updateLicense: (asset: string, license: { source: string; type: string; commercial: boolean }) =>
     request<unknown>('POST', '/api/library/update', { id: asset, license }),
   packs: () => request<PackInfo[]>('GET', '/api/packs'),
-  brandKit: () => request<BrandKitInfo | null>('GET', '/api/brand-kit'),
+  brandKit: (id?: string) => request<BrandKitInfo | null>('GET', `/api/brand-kit${id ? `?project=${encodeURIComponent(id)}` : ''}`),
+  ending: (id: string) => request<EndingInfo | null>('GET', `${p(id)}/ending`),
   applyPack: (id: string, pack: string | null) => request<{ summary: string }>('POST', `${p(id)}/pack`, { pack, by: 'you' }),
   recipes: (id: string) => request<RecipeInfo>('GET', `${p(id)}/recipes`),
   applyRecipe: (id: string, recipe: string, word: string) =>

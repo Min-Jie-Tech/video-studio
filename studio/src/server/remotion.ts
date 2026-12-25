@@ -12,10 +12,12 @@ import {
   type HeadlessBrowser,
   makeCancelSignal,
   openBrowser,
+  renderFrames,
   renderMedia,
   renderStill,
   selectComposition,
 } from '@remotion/renderer';
+import type { ProbeProps } from '../remotion/Probe.tsx';
 import type { ShortProps } from '../remotion/props.ts';
 import { Keeper } from './keeper.ts';
 import { STUDIO_DIR } from './paths.ts';
@@ -126,6 +128,28 @@ export async function renderFrame(props: ShortProps, frame: number, output: stri
       scale,
       puppeteerInstance: browser,
       cancelSignal,
+    });
+  });
+}
+
+/** 疊字檢查用的畫面：每個 moment 一張 PNG，檔名依順序 */
+export async function renderProbe(props: ProbeProps, outputDir: string, scale: number) {
+  await withBrowser('疊字檢查', VIDEO_STALL_MS, async ({ url, browser, beat, cancelSignal }) => {
+    const composition = await selectComposition({ serveUrl: url, id: 'Probe', inputProps: props, puppeteerInstance: browser });
+    beat();
+    await renderFrames({
+      serveUrl: url,
+      composition,
+      inputProps: props,
+      outputDir,
+      imageFormat: 'png',
+      frameRange: [0, props.moments.length - 1],
+      scale,
+      muted: true,
+      puppeteerInstance: browser,
+      cancelSignal,
+      onStart: () => beat(),
+      onFrameUpdate: () => beat(),
     });
   });
 }

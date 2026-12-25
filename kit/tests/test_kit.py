@@ -86,6 +86,21 @@ class CleanupTest(unittest.TestCase):
             cleanup.ROOT = old_root
         self.assertEqual(picked, ['p1-v3-乾淨版.mp4', 'p1-v3.mp4'])
 
+    def test_person_caches_only_old_scene_folders(self):
+        tmp = tempfile.mkdtemp()
+        work = os.path.join(tmp, 'projects', 'p1', 'scenes', 'work')
+        for d in ('person-old', 'person-new', '別的'):
+            os.makedirs(os.path.join(work, d))
+        past = time.time() - 2 * 86400
+        for d in ('person-old', '別的'):
+            os.utime(os.path.join(work, d), (past, past))
+        old_root = cleanup.ROOT
+        cleanup.ROOT = tmp
+        try:
+            self.assertEqual([os.path.basename(p) for p in cleanup.person_caches()], ['person-old'])
+        finally:
+            cleanup.ROOT = old_root
+
     def test_temp_leftovers_only_old_render_folders(self):
         tmp = tempfile.gettempdir()
         fresh = tempfile.mkdtemp(prefix='kit-frames-')
@@ -133,6 +148,54 @@ class NewBrandTest(unittest.TestCase):
         text = json.dumps(kit, ensure_ascii=False).lower()
         for leak in ('oneclick', '沒有做不到', 'sting-01', 'parts.json', '#007c8a', '#12324a', '#bfe5ec'):
             self.assertNotIn(leak, text)
+
+
+class EndingTest(unittest.TestCase):
+    """固定片尾（DESIGN.md 14.17）"""
+
+    def run_check(self, reply, audio=(), still=None, shown=None):
+        from unittest import mock
+        got = []
+        props = {'fps': 30, 'durationInFrames': 300, 'outro': {'from': 150, 'frames': 150, 'kind': 'act'}, 'audio': list(audio)}
+        video = os.path.join(tempfile.mkdtemp(), 'v.mp4')
+        if still:
+            from PIL import Image
+            p = os.path.join(os.path.dirname(video), 'still.png')
+            Image.new('RGB', (108, 192), still).save(p)
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color={shown}:s=216x384:r=30:d=2', video], check=True)
+            reply = {**reply, 'still': p, 'at': 1.0}
+        with mock.patch.object(qa, 'studio_get', return_value=reply):
+            qa.check_ending('p', video, props, lambda group, ok, msg, level='fail': got.append((ok, level, msg)))
+        return got
+
+    INFO = {'act': 'stamp', 'name': '蓋章', 'on': True, 'locked': '2026-12-25', 'notes': []}
+    SOUND = [{'id': 'ending-0', 'start': 150}]
+
+    def test_matching_ending_passes(self):
+        got = self.run_check({'info': self.INFO, 'issues': []}, self.SOUND, 'red', 'red')
+        self.assertTrue(all(ok for ok, _, _ in got), got)
+        self.assertEqual(len(got), 3)
+
+    def test_wrong_picture_no_sound_and_issues_fail(self):
+        got = self.run_check({'info': self.INFO, 'issues': ['片尾選定之後被改過']}, [], 'red', 'blue')
+        self.assertEqual([(ok, level) for ok, level, _ in got], [(False, 'fail')] * 3)
+
+    def test_turned_off_or_not_chosen_is_a_reminder(self):
+        for info in ({**self.INFO, 'on': False}, {**self.INFO, 'act': 'none', 'locked': None}):
+            got = self.run_check({'info': info, 'issues': []})
+            self.assertEqual([(ok, level) for ok, level, _ in got], [(False, 'warn')], info)
+        self.assertEqual(self.run_check({'info': {**self.INFO, 'on': False, 'locked': None}, 'issues': []}), [])
+
+    def test_unreachable_service_is_not_a_pass(self):
+        from unittest import mock
+        got = []
+        with mock.patch.object(qa, 'studio_get', side_effect=OSError('連不到')):
+            qa.check_ending('p', 'v.mp4', {'fps': 30}, lambda group, ok, msg, level='fail': got.append((ok, level)))
+        self.assertEqual(got, [(False, 'fail')])
+
+    def test_oneclick_in_another_brands_ending_is_caught(self):
+        props = {'outro': {'kind': 'act', 'ending': {'logo': {'dark': '/brand-file/logo/oneclick-dark.png'}, 'say': '一句話', 'ask': {'big': '留言'}}}}
+        self.assertEqual(review_cut.other_brand(props, '巷口雜貨'), ['片尾的 logo'])
 
 
 class ReviewCutTest(unittest.TestCase):
@@ -189,6 +252,41 @@ class ReviewCutTest(unittest.TestCase):
                                           audio=[{'src': '/work/p/tts/v1.wav'}]), self.c, self.add)
         self.assertEqual(len(self.bad('fail')), 1)
         self.assertEqual(len(self.bad('warn')), 3)       # 沒字幕、結尾太長、草稿配音
+
+    def overlaps(self, reply):
+        old = qa.studio_get
+        def fake(path, timeout=30):
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        qa.studio_get = fake
+        try:
+            qa.check_overlaps('p', self.add)
+        finally:
+            qa.studio_get = old
+
+    def test_smart_captions_use_their_own_rhythm_rules(self):
+        props = self.props()
+        props['captions'] = {'style': 'smart', 'fx': {'issues': ['P01、P02 的重點只差 0.6 秒，留一個就好']}, 'pages': [{'start': 0, 'end': 60, 'words': [{'text': '修', 'highlight': True}]}]}
+        review_cut.check_props(props, self.c, self.add)
+        tips = [m for m in self.bad('warn') if '節奏' in m]
+        self.assertEqual(len(tips), 1)
+        self.assertFalse([m for m in self.bad('warn') if '強調字' in m])
+
+    def test_overlapping_text_always_fails(self):
+        self.overlaps({'elements': 12, 'frames': 80, 'overlaps': []})
+        self.assertEqual(self.bad('fail'), [])
+        self.overlaps({'elements': 12, 'frames': 80, 'overlaps': [{'message': '字幕「還倒灌」有字被旁邊的描邊蓋到'}]})
+        self.assertIn('還倒灌', self.bad('fail')[0])
+
+    def test_overlap_check_that_could_not_run_is_not_a_pass(self):
+        self.overlaps(OSError('connection refused'))
+        self.assertIn('沒有檢查到', self.bad('fail')[0])
+
+    def test_every_caption_over_an_insert_gets_a_frame(self):
+        props = self.props(visuals=[{'kind': 'video', 'start': 50, 'end': 130}, {'kind': 'text', 'start': 0, 'end': 40, 'text': 'x'}])
+        self.assertEqual([p['start'] for p in review_cut.over_inserts(props)], [60])
+        self.assertIn('over1', [n for n, _ in review_cut.key_frames(props, 6)])
 
     def test_a_separate_ending_clip_is_not_a_long_tail(self):
         segs = [{'from': 0, 'duration': 90, 'src': 'm1'}, {'from': 90, 'duration': 90, 'src': 'outro'}]

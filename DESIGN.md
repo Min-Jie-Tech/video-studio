@@ -203,7 +203,8 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 | `remove_silence` / `find_fillers` | 去停頓；列出贅詞候選（由 Claude 決定要不要刪） |
 | `clip_edit` | 修剪、分割、移動、刪除片段 |
 | `preview_frame` / `preview_strip` | 回傳單格畫面（含字幕），或一段時間抽 N 格拼成的總覽圖 |
-| `captions_get` / `captions_edit` | 字幕清單；改字、強調字、隱藏、手動換頁、切換樣式（M2） |
+| `ending` | 品牌的固定片尾：看目前的、用真的 logo 做三款給人選、選定（14.17） |
+| `captions_get` / `captions_edit` | 字幕清單；改字、強調字、隱藏、手動換頁、切換樣式（M2）；隨內容變化：一次指定整支的演法、產業調性（14.16） |
 | `effects_get` / `effects_edit` | 跳剪推近（開關、逐段手動縮放）、爆字（新增、移除、改字、是否推近）（M2） |
 | `render` / `job_status` | 輸出粗剪、查詢工作進度 |
 | `history` | 復原、重做、查看變更紀錄（含 `changes_since`） |
@@ -526,7 +527,7 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **單一來源**：顏色、字型、logo 在 `brand/style.yaml` 的 `brand_kit`；形狀、緩動、秒數、節奏、音效對應在 `brand/motion.yaml`。`kit/brand_tokens.py` 把兩份轉成 `kit/motion/tokens.css`、`tokens.js`。
 - **元件庫**：`kit/motion/oc.css`、`oc.js`（字卡、標籤、視窗、試算表、文件、聊天手機、游標、放大鏡、作廢章、計數、彈出卡片、圓圈轉場）。痛點動畫從 `kit/motion/pain-template.html` 開始，只組合元件。
 - **基本預設就是品牌**：`style.yaml` 的字幕、爆字、字卡預設改成 `oc_*` 花字（原本是黃字黑邊），新的風格包不設定也是 OneClick 的樣子。
-- **情境色**：警示紅 `alert`、手寫藍 `pen_ink` 加進色票，只能用在痛點動畫（和首圖「以前」那格），其他地方品檢會擋。
+- **情境色**：警示紅 `alert`、手寫藍 `pen_ink` 加進色票，只能用在痛點動畫（和首圖「以前」那格），其他地方品檢會擋。例外：`alert` 也用在字幕的警告類演法（14.16）。
 - **關卡**：`kit/lint_brand.py`（自動品檢的「品牌一致」）擋色票外的顏色、非品牌字型、沒用元件的痛點動畫。
 - **樣式板**：`kit/motion/board.png`（`board.html` 算出來），使用者核准一次，之後照它做；元件有增減就重算給使用者看。
 - 模板升版 2026.11.23-1。動態品牌背景的漸層原本有兩個色票外的中間色，改成雲白到霜白，重算了 `brand/motion/bg-loop.mp4`（看起來幾乎一樣）。
@@ -590,7 +591,7 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **先看畫面有沒有鏡像**：前鏡頭錄的片，招牌、衣服上的字可能是反的。用 ffmpeg `hflip` 另存翻正檔到 `footage/`，原檔不動。
 - **NG 重講**：Whisper 會把連續重講的句子併成一句（字的時間拉很長就是徵兆），要切小段重聽確認；剪掉 NG 後另存 `footage/talk.mov`，旁邊放 `talk.mov.script.json`（校正過的稿子），studio 的字幕就照稿子。
 - **畫面**：真人滿版；講到看不到的東西（浴缸裡的管線）切到品牌色示意動畫（`anim/scenes.html`），當 B-roll 蓋在主軌上，人聲不斷。標籤放 y 372，字幕在 y 0.76。
-- **片尾**：`anim/outro.html`（客戶 logo 動畫＋LINE 官方帳號 CTA）接在主軌最後，配樂副歌對在水滴落下。logo 向量在 `anim/logo/`，照客戶給的圖重描。
+- **片尾**：客戶 logo 動畫＋LINE 官方帳號 CTA，配樂副歌對在水滴落下。前兩支是另外做好的影片接在主軌最後；2026-12-25 收進風格包（14.17），之後套風格包就會自動接上，不要再放影片。logo 向量在 `anim/logo/`，照客戶給的圖重描。
 - **風格包**：`packs/<客戶>/`（從客戶 logo 取色；關掉 OneClick 結尾和角落 logo；不進 GitHub）。
 
 ### 14.13 給別人用：上手與換品牌（2026-12-22）
@@ -599,7 +600,8 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **檢查**：`studio/bin/doctor`（bash，不需要先裝任何東西；只看不改）。必要的缺了 exit 1。
 - **品牌疊上去，不改原本的**：`kit/new_brand.py` 產生 `packs/<代號>/pack.yaml` 和 logo 複本，都不進 git，所以更新專案不會衝突。色票沿用 `teal`／`navy`／`sky` 的名稱，花字樣式不用改就換色；深色、淺色、背景色由主色推算，保證字看得清楚。OneClick 專屬的（logo、logo 動畫、招牌音、LINE、slogan、CTA）沒有對應的就明確設成空，`kit/tests` 有測試擋漏出來。
 - **預設風格包**：`brand/local.yaml` 的 `default_pack`，`/rough-cut` 會用；沒有這個檔就是 `oneclick-bright`。
-- **限制**：logo 動畫結尾只有 OneClick 有，別的品牌用一般結尾卡（`outro.style: card`）；`/oneclick-video`、`/talking-head` 的稿子規則、版型、動畫元件還是 OneClick 的。
+- **片尾**：建好品牌後用真的 logo 做三款固定片尾給他選（14.17）；還沒選之前是一般的結尾卡（`outro.style: card`）。
+- **限制**：`/oneclick-video`、`/talking-head` 的稿子規則、版型、動畫元件還是 OneClick 的。
 
 ### 14.14 通用審片：/rough-cut 也有品檢和審片 Agent（2026-12-23）
 
@@ -609,6 +611,52 @@ ffmpeg 剪接主軌 → Remotion 疊影像、文字、混音 → ffmpeg 響度�
 - **不通過和提醒分開**：一定是錯的（響度不對、沒聲音、長的黑畫面、字卡互相擋到、沒有授權紀錄、別的品牌出現 OneClick 的 logo）才不通過；可能是刻意的（閃一格、短的黑、長度超過）只提醒，可以在 `qa/waivers.yaml` 寫理由放行。
 - **審片 Agent 是同一個**：`video-reviewer` 看資料夾決定用哪一套；一般剪輯看 `general.review` 十一項，不比標竿片。它沒有 studio 工具，所以品檢另外寫 `qa/timeline.md` 給它讀內容。
 - **額度**：Agent 只在預覽版跑，最多兩輪；成品只跑自動品檢。
+
+### 14.15 情境模型：每個人自己行業的示意動畫（2026-12-24）
+
+要解決的事：一般 AI 剪片工具的動畫是套版，誰做都一樣。這裡的動畫是「推演」出來的：把零件怎麼連寫成模型，說哪裡壞了，引擎算出誰會受影響、先後順序，再照講話的節奏演出來。同一個人的模型越做越多，別人抄不走。
+
+- **三層**：引擎（`kit/scene/`，進 GitHub，不含行業知識）、模型（`models/`，每個人的 Claude 自己建，只在本機）、長相（風格包的 `scene:`）。範例模型 `kit/scene/models/` 有兩個不同的行業；另外請一個沒看過設計過程的 Agent 只照文件做「早餐店為什麼出餐慢」，做得出來，它卡住的地方都補進文件和引擎。
+- **使用者的流程不變**：丟影片 → 粗剪裡已經有動畫 → 一句話修正。藏在 `/rough-cut`、`/talking-head` 裡，沒有新指令。三條規則：一支片最多問一題（不問就會講錯才問，附預設答案）、不適合就不做、做過的自動沿用。
+- **講得對不對**：分鏡只寫原因，結果由引擎推演，`--frames` 用中文印出來對照逐字稿。引擎推不出來的因果寫成規則，要標來源；Claude 補的（`src: claude`）在交片時列給使用者確認。
+- **真人一起出現**：主軌上有講話的人就自動去背、站進動畫（`kit/person.mjs`），頭尾從滿版縮放接回原畫面。頭尾貼齊剪接點、和主軌同一格，嘴型才對得上。
+- **時間跟著字**：`at` 寫講到的字，不寫秒數；字幕的關鍵字飛到零件上變成標籤。剪接改了就要重算。
+- **算圖**：`render(t)` 只看 t，沿用 `kit/render-html.mjs` 平行算圖。
+- **測試**：`studio/test/kit-scene.test.ts`（推演、時間、剪接對齊、寫錯時的說明）。
+
+### 14.16 字幕隨內容變化、字不能重疊（2026-12-25）
+
+要解決的事：每一頁字幕大小、位置、進場都一樣，看起來就是自動產生的；而且字加粗後，描邊會蓋到旁邊的字。規則和用法在 `brand/captions.md`。
+
+- **兩層分開**：演法由內容決定（22 種，含平講，`ACTS`）、質感由產業決定（8 種，`TONES`），再套品牌色票。多一個產業，全部演法都能用；多一種演法，全部產業都有。
+- **誰決定**：使用者改過的 ＞ Claude 看完整支片指定的（`captions_edit` 的 `direct`）＞ 規則備援（只抓明顯的，會漏但少出錯）＞ 平講。全程不問使用者。
+- **資料**：記在字上（`CaptionWordEdit.act`），剪接改了不會掉。舊專案維持原本的樣式；風格包寫 `style: smart` 的新專案才會用。
+- **程式**：規則、排版在 `src/model/capfx.ts`（純函式）；畫圖在 `src/remotion/capfx/engine.ts`（canvas，只看影格），編輯台預覽、預覽圖、輸出同一份；`src/server/capfx.ts` 湊資料（講話音量決定字的大小、人後大字的去背遮罩、字型）。
+- **避開臉和插入畫面裡的字**：插入畫面蓋住主畫面時，看插入畫面裡的臉；插入畫面裡本來就有的字（示意動畫的標籤）用 `media_ai/ocr.py` 讀出來（macOS 內建、每秒 4 張、一個素材讀一次，存在專案的 `work/track/<素材>.text.json`），`src/model/baked.ts` 換算到時間軸。先找兩樣都不碰的高度，兩行放不下改一行，再放不下才縮小；真的沒地方，寧可靠近臉也不壓到字。角落 logo 也算要避開的（位置算法在 `src/model/arrange.ts` 的 `cornerLogo`、`logoBox`）；人後大字碰到 logo 會換高度，換不了就改成一般大字。
+- **深色字或淺色字**：風格包寫死（`fx.on_light`）＞ 框式版型看背景色 ＞ 量字幕那一帶的畫面亮度（平均取 12 頁，`src/server/capfx.ts` 的 `measureLight`，存在 `work/captions-light.json`，剪接改了會重量）。整支只用一種；亮暗交錯的片維持白字。
+- **字不能重疊**，從兩邊擋：
+  - 排版：字寬用字型檔實際量的（`src/model/textmetrics.ts`），不用估的；描邊全部畫在字的下面一層；字距至少半個描邊；字放大的幅度不超過空隙。
+  - 品檢：`GET /api/projects/<id>/overlaps`（`src/server/overlap.ts`）用同一套程式把每樣字畫成單色，看有沒有混色。查四件事：兩樣字疊到、上下兩行疊到、相鄰的字太近（空隙小於字級 4%）、筆畫被旁邊的描邊蓋掉；再加上有沒有壓到插入畫面裡的字。`kit/qa.py`、`kit/review_cut.py` 都會跑，有一處就不通過，沒跑成功也算不通過。編輯台字幕面板可以自己按。
+  - 量不到的：插入畫面裡太小（高度不到畫面 1.8%）、寫得很花讀不出來的字，和主軌影片裡本來就有的字。品檢把壓在插入畫面上的每一頁字幕都抽圖（`over*`），由審片 Agent 看。
+  - 預覽和完整輸出的素材網址不同（`media`、`media-graded`、`media-original`），認素材一律用 `mediaIdOf`；少認一種，輸出的成品就不會避開臉（2026-12-25 發生過，編輯台看不出來）。
+- **改字幕畫法時**：`cd studio && npx tsx test/capfx-gallery.ts` 把每種調性、每種演法用難排的字畫一遍，有重疊就失敗（給調性名稱可以只跑幾種，分開平行跑比較快）。確認過這個檢查真的有用：故意把字距改成負的、把描邊改回舊畫法，都會抓到。
+- **警示色**：`alert` 原本只准用在痛點動畫，現在字幕的警告類演法（警示詞、警告、劃掉、越來越…）也用它。
+
+### 14.17 固定片尾（2026-12-25）
+
+要解決的事：每個品牌的片尾要有自己的樣子，而且每支片都一樣，看久了才記得住。以前只有 OneClick 有 logo 動畫，別的品牌只有一張普通的結尾卡，或每支片另外做一段動畫再接上去。
+
+- **三層分開**：演法（八種共用的，`ENDING_ACTS`）、品牌（logo、顏色、一句固定的話、行動、聲音，寫在風格包的 `ending:`）、這一支（只有留言關鍵字和小字，`project_settings` 的 `brand.cta`）。單支片不能改演法、顏色、版面，也不能整句換掉行動。
+- **八種演法**：`stay` 人留下來（真人口播：最後一格的人去背留著，背景換成品牌）、`stamp` 蓋章、`shutter` 開門營業、`neon` 霓虹招牌、`fill` 注滿、`card` 名片、`note` 手帳、`chat` 對話。`dot`「圓點長出 O」是 OneClick 專屬，長相還是 `brand_kit.outro`，沒有改。
+- **規則**：4–6 秒；logo 看得到 2.5 秒以上、行動停 1.5 秒以上；從最後一格直接接進來，不黑一下；只叫觀眾做一件事；有自己的聲音；字不重疊、在安全區裡。顏色由品牌色自動調到讀得清楚（`actColors`）。
+- **選定**：`ending` 工具的 `suggest` 用真的 logo 做三款（依產業調性和 logo 形狀挑；logo 太細不給「注滿」、沒去背不給「蓋章」），使用者選好用 `pick` 寫進風格包，記下日期（`locked`）和指紋（`seal`）。一個品牌只選一次，之後不再問。
+- **換片尾**：改風格包，之後的片都跟著換；套用過的專案留著當時的複本，重新套用才會換，已經輸出的不動。
+- **品牌專屬的片尾**：`act: own`，畫法寫在 `packs/<代號>/ending.js`（canvas，收到的工具 `E` 見 `studio/src/remotion/ending/engine.ts` 最後面）。搬進來時用 `test/ending-own.ts` 和原本的影片一格一格比。客戶的風格包不進 GitHub，這支程式也不會。
+- **不會帶到 OneClick 的東西**：風格包的 `brand_kit.name` 和 `style.yaml` 不一樣時，logo、結尾的話、招牌音、片尾都不繼承（`style.ts` 的 `otherBrand`）。沒寫 logo 就是沒有，不會出現 OneClick 的。
+- **程式**：規則在 `src/model/ending.ts`（純函式），畫圖在 `src/remotion/ending/engine.ts`（canvas，只看時間；編輯台、預覽圖、輸出同一份），讀風格包、挑三款、上鎖在 `src/server/ending.ts`、`ending-pick.ts`。
+- **品檢**：`GET /api/projects/<id>/ending/check`（`src/server/ending-check.ts`）把每樣字單獨畫出來量：站定的時間、停多久、安全區；疊字檢查也包含片尾。`kit/qa.py`、`kit/review_cut.py` 再拿成品最後的畫面和品牌選定的那一款比，不一樣、沒聲音、選定後被改過，都不通過。
+- **限制**：圓體、宋體、手寫用 macOS 內建字型，換電腦會不一樣，品檢會提醒；OneClick 的教學片、介紹片用各自的長度和行動，不在八種裡。
+- **改演法的畫法時**：`cd studio && npx tsx test/ending-gallery.ts <輸出資料夾>`（加 `--wide` 看橫式）把八種都畫一遍，有字疊到、超出安全區就失敗；給演法名稱可以只跑幾種。
 
 ## 13. 決策紀錄
 

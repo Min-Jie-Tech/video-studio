@@ -3,8 +3,8 @@ import type React from 'react';
 import { Lottie, type LottieAnimationData } from '@remotion/lottie';
 import { Audio, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { type AnimSpec, animFrame } from '../model/anim.ts';
-import { textWidth } from '../model/captions.ts';
-import { styleExtent, type TextStyleSpec } from '../model/textstyle.ts';
+import { blockSpan, fitSize } from '../model/textmetrics.ts';
+import type { TextStyleSpec } from '../model/textstyle.ts';
 import { fontStack, type AudioLayer, type CaptionLook, type TextLook, type VisualLayer } from './props.ts';
 import { plainLength, StyledBlock } from './Styled.tsx';
 import { TEMPLATE_ANIM, templateSpec } from './styles.ts';
@@ -15,8 +15,6 @@ const MASK_RADIUS: Record<string, string> = { none: '0', rounded: '6%', circle: 
 
 // ── 文字範本 ────────────────────────────────────────────────
 
-/** 最長一行的字寬（不含【】） */
-const widestLine = (text: string) => Math.max(...text.split('\n').map((l) => textWidth(l.replace(/[【】]/g, ''))));
 
 const TextCard: React.FC<{
   id: string;
@@ -45,8 +43,7 @@ const TextCard: React.FC<{
   const available = (width - left - right) * (template === 'label' ? 0.7 : headline ? 0.96 : 0.9);
   const want = t.size * sizeScale;
   // 太長就縮小：字寬加上底框留白、描邊
-  const perPx = widestLine(text) * 1.05 + styleExtent(spec).x;
-  const size = perPx * want > available ? Math.floor(available / perPx) : want;
+  const size = fitSize(want, available, () => blockSpan(text, spec));
   // 只指定部分動畫（例如只改循環）時，其他沿用範本預設
   const f = animFrame({ ...TEMPLATE_ANIM[template], ...anim }, frame, duration, fps);
   const transform = [

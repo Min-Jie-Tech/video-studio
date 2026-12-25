@@ -1,6 +1,6 @@
 // 專案儲存：唯一的寫入口。負責版本號、作者紀錄、復原／重做、變更通知。
 import { EventEmitter } from 'node:events';
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OpError, type OpResult } from '../model/ops.ts';
 import { createProject, slugify } from '../model/project.ts';
@@ -100,6 +100,27 @@ export class ProjectStore extends EventEmitter {
     writeJson(join(dir, 'history.json'), { undo: [], redo: [], log: [] } satisfies History);
     this.projects.set(id, p);
     this.emit('change', { project: id, version: p.version, by: 'system', op: 'create', summary: `建立專案 ${name}` });
+    return p;
+  }
+
+  /** 複製成新專案：時間軸、字幕、風格包、逐字稿和算好的代理檔一起帶過去；原本的專案不動，復原紀錄和輸出不帶 */
+  copy(from: string, name: string): Project {
+    const src = this.get(from);
+    let id = slugify(name);
+    for (let n = 2; this.exists(id); n++) id = `${slugify(name)}-${n}`;
+    const now = new Date().toISOString();
+    const p: Project = { ...structuredClone(src), id, name, version: 1, createdAt: now, updatedAt: now };
+    const dir = ensureDir(projectDir(id));
+    for (const sub of ['transcripts', 'work', 'out']) ensureDir(join(dir, sub));
+    // 代理檔很大：用檔案系統的寫入時複製，不多佔空間
+    for (const part of ['transcripts', 'pack.yaml', 'pack.lock.json', 'work/proxy', 'work/audio', 'work/asr', 'work/track', 'work/loud', 'work/person']) {
+      const at = join(projectDir(from), part);
+      if (existsSync(at)) cpSync(at, join(dir, part), { recursive: true, mode: constants.COPYFILE_FICLONE });
+    }
+    writeJson(join(dir, 'project.json'), p);
+    writeJson(join(dir, 'history.json'), { undo: [], redo: [], log: [] } satisfies History);
+    this.projects.set(id, p);
+    this.emit('change', { project: id, version: p.version, by: 'system', op: 'create', summary: `從 ${src.name} 複製出 ${name}` });
     return p;
   }
 

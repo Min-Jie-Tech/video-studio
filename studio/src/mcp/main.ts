@@ -3,8 +3,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { ACT_IDS, ACTS, TONE_IDS, TONES } from '../model/capfx.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_OUT } from '../model/anim.ts';
 import { BEAT_KINDS } from '../model/beats.ts';
+import { ENDING_ACT_IDS } from '../model/ending.ts';
 import { EMPHASIS } from '../model/textstyle.ts';
 import { api, q } from './client.ts';
 
@@ -69,6 +71,30 @@ function jobText(j: JobView): string {
   return `${j.label}：${j.message}（${Math.round(j.progress * 100)}%）。還在執行，稍後用 job_status 查詢 job=${j.id}`;
 }
 
+interface EndingReport {
+  name: string;
+  seconds: number;
+  say?: string;
+  ask?: string;
+  line?: string;
+  locked?: string;
+  on: boolean;
+  edits: string[];
+  cta: { keyword: string; sub: string };
+  issues: string[];
+  notes: string[];
+}
+function endingText(e: EndingReport | null): string {
+  if (!e) return '這個專案沒有品牌設定，沒有固定片尾';
+  return [
+    `片尾：${e.name}${e.locked ? `（${e.locked} 選定）` : ''}｜${e.seconds} 秒｜${e.on ? '已放進這支片' : '這支片沒有打開（project_settings 的 brand.outro）'}`,
+    e.say ? `固定的話：${e.say}` : '',
+    `行動：${[e.ask, e.line].filter(Boolean).join('、') || '沒有'}${e.cta.keyword ? `｜這支的關鍵字「${e.cta.keyword}」` : ''}${e.cta.sub ? `｜這支的小字「${e.cta.sub}」` : ''}`,
+    `這支片可以改的：${e.edits.map((x) => (x === 'keyword' ? '關鍵字' : '小字')).join('、') || '沒有（整款固定）'}（project_settings 的 brand.cta）`,
+    ...[...e.issues, ...e.notes].map((x) => `⚠ ${x}`),
+  ].filter(Boolean).join('\n');
+}
+
 tool('project_list', '列出所有專案', {}, async () => {
   const list = await api<{ id: string; name: string; version: number; updatedAt: string; media: number }[]>('GET', '/api/projects');
   if (!list.length) return '還沒有專案';
@@ -78,9 +104,9 @@ tool('project_list', '列出所有專案', {}, async () => {
 tool(
   'project_create',
   '建立專案（預設直式 1080×1920@30fps；橫式教學片用 width 1920、height 1080）',
-  { name: z.string(), fps: z.number().optional(), width: z.number().optional(), height: z.number().optional() },
+  { name: z.string(), fps: z.number().optional(), width: z.number().optional(), height: z.number().optional(), copy_from: z.string().optional().describe('從這個專案複製一份來改（原本的不動）：時間軸、字幕、風格包都帶過去') },
   async (a) => {
-    const p = await api<{ id: string }>('POST', '/api/projects', { name: a.name, fps: a.fps, width: a.width, height: a.height });
+    const p = await api<{ id: string }>('POST', '/api/projects', { name: a.name, fps: a.fps, width: a.width, height: a.height, copy_from: a.copy_from });
     return api<string>('GET', `/api/projects/${enc(p.id)}/summary`);
   },
 );
@@ -241,12 +267,12 @@ tool(
     brand: z
       .object({
         watermark: z.boolean().optional().describe('角落小 logo'),
-        outro: z.boolean().optional().describe('片尾品牌結尾（OneClick logo 動畫＋slogan＋CTA，長度看 style.yaml，約 3.8 秒）'),
+        outro: z.boolean().optional().describe('品牌的固定片尾（哪一款由風格包決定，看 ending 工具；OneClick 是 logo 動畫＋slogan＋CTA）'),
         cta: z
           .object({
-            keyword: z.string().nullable().optional().describe('留言關鍵字（每支片換，例如「簽名」），填進 style.yaml 的 cta.text'),
-            text: z.string().nullable().optional().describe('整句換掉主 CTA（沒給就用 style.yaml 的 cta.text）'),
-            sub: z.string().nullable().optional().describe('CTA 下面的小字（沒給就用 style.yaml 的 cta.sub）'),
+            keyword: z.string().nullable().optional().describe('留言關鍵字（每支片換，例如「簽名」），填進片尾的行動'),
+            text: z.string().nullable().optional().describe('整句換掉主 CTA（只有 OneClick 的片尾可以；別的品牌行動是固定的）'),
+            sub: z.string().nullable().optional().describe('行動下面的小字（沒給就用品牌的）'),
           })
           .nullable()
           .optional()
@@ -271,7 +297,7 @@ tool(
     }),
 );
 
-tool('captions_get', '字幕清單：每頁一行（時間、文字、字 ID 範圍），【】是強調字', { project }, (a) =>
+tool('captions_get', '字幕清單：每頁一行（時間、文字、字 ID 範圍），【】是強調字；樣式是 smart 時會列出每頁怎麼演，最後的「要改的」是節奏和字型問題', { project }, (a) =>
   api<string>('GET', `/api/projects/${enc(a.project)}/captions.txt`),
 );
 
@@ -279,11 +305,20 @@ tool(
   'captions_edit',
   '字幕設定與逐字修改（一次送多筆）。word 可用 W00012、W00012-W00014 或 S003。' +
     'text：改字（範圍時第一個字換成新文字、其餘隱藏，用來修正被拆開的錯字；null 清除）；' +
-    'highlight：強調色（每頁最多 1 個）；hidden：不顯示；break：before 強制換頁／join 不換頁／auto 還原',
+    'highlight：強調色（每頁最多 1 個）；hidden：不顯示；break：before 強制換頁／join 不換頁／auto 還原。' +
+    'style smart（隨內容變化）：先用 captions_get 讀完整支，再用 direct 一次指定全部演法。大約七成的頁平講不用寫；重點至少隔 2.5 秒、大效果隔 8 秒、同一種不連續用。演法：' +
+    ACT_IDS.map((a) => `${a} ${ACTS[a].name}（${ACTS[a].hint}）`).join('；'),
   {
     project,
     enabled: z.boolean().optional(),
-    style: z.enum(['word_pop', 'karaoke', 'static', 'bold']).optional().describe('逐字彈跳／卡拉 OK／靜態／大字幕（整句一次出現、字大，口播常用）'),
+    style: z.enum(['word_pop', 'karaoke', 'static', 'bold', 'smart']).optional().describe('逐字彈跳／卡拉 OK／靜態／大字幕（整句一次出現、字大）／smart 隨內容變化（建議：每句依內容決定怎麼演，配產業調性）'),
+    tone: z.enum(TONE_IDS).nullable().optional().describe(`smart 的產業調性，null＝用風格包的或自動判斷：${TONE_IDS.map((t) => `${t} ${TONES[t].name}`).join('、')}`),
+    direct: z
+      .array(z.object({ word: z.string().describe('W00012 或 W00012-W00014（這個詞）'), act: z.enum(ACT_IDS), title: z.string().optional().describe('step 用：收到角落後的短標題，8 個字以內') }))
+      .optional()
+      .describe('整支片的演法，一次給完（會換掉你之前指定的；使用者指定過的不動）。沒列到的頁就是平講'),
+    auto: z.boolean().optional().describe('true：清掉你指定的演法，改回規則自動判斷'),
+    phrasing: z.boolean().optional().describe('照意思斷句、合併太短的頁（新專案預設開；舊專案開了斷頁會變）'),
     scale: z.number().nullable().optional().describe('字幕大小倍率（1＝原本，0.6–2）'),
     box: z.boolean().optional().describe('加半透明底框（背景花、字看不清楚時）'),
     text_style: z.string().nullable().optional().describe('花字樣式 ID（text_styles 查詢，例如 classic、yellow、neon、news）；null＝style.yaml 預設'),
@@ -297,6 +332,9 @@ tool(
           highlight: z.boolean().optional(),
           hidden: z.boolean().optional(),
           break: z.enum(['before', 'join', 'auto']).optional(),
+          act: z.enum(ACT_IDS).nullable().optional().describe('只改這個詞的演法（calm＝這頁平講、null＝自動）'),
+          title: z.string().optional(),
+          y: z.number().min(0).max(1).nullable().optional().describe('這一頁字幕的中心高度（畫面比例），避開畫面裡的東西；寫在這頁任何一個字上'),
         }),
       )
       .optional(),
@@ -305,6 +343,10 @@ tool(
     op(a.project, 'captions', {
       enabled: a.enabled,
       style: a.style,
+      tone: a.tone,
+      direct: a.direct,
+      auto: a.auto,
+      phrasing: a.phrasing,
       scale: a.scale,
       box: a.box,
       textStyle: a.text_style,
@@ -667,6 +709,52 @@ tool(
 );
 
 tool(
+  'ending',
+  '品牌的固定片尾（每支片都一樣，只有留言關鍵字和小字可以改）：show（project：這支片用哪一款、要處理的；pack：目前的片尾和八種演法能不能用）、' +
+    'suggest（用真的 logo 算三款給使用者看，附對照圖和影片；約一分鐘）、pick（使用者選好後寫進風格包，之後每支片都用這一款）。' +
+    '同一個品牌只選一次，不要每支片重選。OneClick 的固定，不能換',
+  {
+    action: z.enum(['show', 'suggest', 'pick']),
+    project: z.string().optional().describe('show：看這支片；suggest：拿這支片最後一格的人試「人留下來」'),
+    pack: z.string().optional().describe('風格包 id（suggest、pick 必填）'),
+    act: z.enum(ENDING_ACT_IDS as [string, ...string[]]).optional().describe('pick：選哪一款'),
+    acts: z.array(z.enum(ENDING_ACT_IDS as [string, ...string[]])).optional().describe('suggest：指定要看哪幾款（沒給就依調性和 logo 挑三款）'),
+    say: z.string().optional().describe('品牌固定的一句話，12 個字以內最好，例如「水不通，我們通」'),
+    ask: z.string().optional().describe('叫觀眾做的一件事，例如 留言「{keyword}」（{keyword} 每支片換）'),
+    line: z.string().optional().describe('LINE 官方帳號 @xxx（和 ask 都給：沒填關鍵字的片改放 LINE）'),
+    sub: z.string().optional().describe('行動下面的小字'),
+    lead: z.string().optional().describe('「對話」用：客人先說的那句'),
+    keyword: z.string().optional().describe('suggest：預覽用的留言關鍵字'),
+    tone: z.enum(TONE_IDS).optional().describe('suggest：品牌調性（沒給用風格包的）'),
+    fallback: z.enum(ENDING_ACT_IDS.filter((x) => x !== 'stay') as [string, ...string[]]).optional().describe('「人留下來」用：最後一格沒有人時改用哪一款'),
+    sound: z.string().optional().describe('品牌自己的聲音 lib:…，換掉 logo 亮相那一下'),
+    seconds: z.number().optional().describe('4–6 秒，預設 5'),
+    wide: z.boolean().optional().describe('suggest：看橫式的'),
+  },
+  async (a) => {
+    const { action, project: id, pack, ...rest } = a;
+    if (action === 'show') {
+      if (id) return endingText(await api<EndingReport | null>('GET', `/api/projects/${enc(id)}/ending`));
+      if (pack) return api<string>('GET', `/api/packs/${enc(pack)}/ending`);
+      throw new Error('show 需要 project 或 pack');
+    }
+    if (!pack) throw new Error(`${action} 需要 pack（風格包 id）`);
+    if (action === 'pick') {
+      if (!a.act) throw new Error('pick 需要 act（選哪一款）');
+      const { acts: _a, keyword: _k, tone: _t, wide: _w, ...pick } = rest;
+      return (await api<{ summary: string }>('POST', `/api/packs/${enc(pack)}/ending`, pick)).summary;
+    }
+    const { act: _act, ...opts } = rest;
+    const j = await api<JobView>('POST', `/api/packs/${enc(pack)}/ending/suggest`, { ...opts, project: id, wait_ms: WAIT_MS });
+    if (j.status !== 'done' || !j.result?.file || !existsSync(j.result.file)) return jobText(j);
+    return [
+      { type: 'text', text: j.result.summary ?? '' },
+      { type: 'image', data: readFileSync(j.result.file).toString('base64'), mimeType: 'image/jpeg' },
+    ];
+  },
+);
+
+tool(
   'recipe',
   '組合技：list（目前可用的組合技與音效調色盤）、apply（把組合技套在一段字上，例如 recipe: emphasis, word: W00033-W00036；一次完成爆字、強調、音效、字卡、轉場，可一鍵復原）',
   { action: z.enum(['list', 'apply']), project, recipe: z.string().optional(), word: z.string().optional(), text: z.string().optional() },
@@ -790,11 +878,11 @@ tool(
 
 tool(
   'sfx_auto',
-  '自動配音效：hook／標題字卡配「咻」、爆字配「啵」、taps（點擊秒數，從單集的 screen.mp4.events.json）配點擊音（對應在 brand/style.yaml 的 audio.sfx_auto）。同用途的音從素材庫輪流挑、不連續重複；附近已有音效就跳過、遵守每分鐘上限（點擊不算）。dry_run 只列出計畫',
+  '自動配音效：hook／標題字卡配「咻」、爆字配「啵」、隨內容變化的字幕照演法配（劃掉配刷聲、警告配撞擊…）、taps（點擊秒數，從單集的 screen.mp4.events.json）配點擊音（對應在 brand/style.yaml 的 audio.sfx_auto）。同用途的音從素材庫輪流挑、不連續重複；附近已有音效就跳過、遵守每分鐘上限（點擊不算）。dry_run 只列出計畫',
   {
     project,
     dry_run: z.boolean().optional(),
-    kinds: z.array(z.enum(['hook', 'title', 'pop', 'tap', 'cue'])).optional(),
+    kinds: z.array(z.enum(['hook', 'title', 'pop', 'tap', 'cue', 'act'])).optional().describe('act＝隨內容變化的字幕，每種演法配自己的音'),
     taps: z.array(z.number()).optional().describe('點擊在成片裡的秒數'),
     cues: z
       .array(z.object({ t: z.number(), role: z.string() }))

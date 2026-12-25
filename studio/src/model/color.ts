@@ -85,3 +85,37 @@ export function readability(spec: Readable, background: string, opts: { highligh
   }
   return null;
 }
+
+const to = (c: readonly number[]) => `#${c.slice(0, 3).map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+
+/** a 往 b 靠近 k（0–1）；看不懂的顏色原樣回傳 */
+export function mix(a: string, b: string, k: number): string {
+  const [x, y] = [parseColor(a), parseColor(b)];
+  return x && y ? to([0, 1, 2].map((i) => x[i]! + (y[i]! - x[i]!) * k)) : a;
+}
+
+/** 把顏色往 toward 調，直到和 against 的對比至少 least；調到底還不夠就是 toward */
+export function push(color: string, toward: string, against: string, least: number): string {
+  for (let i = 0; i <= 50; i++) {
+    const c = mix(color, toward, i / 50);
+    if ((contrast(c, against) ?? 21) >= least) return c;
+  }
+  return toward;
+}
+
+/** 發光用的顏色：保留色相，調亮、調飽和；灰色變成白 */
+export function vivid(color: string): string {
+  const c = parseColor(color);
+  if (!c) return color;
+  const [r, g, b] = c.slice(0, 3).map((v) => v / 255) as [number, number, number];
+  const [hi, lo] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const d = hi - lo;
+  if (d < 0.08) return '#FFFFFF';
+  const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const [s, l] = [0.95, Math.max(0.62, (hi + lo) / 2)];
+  const f = (n: number) => {
+    const k = (n + h * 2) % 12;
+    return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return to([f(0), f(8), f(4)]);
+}

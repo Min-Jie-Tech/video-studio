@@ -1,7 +1,7 @@
 // 工作佇列：匯入、轉錄、輸出這類耗時工作在背景執行，同類型依序排隊。
 import { EventEmitter } from 'node:events';
 
-export type JobType = 'import' | 'transcribe' | 'render' | 'grade' | 'track' | 'analyze' | 'beats';
+export type JobType = 'import' | 'transcribe' | 'render' | 'grade' | 'track' | 'analyze' | 'beats' | 'captions' | 'ending';
 export type JobStatus = 'queued' | 'running' | 'done' | 'error';
 
 export interface Job {
@@ -20,11 +20,11 @@ export interface Job {
 
 export type JobUpdate = (patch: Partial<Pick<Job, 'progress' | 'message'>>) => void;
 
-const CONCURRENCY: Record<JobType, number> = { import: 2, transcribe: 1, render: 1, grade: 1, track: 1, analyze: 1, beats: 1 };
+const CONCURRENCY: Record<JobType, number> = { import: 2, transcribe: 1, render: 1, grade: 1, track: 1, analyze: 1, beats: 1, captions: 1, ending: 1 };
 
 export class JobManager extends EventEmitter {
   private jobs = new Map<string, Job>();
-  private running: Record<JobType, number> = { import: 0, transcribe: 0, render: 0, grade: 0, track: 0, analyze: 0, beats: 0 };
+  private running: Record<JobType, number> = { import: 0, transcribe: 0, render: 0, grade: 0, track: 0, analyze: 0, beats: 0, captions: 0, ending: 0 };
   private waiting: { job: Job; fn: (update: JobUpdate) => Promise<unknown> }[] = [];
   private seq = 0;
 

@@ -5,7 +5,8 @@ pack:
   era: 2026-10
 
 captions:
-  style: bold
+  style: smart               # 隨內容變化（brand/captions.md）；調性：系統・科技
+  fx: { tone: tech }
   text_style: oc_caption
   highlight: { emphasis: marker }
 

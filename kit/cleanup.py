@@ -8,6 +8,7 @@
 會列出的（都只移到垃圾桶、不永久刪除；清空垃圾桶由使用者自己決定）：
   安全：
     - studio 輸出的舊版本：projects/*/out/ 裡每個專案只留最新版本（和它的乾淨版、預覽版），舊版本可以清
+    - 示意動畫的去背快取：projects/*/scenes/work/person-*，超過 1 天沒動的（要重算時會自動再做）
     - 算圖留下的暫存：系統暫存資料夾裡 kit-frames-*、talk-* 超過 1 小時的（算圖中斷時會留下）
   要使用者確認：
     - sfx-local/out/：音效試聽候選（挑中的已經匯入素材庫 library/sfx/oc/）
@@ -69,6 +70,16 @@ def temp_leftovers():
     return [os.path.join(tmp, f) for f in os.listdir(tmp) if (f.startswith('kit-frames-') or f.startswith('talk-')) and now - os.path.getmtime(os.path.join(tmp, f)) > 3600]
 
 
+def person_caches():
+    """情境模型的去背快取（kit/person.mjs），剪輯沒變會沿用；超過 1 天沒動就可以清"""
+    base, now, out = os.path.join(ROOT, 'projects'), time.time(), []
+    for proj in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        d = os.path.join(base, proj, 'scenes', 'work')
+        if os.path.isdir(d):
+            out += [p for f in sorted(os.listdir(d)) if f.startswith('person-') and now - os.path.getmtime(p := os.path.join(d, f)) > 86400]
+    return out
+
+
 def candidates():
     d = os.path.join(ROOT, 'sfx-local', 'out')
     return [d] if os.path.isdir(d) and os.listdir(d) else []
@@ -84,7 +95,7 @@ def trash(paths):
 
 
 def main():
-    groups = [('studio 輸出的舊版本（每個專案留最新版）', old_renders(), True), ('算圖留下的暫存（超過 1 小時）', temp_leftovers(), True), ('音效試聽候選 sfx-local/out/（挑中的已匯入素材庫）', candidates(), False)]
+    groups = [('studio 輸出的舊版本（每個專案留最新版）', old_renders(), True), ('示意動畫的去背快取（超過 1 天沒動）', person_caches(), True), ('算圖留下的暫存（超過 1 小時）', temp_leftovers(), True), ('音效試聽候選 sfx-local/out/（挑中的已匯入素材庫）', candidates(), False)]
     do_trash, with_cand = '--trash' in sys.argv, '--candidates' in sys.argv
     picked, total = [], 0
     for title, paths, safe in groups:

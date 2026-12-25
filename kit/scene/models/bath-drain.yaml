@@ -1,0 +1,42 @@
+# 情境模型：浴室排水（水電）。範例模型，跟著專案一起發；自己的模型放專案根目錄的 models/（不進 GitHub）。
+# 座標是畫布（寬 1080）上的點，y 往下；at 是零件的基準點（這裡都是排水口的位置）。寫法見 kit/README.md「情境模型」。
+id: bath-drain
+name: 浴室排水
+# 逐字稿講到這些字，才考慮用這個模型
+say: [排水孔, 排水, 存水彎, 幹管, 通氣管, 倒灌, 冒泡, 水管, 馬桶不通, 通管]
+
+media:
+  water: { kind: liquid, name: 水, color: medium }
+  air: { kind: flow, name: 空氣, color: line }
+
+stage:
+  - { box: [null, null, null, 800], kind: tile }
+  - { box: [null, 800, null, null], kind: below }
+  - { box: [null, 800, null, 864], kind: slab }
+
+parts:
+  sink: { name: 洗手台, at: [170, 612], art: sink, rim: 510 }
+  toilet: { name: 馬桶, at: [400, 790], art: toilet, rim: 636 }
+  floor: { name: 地板排水孔, say: [排水孔], at: [600, 804], art: floor-drain, rim: 798, front: true }
+  roof: { at: [880, -900] }
+  sewer: { at: [880, 3000], outfall: true }
+
+joints:
+  a: [170, 1180]
+  b: [400, 1190]
+  c: [790, 1206]
+  d: [880, 1210]
+
+links:
+  sink_pipe: { from: sink, to: a, medium: water, bend: 10 }
+  toilet_pipe: { from: toilet, to: b, medium: water }
+  trap: { name: 存水彎, from: floor, to: c, via: [[600, 1000], [700, 1000], [700, 885], [790, 885]], bend: 50, medium: water, pin: 0.3 }
+  branch1: { from: a, to: b, medium: water }
+  branch2: { from: b, to: c, medium: water }
+  branch3: { from: c, to: d, medium: water }
+  main: { name: 共用幹管, say: [幹管], from: d, to: sewer, medium: water, pin: 0.062 }
+  vent: { name: 通氣管, from: roof, to: d, medium: air, floods: true, pin: 0.64 }
+
+# 引擎推不出來的因果才寫在這裡。src：said 他自己講的、known 查證過、claude 補的（審片時要給本人看）
+rules:
+  - { when: { vent: block }, then: { sink: gurgle, toilet: gurgle, floor: gurgle }, after: 0.6, why: 通氣管不通，排水時吸不到空氣，會咕嚕咕嚕、排得慢, src: known }

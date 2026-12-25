@@ -15,6 +15,8 @@
 - 功能介紹影片不能只帶功能介面：開頭講痛點的地方要用示意動畫把情境演出來（紙本、Excel、LINE 群組這類「以前的做法」，用品牌色的動態圖像），講到解法才切到真的系統畫面。示意動畫只畫情境，不畫假的產品介面。「以前的做法」要照客戶真的在用的方式（例如報價單是 Excel、PDF 傳 LINE，不是印出來），不確定就問使用者。
 - **做 OneClick 功能影片一律用 `/oneclick-video`**：九個階段，每個階段有關卡（品質規格 `brand/quality.yaml`、自動品檢 `kit/qa.py`、審片 Agent `video-reviewer`），不過關不往下；設計見 DESIGN.md 第 14 節，給人看的說明在 `docs/WORKFLOW.md`。標竿片是 `episodes/2026-11-15-報價單LINE簽名`。
 - 用 `/rough-cut` 剪的片（任何品牌、不是單集）交給使用者前要過通用審片：`kit/review_cut.py <專案 id>`（規格是 `brand/quality.yaml` 的 `general`）＋審片 Agent `video-reviewer`，見 DESIGN.md 14.14。
+- 真人口播片（任何品牌）中間插示意動畫時，要把講話的人去背、融進動畫裡一起出現，不要整個畫面只有動畫。去背用 `kit/segment/`，手上有拿東西（麥克風、工具）加 `objects`；做法見 `brand/lessons.md`「包裝」。
+- 影片有講「怎麼運作、為什麼會這樣」時，示意動畫用情境模型（`kit/render-scene.mjs`，DESIGN.md 14.15、`kit/README.md`「情境模型」），人會自動去背融進去。一支片最多問一題、不適合就不做、做過的模型自動沿用；模型放 `models/`（只在本機）。引擎 `kit/scene/` 裡不寫任何行業或客戶的東西。
 - 橫式的操作教學片（YouTube／說明中心）用橫式教學片模板（DESIGN.md 14.8、`kit/README.md`「橫式教學片」）：1920×1080、分章節、步驟字幕，目前不配音；範例 `episodes/2026-11-24-電腦版開電子發票教學`。
 - 放進投影片裡播的公司介紹影片用橫式品牌介紹片（DESIGN.md 14.9、`kit/README.md`「橫式品牌介紹片」）：16:9、約 25 秒、深色底、沒有旁白、大字、切點對拍子，結尾 3 秒 logo＋品牌 slogan＋LINE 官方帳號；範例 `episodes/2026-12-01-OneClick公司介紹25秒`。結尾一律用品牌 slogan，不換成投影片上的標語。
 - 幫客戶做的直式科普片（講原理、發在客戶的帳號）用直式科普動畫片（DESIGN.md 14.10）：先寫 `research.md` 查證，整支 canvas 動畫＋AI 旁白，客戶的色票、風格包、結尾卡，不套 OneClick 的品牌設計系統；範例 `episodes/2026-12-16-RO水通道蛋白原理`。
@@ -24,13 +26,16 @@
 - 做系統、產品演示影片時，一律用真的系統畫面（使用者給的螢幕錄影，或使用者指定的系統網址、測試環境實際操作錄製），不要自己畫示意畫面來代替。沒有真實素材就先問使用者；登入由使用者自己來，不要輸入真實密碼。
 - **先看 `brand/local.yaml`**（這台電腦的品牌，`/getting-started` 設的，不進 GitHub）：`default_pack` 不是 `oneclick-` 開頭，就是別的品牌在用。那時用他的風格包，這份文件裡 OneClick 專屬的規定（logo、色票、CIS 元件、CTA、LINE 帳號、slogan、「追蹤 OneClick」）都不適用，片子裡不能出現 OneClick。沒有這個檔就照 OneClick。
 - 第一次用、裝不起來、要換品牌：`/getting-started`；檢查電腦缺什麼：`studio/bin/doctor`。
-- 開工前讀 `brand/style.yaml`、`brand/glossary.yaml`、`brand/lessons.md`。
+- 開工前讀 `brand/style.yaml`、`brand/glossary.yaml`、`brand/lessons.md`；上字幕前讀 `brand/captions.md`。
 - 編輯台在 http://localhost:7788 。首頁「影片」分頁是每支片（`episodes/`）的成片、首圖、文案、進度，使用者在那裡複製文案、下載、核准文案和首圖、勾已發布的平台（寫回 `episode.yaml` 的 `stages`、`published`）；「剪輯專案」分頁是 studio 的時間軸。使用者在那裡的修改（`by: you`）要尊重、不要覆蓋；先用 `history`（action: changes）看他改了什麼。
 - 對使用者一律用繁體中文（台灣用語）。
 - 同一種效果要套好幾處時優先用 `recipe`（組合技）；專案的風格包用 `pack` 管理，不要直接改 `projects/*/pack.yaml`。
 - 品牌（OneClick）：色票、logo、字型在 `brand/style.yaml` 的 `brand_kit`，樣式用 `@navy` 這類名稱引用色票；品牌整套樣子是風格包 `oneclick-bright`。亮色（天空藍）不要當字的顏色。
 - 特效一律用品牌設計系統（CIS，DESIGN.md 14.7）：動態規格在 `brand/motion.yaml`，元件在 `kit/motion/`（痛點動畫從 `pain-template.html` 開始），長相對照樣式板 `kit/motion/board.png`。不自己寫色碼、緩動、字型；缺的元件加進 `kit/motion/` 並重算樣式板給使用者看。`kit/lint_brand.py` 會擋。
+- **字不能重疊**（使用者 2026-12-25 的硬性要求）：字幕、字卡、爆字、徽章、插入畫面裡的字，任何兩樣都不能疊；相鄰的字不能黏住，粗描邊不能蓋到旁邊的字。自動品檢會真的畫出來比對，有一處就不通過；審片 Agent 看到也一律退回。
+- 字幕預設用「隨內容變化」（`captions_edit` style: smart）：演法由內容決定、質感由產業決定，先讀 `brand/captions.md`，不用問使用者。改字幕的畫法後跑 `cd studio && npx tsx test/capfx-gallery.ts`。
 - 花字、文字動畫的可用值用 `text_styles` 查；卡點（BGM 節拍、對齊拍點）用 `beats`；匯入音樂、選用哪一段用 `music`。不從 IG／TikTok 網址下載音樂。
+- **每個品牌一款固定片尾**（DESIGN.md 14.17）：寫在風格包的 `ending:`，每支片都一樣，單支片只能換留言關鍵字和小字（`project_settings` 的 `brand.cta`），不要為了單支片改片尾，也不要另外做片尾動畫接上去。品牌還沒選過才用 `ending` 工具（suggest 三款 → 使用者選 → pick），選過就不再問。改片尾的畫法後跑 `cd studio && npx tsx test/ending-gallery.ts <輸出資料夾>`。
 - 使用者審片時改了很多，輸出後建議 `/retro`；要跟上新風格用 `/trend-scan`（只分析使用者給的本機檔案，不下載平台影片）。
 
 ## 給別台電腦、同事

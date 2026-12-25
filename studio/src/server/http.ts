@@ -13,6 +13,8 @@ import { BRAND_DIR, HOST, libraryFile, PORT, projectDir, ROOT, STUDIO_DIR, WEB_D
 import type { ChangeEvent } from './store.ts';
 import type { SfxEvent } from '../model/sfx.ts';
 import { AUDIO_EXT, expandPath, projectFile, proxyPath, Studio, work } from './studio.ts';
+import { type EndingPick, lockEnding } from './ending.ts';
+import { endingText, type SuggestOptions } from './ending-pick.ts';
 import { loadBrand } from './style.ts';
 import { assetLine, type AssetType, type Category, importAsset, type License, searchAssets, updateAsset } from './library.ts';
 import { analyzeReference } from './analyze.ts';
@@ -129,8 +131,9 @@ export function startServer(studio: Studio) {
   route('GET', '/api/health', () => ({ ok: true, pid: process.pid, root: dirname(WEB_DIR) }));
   route('GET', '/api/brand', () => loadBrand().shorts);
   // 品牌：色票、logo 網址、框式背景、結尾卡（編輯台「風格」分頁用）
-  route('GET', '/api/brand-kit', () => {
-    const kit = loadBrand().kit;
+  route('GET', '/api/brand-kit', ({ url: at }) => {
+    const id = at.searchParams.get('project');
+    const kit = loadBrand(id ? store.get(id).id : undefined).kit;
     if (!kit) return null;
     const url = (f?: string) => (f && f.startsWith(`${BRAND_DIR}/`) ? `/brand-file/${relative(BRAND_DIR, f).split('/').map(encodeURIComponent).join('/')}` : null);
     return {
@@ -149,6 +152,7 @@ export function startServer(studio: Studio) {
   route('POST', '/api/projects', ({ body }) => {
     const name = String(body.name ?? '').trim();
     if (!name) throw new OpError('請提供專案名稱');
+    if (typeof body.copy_from === 'string') return store.copy(body.copy_from, name);
     const num = (k: string) => (typeof body[k] === 'number' ? (body[k] as number) : undefined);
     return studio.createProject(name, { fps: num('fps'), width: num('width'), height: num('height') });
   });
@@ -170,8 +174,13 @@ export function startServer(studio: Studio) {
   route('GET', '/api/projects/:id/beats.txt', async ({ params, url, res }) => text(res, await studio.beatsText(params.id!, bool(url.searchParams.get('analyze')))));
   route('GET', '/api/projects/:id/tracks.txt', ({ params, res }) => text(res, studio.tracksText(params.id!)));
   route('GET', '/api/projects/:id/tracks', ({ params }) => studio.tracksJson(params.id!));
+  // 疊字檢查（kit/review_cut.py、kit/qa.py 用）：畫出來比對，要算幾十秒
+  route('GET', '/api/projects/:id/overlaps', ({ params }) => studio.overlaps(params.id!));
   // 編輯台 Player 用的合成資料（和輸出成品同一份）
-  route('GET', '/api/projects/:id/short-props', ({ params }) => studio.shortProps(store.get(params.id!), undefined, { forPlayer: true }));
+  route('GET', '/api/projects/:id/short-props', ({ params }) => {
+    studio.queueCaptions(params.id!);
+    return studio.shortProps(store.get(params.id!), undefined, { forPlayer: true });
+  });
 
   // ── 逐字稿 ──────────────────────────────────────────────
   route('GET', '/api/projects/:id/transcript', ({ params }) => {
@@ -288,6 +297,17 @@ export function startServer(studio: Studio) {
   route('GET', '/api/packs/:pack', ({ params, res }) => text(res, packText(params.pack!)));
   route('POST', '/api/projects/:id/pack', async ({ params, body }) => ({
     summary: await applyPack(studio, params.id!, body.pack === null ? null : String(body.pack ?? ''), author(body.by)),
+  }));
+  // 固定片尾：看這支片用哪一款、審片檢查；幫品牌挑三款、選定
+  route('GET', '/api/projects/:id/ending', ({ params }) => studio.ending(params.id!));
+  route('GET', '/api/projects/:id/ending/check', ({ params }) => studio.endingCheck(params.id!));
+  route('GET', '/api/packs/:pack/ending', async ({ params, res }) => text(res, await endingText(params.pack!)));
+  route('POST', '/api/packs/:pack/ending/suggest', ({ params, body }) => {
+    const { wait_ms, project, ...o } = body as SuggestOptions & { wait_ms?: number; project?: string };
+    return startJob(studio.suggestEnding(params.pack!, { ...o, ...(project && { project: store.get(project).id }) }), wait_ms);
+  });
+  route('POST', '/api/packs/:pack/ending', async ({ params, body }) => ({
+    summary: await lockEnding(params.pack!, body as unknown as EndingPick, new Date().toLocaleDateString('sv-SE')),
   }));
   route('GET', '/api/projects/:id/recipes', ({ params }) => recipesJson(store.get(params.id!).id));
   route('GET', '/api/projects/:id/recipes.txt', ({ params, res }) => text(res, recipesText(store.get(params.id!).id)));
@@ -560,8 +580,11 @@ export function startServer(studio: Studio) {
       const out = /^\/out\/([^/]+)\/([^/]+)$/.exec(path);
       if (out) return sendFile(req, res, join(projectDir(out[1]!), 'out', basename(out[2]!)));
       // 輸出時 Remotion 讀取剪接好的中間檔
-      const cut = /^\/work\/([^/]+)\/(render|preview)\/([^/]+)$/.exec(path);
+      const cut = /^\/work\/([^/]+)\/(render|preview|ending)\/([^/]+)$/.exec(path);
       if (cut) return sendFile(req, res, join(projectDir(cut[1]!), 'work', cut[2]!, basename(cut[3]!)));
+      // 人後大字的去背遮罩（kit/person.mjs 算的，一格一張）
+      const person = /^\/person\/([^/]+)\/([0-9a-f]+)\/(\d+\.png)$/.exec(path);
+      if (person) return sendFile(req, res, join(projectDir(person[1]!), 'work', 'person', `person-${person[2]!}`, 'out', person[3]!));
       const graded = /^\/media-graded\/([^/]+)\/([^/]+)\/([0-9a-f]+)$/.exec(path);
       if (graded) return sendFile(req, res, studio.gradedProxyPath(graded[1]!, basename(graded[2]!), graded[3]!));
       const thumb = /^\/thumb\/([^/]+)\/(m\d+)\.jpg$/.exec(path);

@@ -1,0 +1,53 @@
+# 情境模型的零件圖庫（共用）。模型的 parts 用 art: <名稱> 引用；圖庫沒有的，直接在模型檔的 art: 區塊畫，寫法一樣。
+# 座標是零件自己的（0,0 是基準點，y 往下），單位和畫布一樣。box 是外框（鏡頭、標籤、結冰和髒汙的範圍用它）。
+# draw 由下往上疊，一筆是：path（SVG 路徑）、rect [x,y,寬,高,圓角]、circle [x,y,半徑] 三選一，加上：
+#   fill 填色、stroke 線色、width 線寬；顏色只寫角色名：body 主體、shade 暗面、ink 深線、metal 金屬、dark 開口、accent 點綴、medium 流動的東西、alert 警示、lit 亮著的燈、copper 銅、rust 鐵鏽
+#   if / unless：某個狀態時才畫（例如 if: trip）；spin: [x,y] 繞著這點轉（風扇，有在流才轉）
+# tank：會積水的地方（path 或 rect），水位照推演結果升高。mark：驚嘆號、勾勾的位置。
+sink:
+  box: [-118, -210, 118, 14]
+  mark: [0, -270]
+  draw:
+    - { path: "M62 -112 V-182 Q62 -208 36 -208 H22 Q6 -208 6 -188", stroke: shade, width: 18 }
+    - { path: "M-96 -102 H96 Q92 0 26 12 H-26 Q-92 0 -96 -102Z", fill: body }
+    - { path: "M52 -102 H96 Q92 0 26 12 H6 Q52 -12 52 -102Z", fill: shade }
+    - { rect: [-116, -120, 232, 28, 14], fill: body }
+
+toilet:
+  box: [-92, -334, 126, 8]
+  mark: [22, -400]
+  draw:
+    - { rect: [-84, -320, 74, 180, 14], fill: shade }
+    - { rect: [-92, -334, 90, 28, 12], fill: body }
+    - { path: "M-64 -154 H114 Q114 -66 46 -46 L56 6 H-54 L-44 -60 Q-64 -90 -64 -154Z", fill: body }
+    - { path: "M70 -154 H114 Q114 -66 46 -46 H24 Q70 -80 70 -154Z", fill: shade }
+    - { rect: [-28, -172, 152, 24, 12], fill: body }
+
+floor-drain:
+  box: [-70, -20, 70, 14]
+  mark: [0, -250]
+  draw:
+    - { rect: [-66, -18, 132, 26, 8], fill: ink }
+    - { rect: [-62, -15, 124, 18, 6], fill: body }
+    - { rect: [-52, -12, 12, 12, 4], fill: dark }
+    - { rect: [-29, -12, 12, 12, 4], fill: dark }
+    - { rect: [-6, -12, 12, 12, 4], fill: dark }
+    - { rect: [17, -12, 12, 12, 4], fill: dark }
+    - { rect: [40, -12, 12, 12, 4], fill: dark }
+
+fan:
+  box: [-90, -90, 90, 90]
+  mark: [0, -150]
+  draw:
+    - { circle: [0, 0, 88], fill: dark }
+    - { path: "M0 -10 C-50 -30 -46 -78 -4 -80 C24 -76 22 -34 0 -10Z M9 5 C51 -20 86 14 71 43 C54 66 20 41 9 5Z M-9 5 C-1 53 -46 73 -65 45 C-78 20 -42 1 -9 5Z", fill: shade, spin: [0, 0] }
+    - { circle: [0, 0, 16], fill: body }
+
+bulb:
+  box: [-56, -150, 56, 0]
+  mark: [0, -210]
+  draw:
+    - { circle: [0, -92, 54], fill: lit, unless: "off" }
+    - { circle: [0, -92, 54], fill: dark, if: "off" }
+    - { path: "M-22 -92 L-8 -66 L8 -92 L22 -66 M0 -66 V-40", stroke: ink, width: 6 }
+    - { rect: [-26, -44, 52, 44, 8], fill: metal }

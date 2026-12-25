@@ -1,8 +1,8 @@
 // 花字樣式、文字動畫、字幕強調方式的選擇器：每個選項直接畫出實際樣子（和輸出用同一個繪製元件）。
 import { useEffect, useRef, useState } from 'react';
 import { ANIM_IN, ANIM_LOOP, ANIM_NAMES, ANIM_OUT, type AnimSpec, animFrame } from '../../src/model/anim.ts';
-import { textWidth } from '../../src/model/captions.ts';
-import { EMPHASIS, EMPHASIS_NAMES, type Emphasis, styleExtent, type TextStyleSpec } from '../../src/model/textstyle.ts';
+import { blockSpan } from '../../src/model/textmetrics.ts';
+import { EMPHASIS, EMPHASIS_NAMES, type Emphasis, type TextStyleSpec } from '../../src/model/textstyle.ts';
 import { plainLength, StyledBlock } from '../../src/remotion/Styled.tsx';
 
 const FONT = "'Studio Manrope', 'Studio Caption', 'Noto Sans TC', 'PingFang TC', sans-serif";
@@ -80,7 +80,7 @@ function AnimPreview({ anim, spec, text }: { anim: AnimSpec; spec?: TextStyleSpe
   }, [anim.in, anim.out, anim.loop]);
   const s0 = spec ?? { name: '', fill: '#FFFFFF', stroke: { color: '#000000', width: 0.12 }, highlight: '#FFD400' };
   // 字數多就縮小，整段放得進預覽框（約 100px 寬）
-  const size = Math.min(30, Math.floor(100 / (textWidth(text.replace(/[【】]/g, '')) * 1.05 + styleExtent(s0).x)));
+  const size = Math.min(30, Math.floor(100 / blockSpan(text, s0)));
   const on = frame < 75;
   const f = animFrame(anim, Math.min(frame, 74), 75, 30);
   const s = s0;

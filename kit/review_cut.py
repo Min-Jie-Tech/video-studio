@@ -8,9 +8,11 @@
   sheet-overview.jpg      每 0.5 秒一格（超過 60 秒的片每 1 秒），紅色是平台會擋住的地方
   sheet-cuts.jpg          每次換畫面的前後 0.1 秒
   sheet-ending.jpg        最後 4 秒
-  frames/                 放大到 1080 寬的關鍵格：第一格、字卡、爆字、插入畫面（前中後）、抽樣的字幕、最後一格
+  frames/                 放大到 1080 寬的關鍵格：第一格、字卡、爆字、插入畫面（前中後）、插入畫面上的每一頁字幕（over）、抽樣的字幕、最後一格
+另外請 studio 把每樣字畫出來比對「字不能重疊」（要算十幾秒）；插入畫面裡本來就有的字量不到，由審片 Agent 看 over 圖。
 """
 import glob
+import json
 import os
 import re
 import shutil
@@ -92,7 +94,10 @@ def other_brand(props, brand):
     ou = props.get('outro') or {}
     if 'oneclick' in (ou.get('logo') or '').lower() or ou.get('parts'):
         bad.append('結尾 logo')
-    texts = [ou.get('title'), ou.get('subtitle'), ou.get('slogan'), ou.get('follow'), *(ou.get('cta') or {}).values(), *(ou.get('line') or {}).values()]
+    end = ou.get('ending') or {}
+    if 'oneclick' in json.dumps(end.get('logo') or {}).lower():
+        bad.append('片尾的 logo')
+    texts = [end.get('say'), (end.get('ask') or {}).get('big'), (end.get('ask') or {}).get('small'), ou.get('title'), ou.get('subtitle'), ou.get('slogan'), ou.get('follow'), *(ou.get('cta') or {}).values(), *(ou.get('line') or {}).values()]
     if any('oneclick' in str(t).lower() for t in texts if t):
         bad.append('結尾文字')
     return bad
@@ -122,7 +127,8 @@ def check_props(props, c, add):
         add('captions', bool(pages), f'字幕 {len(pages)} 頁' if pages else '有講話但沒有字幕（很多人關聲音看）', 'warn')
     if pages:
         n = sum(any(w.get('highlight') for w in p['words']) for p in pages)
-        add('captions', n / len(pages) <= c['highlight_page_share_max'], f'{len(pages)} 頁裡 {n} 頁有強調字（最多約三分之一）', 'warn')
+        if not qa.check_rhythm(props, add):             # 隨內容變化的字幕有自己的節奏規則
+            add('captions', n / len(pages) <= c['highlight_page_share_max'], f'{len(pages)} 頁裡 {n} 頁有強調字（最多約三分之一）', 'warn')
     issues = props.get('layoutIssues') or []
     add('layout', not issues, f'字幕、字卡互相擋到或超出安全區 {len(issues)} 處' + (f'：{issues[:3]}' if issues else ''), 'fail')
     if speech and not props.get('outro'):
@@ -195,7 +201,11 @@ def check_video(video, preview, props, style, c, add):
         add('audio', not quiet, f'完全沒聲音的段落 {len(quiet)} 處' + (f'：{spans_text(quiet)}' if quiet else ''), 'warn')
 
     add('frames', bool(frs) and frs[0][2] >= c['first_frame_min_sd'], '第一格有畫面' if frs and frs[0][2] >= c['first_frame_min_sd'] else '第一格幾乎是空的（平台會拿它當預覽）', 'fail')
-    body = [(t, mean) for t, mean, sd in frs if sd < 3 and t < dur - c['ending_exempt_seconds']]
+    # 固定片尾有自己的檢查（qa.check_ending）：霓虹還沒亮、紙蓋上來的單色是演出，不算
+    ou = props.get('outro') or {}
+    until = min(dur - c['ending_exempt_seconds'], ou['from'] / props['fps'] if ou.get('kind') == 'act' else dur)
+    flashes = [t for t in flashes if t < until] if ou.get('kind') == 'act' else flashes
+    body = [(t, mean) for t, mean, sd in frs if sd < 3 and t < until]
     black, flat = runs([t for t, m in body if m < 20]), runs([t for t, m in body if m >= 20])
     long_ = [x for x in black if x[1] >= c['black_fail_seconds']]
     short = [x for x in black if x not in long_]
@@ -244,6 +254,11 @@ def timeline_md(title, brand, video, preview, props, clips=()):
     for p in (props.get('captions') or {}).get('pages') or []:
         text = ''.join(f"【{w['text']}】" if w.get('highlight') else w['text'] for w in p['words']).replace('】【', '')
         lines.append(f"- {s(p['start'])}–{s(p['end'])}　{text}" + (f"　`{p['words'][0]['id']}`" if p['words'][0].get('id') else ''))
+    fx = (props.get('captions') or {}).get('fx')
+    if fx:                                              # 隨內容變化：哪些字在演、演什麼
+        toks = [(k['start'], k['act'], k['text']) for p in fx['pages'] for r in p['rows'] for k in r if k['act'] != 'calm']
+        toks += [(b['token']['start'], '人後大字', b['token']['text']) for b in fx.get('behind', [])] + [(c['start'], '條列徽章', f"{c['n']} {c.get('title', '')}".strip()) for c in fx.get('chips', [])]
+        lines += ['', f"## 字幕演法（產業調性：{fx['tone']}；意思見 brand/captions.md）", ''] + [f'- {s(a)}　{act}　{text}' for a, act, text in sorted(toks)]
     lines += ['', '## 字卡、爆字、插入畫面', '']
     rows = [(v['start'], v['end'], '字卡' if v.get('kind') == 'text' else '插入畫面', one(v.get('text') or ''), v.get('id', '')) for v in props.get('visuals', [])]
     rows += [(x['start'], x['end'], '爆字', one(x['text']), x.get('id', '')) for x in props.get('pops', [])]
@@ -254,9 +269,19 @@ def timeline_md(title, brand, video, preview, props, clips=()):
     ou = props.get('outro')
     if ou:
         bits = [ou.get('title'), ou.get('subtitle'), (ou.get('cta') or {}).get('text'), ' '.join(str(x) for x in (ou.get('line') or {}).values())]
-        lines += ['', '## 結尾卡', '', f"- {s(ou['from'])} 開始　" + '｜'.join(one(b) for b in bits if b)]
+        end = ou.get('ending')
+        if end:                                         # 固定片尾：這支片只有關鍵字、小字不一樣
+            bits = [f"演法 {end['act']}", end.get('say'), (end.get('ask') or {}).get('big'), (end.get('ask') or {}).get('small')]
+        lines += ['', '## 片尾（品牌固定的）' if end else '## 結尾卡', '', f"- {s(ou['from'])} 開始　" + '｜'.join(one(b) for b in bits if b)]
     lines += ['', '## 換畫面的秒數', '', '、'.join(f'{t:.1f}' for t in cut_times(props)) or '（沒有）']
     return '\n'.join(lines) + '\n'
+
+
+def over_inserts(props):
+    """壓在插入畫面上的字幕頁：動畫、截圖裡本來就有字，studio 量不到有沒有和字幕疊到，每一頁都抽一張給審片的人看"""
+    ins = [v for v in props.get('visuals', []) if v.get('kind') != 'text']
+    pages = (props.get('captions') or {}).get('pages') or []
+    return [p for p in pages if any(v['start'] <= (p['start'] + p['end']) / 2 < v['end'] for v in ins)]
 
 
 def key_frames(props, dur):
@@ -268,6 +293,7 @@ def key_frames(props, dur):
     for i, v in enumerate(v for v in props.get('visuals', []) if v.get('kind') != 'text'):   # 插入畫面：前、中、後各一格
         keys += [(f'insert{i + 1}{x}', (v['start'] + (v['end'] - v['start']) * k) / fps) for x, k in (('a', 0.2), ('b', 0.5), ('c', 0.8))]
     pages = (props.get('captions') or {}).get('pages') or []
+    keys += [(f'over{i + 1}', mid(p)) for i, p in enumerate(over_inserts(props))]
     n = min(CAPTION_FRAMES, len(pages))
     keys += [(f'cap{i + 1}', mid(pages[round(i * (len(pages) - 1) / max(1, n - 1))])) for i in range(n)]
     return [(name, min(t, dur - 0.1)) for name, t in keys + [('99-end', dur - 0.1)]]
@@ -283,7 +309,7 @@ def make_sheets(video, props, dur, out):
     step = 0.5 if dur <= 60 else 1.0
     over = [i * step for i in range(int(dur / step) + 1) if i * step < dur - 0.1]
     cuts = [t + off for t in cut_times(props) if t < dur - 0.2 for off in (-0.1, 0.1)]
-    start = max(0, dur - 4.1)
+    start = max(0, min(dur - 4.1, ((props.get('outro') or {}).get('from') or props['durationInFrames']) / props['fps'] - 0.3))   # 片尾從接進來那一刻開始看
     ending = [start + i * 0.25 for i in range(int((dur - 0.1 - start) / 0.25) + 1)]
     keys = key_frames(props, dur)
     fdir = os.path.join(out, 'frames')
@@ -360,6 +386,8 @@ def main():
         add('output', False, f"影片是 v{version}，之後時間軸又改到 v{later[-1]['version']}：重新 render 再審", 'fail')
     dur = check_video(video, preview, props, style, c, add)
     check_props(props, c, add)
+    qa.check_overlaps(pid, add)
+    qa.check_ending(pid, video, props, add)
     check_library(props, c, lambda rel: load_yaml(os.path.join(ROOT, 'library', rel + '.asset.json')), add)   # JSON 也是合法的 YAML
     check_license(license_text, add)
     leaks = other_brand(props, brand)

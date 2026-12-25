@@ -44,7 +44,7 @@ export function createProject(
     media: {},
     tracks: { V1: [] },
     settings: { ...DEFAULT_SETTINGS, ...opts.settings },
-    captions: { enabled: true, style: opts.captionStyle ?? 'word_pop', edits: {} },
+    captions: { enabled: true, style: opts.captionStyle ?? 'word_pop', phrasing: true, edits: {} },
     effects: { jumpZoom: opts.jumpZoom ?? true, pops: [] },
     counters: { clip: 0, media: 0, word: 0, sentence: 0 },
   };

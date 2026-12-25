@@ -1,13 +1,16 @@
 // 右側面板的各個分頁：素材、字幕、特效、畫面、風格、紀錄，以及上方的「輸出」「工作」選單內容。
-import { useEffect, useState } from 'react';
+import { Thumbnail } from '@remotion/player';
+import { useEffect, useMemo, useState } from 'react';
 import { ANIM_IN, ANIM_NAMES } from '../../src/model/anim.ts';
 import { BEAT_KIND_NAMES, BEAT_KINDS } from '../../src/model/beats.ts';
-import { captionSettings } from '../../src/model/captions.ts';
+import { ACT_IDS, ACTS, type CaptionAct, TONE_IDS, TONES } from '../../src/model/capfx.ts';
+import { captionSettings, type FxTrack } from '../../src/model/captions.ts';
 import { effectSettings } from '../../src/model/effects.ts';
 import type { Emphasis, TextStyleSpec } from '../../src/model/textstyle.ts';
 import type { Project } from '../../src/model/types.ts';
 import type { ShortProps } from '../../src/remotion/props.ts';
-import { api, type BrandKitInfo, type JobView, type LibraryAsset, type LogEntry, type PackInfo, type RecipeInfo } from './api.ts';
+import { Short } from '../../src/remotion/Short.tsx';
+import { api, type BrandKitInfo, type EndingInfo, type JobView, type LibraryAsset, type LogEntry, type PackInfo, type RecipeInfo } from './api.ts';
 import { EmphasisPicker, StylePicker, useTextStyles } from './textstyle.tsx';
 import { Icon } from './ui.tsx';
 
@@ -149,6 +152,7 @@ export function MediaPanel({
 
 // ── 字幕 ────────────────────────────────────────────────────
 export const CAPTION_STYLES = [
+  ['smart', '隨內容變化', '講到什麼就怎麼演：重點、數字、警告、條列、冒泡…'],
   ['bold', '大字幕', '整句一次彈出、字大好讀，口播最常用'],
   ['word_pop', '逐字彈跳', '講到哪個字，哪個字跳出來'],
   ['karaoke', '卡拉 OK', '整句顯示，正在講的字變色放大'],
@@ -157,15 +161,60 @@ export const CAPTION_STYLES = [
 ] as const;
 export type CaptionStyle = (typeof CAPTION_STYLES)[number][0];
 
+/** 每個字現在是什麼演法（平講不列）：編輯台顯示用 */
+export function actsOf(fx: FxTrack | undefined): Map<string, CaptionAct> {
+  const all = [...(fx?.pages ?? []).flatMap((p) => p.rows.flat()), ...(fx?.behind ?? []).map((b) => b.token)];
+  const map = new Map<string, CaptionAct>(all.filter((t) => t.act !== 'calm').map((t) => [t.id, t.act]));
+  for (const c of fx?.chips ?? []) map.set(c.id, 'step');
+  return map;
+}
+
+/** 字不能重疊：把每樣字真的畫出來比對 */
+function OverlapCheck({ onCheck, onSeek }: { onCheck: () => Promise<{ frames: number; overlaps: { at: number; message: string }[] }>; onSeek: (frame: number) => void }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string; result?: Awaited<ReturnType<typeof onCheck>> }>({});
+  const run = async () => {
+    setState({ busy: true });
+    try {
+      setState({ result: await onCheck() });
+    } catch (e) {
+      setState({ error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const { busy, error, result } = state;
+  return (
+    <Section title="字有沒有重疊">
+      <button disabled={busy} onClick={() => void run()}>
+        {busy ? '檢查中，約 10–30 秒…' : '檢查整支片'}
+      </button>
+      {error && <p className="muted">沒有檢查成功：{error}</p>}
+      {result && !result.overlaps.length && <p className="muted">沒有重疊（比對 {result.frames} 格）。改了字以後要再檢查一次。</p>}
+      {result && result.overlaps.length > 0 && (
+        <ul className="overlap-list">
+          {result.overlaps.map((o) => (
+            <li key={o.message}>
+              <button onClick={() => onSeek(o.at)}>{o.message}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 export function CaptionPanel({
   project,
   pages,
   styleSpec,
   emphasisDefault,
+  fx,
+  selected,
   hasSelection,
   onStyle,
   onCaption,
   onEdit,
+  onAct,
+  onCheck,
+  onSeek,
 }: {
   project: Project;
   pages: number;
@@ -173,13 +222,25 @@ export function CaptionPanel({
   styleSpec?: TextStyleSpec;
   /** 沒指定時的強調方式（style.yaml） */
   emphasisDefault: Emphasis;
+  /** 隨內容變化時畫面上的資料 */
+  fx?: FxTrack;
+  /** 逐字稿選取的字 */
+  selected: string[];
   hasSelection: boolean;
   onStyle: (v: CaptionStyle) => void;
   /** 大小、底框 */
   onCaption: (patch: Record<string, unknown>) => void;
   onEdit: (kind: 'highlight' | 'text' | 'break' | 'hidden') => void;
+  /** 選取的字怎麼演；null＝還原成自動 */
+  onAct: (act: CaptionAct | null) => void;
+  onCheck: () => Promise<{ frames: number; overlaps: { at: number; message: string }[] }>;
+  onSeek: (frame: number) => void;
 }) {
   const cs = captionSettings(project);
+  const smart = cs.enabled && cs.style === 'smart';
+  const shown = actsOf(fx);
+  const act = selected.map((id) => shown.get(id)).find(Boolean) ?? (selected.length ? 'calm' : undefined);
+  const byHand = selected.some((id) => cs.edits[id]?.act);
   const current = cs.enabled ? cs.style : 'off';
   return (
     <>
@@ -195,8 +256,36 @@ export function CaptionPanel({
         {cs.enabled && (
           <>
             <Slider label="字幕大小" value={cs.scale ?? 1} min={0.6} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => onCaption({ scale: v })} />
-            <Switch label="底框" hint="加半透明黑底，背景很花、字看不清楚時用" checked={Boolean(cs.box)} onChange={(v) => onCaption({ box: v })} />
-            {cs.style !== 'word_pop' && (
+            {smart && (
+              <>
+                <label className="field">
+                  產業調性
+                  <select value={cs.tone ?? ''} onChange={(e) => onCaption({ tone: e.target.value || null })}>
+                    <option value="">自動{fx ? `（${TONES[fx.tone].name}）` : ''}</option>
+                    {TONE_IDS.map((t) => (
+                      <option key={t} value={t}>
+                        {TONES[t].name}：{TONES[t].hint}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button title="清掉 Claude 指定的，改用規則判斷；你自己指定的不會動" onClick={() => onCaption({ auto: true })}>
+                  重新自動判斷
+                </button>
+                {fx && fx.issues.length > 0 && (
+                  <details className="muted fx-tips">
+                    <summary>節奏建議 {fx.issues.length} 則（給 Claude 參考，不改也可以）</summary>
+                    <ul>
+                      {fx.issues.map((i) => (
+                        <li key={i}>{i}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )}
+            {!smart && <Switch label="底框" hint="加半透明黑底，背景很花、字看不清楚時用" checked={Boolean(cs.box)} onChange={(v) => onCaption({ box: v })} />}
+            {cs.style !== 'word_pop' && !smart && (
               <label className="field">
                 每頁進場
                 <select value={cs.anim ?? ''} onChange={(e) => onCaption({ anim: e.target.value || null })}>
@@ -213,17 +302,32 @@ export function CaptionPanel({
           </>
         )}
       </Section>
-      {cs.enabled && (
+      {cs.enabled && !smart && (
         <Section title="花字">
           <StylePicker project={project.id} value={cs.textStyle} sample="花【字】" onChange={(v) => onCaption({ textStyle: v })} />
           <div className="field-row muted">強調字（按 H 設定）怎麼強調</div>
           <EmphasisPicker value={cs.emphasis ?? emphasisDefault} spec={styleSpec} onChange={(v) => onCaption({ emphasis: v })} />
         </Section>
       )}
+      {smart && (
+        <Section title="選取的字怎麼演" extra={act && <small className="muted">{`${ACTS[act].name}${byHand ? '' : '（自動）'}`}</small>}>
+          <div className="chips acts">
+            <button disabled={!hasSelection || !byHand} title="拿掉指定的，讓系統自己判斷" onClick={() => onAct(null)}>
+              自動
+            </button>
+            {ACT_IDS.map((a) => (
+              <button key={a} className={act === a ? 'on' : ''} disabled={!hasSelection} title={ACTS[a].hint} onClick={() => onAct(a)}>
+                {ACTS[a].name}
+              </button>
+            ))}
+          </div>
+          {!hasSelection && <p className="muted">先在逐字稿點字（按住 Shift 可選一段），再選要怎麼演。</p>}
+        </Section>
+      )}
       <Section title="修改選取的字">
         <div className="btn-grid">
           <button disabled={!hasSelection} onClick={() => onEdit('highlight')}>
-            <Icon name="highlight" size={16} /> 強調色 <kbd>H</kbd>
+            <Icon name="highlight" size={16} /> {smart ? '重點詞' : '強調色'} <kbd>H</kbd>
           </button>
           <button disabled={!hasSelection} onClick={() => onEdit('text')}>
             <Icon name="edit" size={16} /> 改字 <kbd>E</kbd>
@@ -237,6 +341,7 @@ export function CaptionPanel({
         </div>
         <p className="muted">{hasSelection ? '只改字幕，不影響剪輯。' : '先在逐字稿點字（按住 Shift 可選一段）。'}</p>
       </Section>
+      <OverlapCheck onCheck={onCheck} onSeek={onSeek} />
     </>
   );
 }
@@ -458,7 +563,7 @@ export function LookPanel({
     api.library('', 'lut').then(setLuts).catch(() => undefined);
   }, []);
   const lay = project.settings.layout;
-  const kit = useBrandKit();
+  const kit = useBrandKit(project.id);
   // 有品牌時，新開的框式版型預設用品牌色背景
   const setLayout = (patch: Record<string, unknown> | null) => onSettings({ layout: patch && !lay && kit && patch.background === undefined ? { ...patch, background: 'brand' } : patch });
   return (
@@ -561,20 +666,86 @@ export function LookPanel({
 }
 
 // ── 風格包與組合技 ──────────────────────────────────────────
-/** style.yaml 的品牌（沒有就是 null）；整個編輯台共用一份 */
-let kitCache: Promise<BrandKitInfo | null> | null = null;
-export function useBrandKit(): BrandKitInfo | null {
+/** 這支片的品牌（專案套的風格包；沒有就是 null） */
+const kitCache = new Map<string, Promise<BrandKitInfo | null>>();
+export function useBrandKit(id: string, pack?: string | null): BrandKitInfo | null {
   const [kit, setKit] = useState<BrandKitInfo | null>(null);
   useEffect(() => {
-    kitCache ??= api.brandKit().catch(() => null);
-    void kitCache.then(setKit);
-  }, []);
+    let live = true;
+    const key = `${id}|${pack ?? ''}`;
+    if (!kitCache.has(key)) kitCache.set(key, api.brandKit(id).catch(() => null));
+    void kitCache.get(key)!.then((k) => live && setKit(k));
+    return () => {
+      live = false;
+    };
+  }, [id, pack]);
   return kit;
 }
 
-/** 品牌：色票（點一下複製色碼）、logo、角落 logo 和結尾卡開關 */
-function BrandSection({ project, onSettings }: { project: Project; onSettings: (patch: Record<string, unknown>) => void }) {
-  const kit = useBrandKit();
+/** 打完按 Enter 或離開才送出 */
+function TextCommit({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder?: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const send = () => {
+    if (draft.trim() !== value) onCommit(draft.trim());
+  };
+  return (
+    <label className="field wide">
+      <span>{label}</span>
+      <input type="text" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={send} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()} />
+    </label>
+  );
+}
+
+/** 固定片尾：看得到這個品牌的那一款，這支片只能改關鍵字和小字 */
+function EndingSection({ id, project, props, onSettings, onSeek }: { id: string; project: Project; props: ShortProps | null; onSettings: (patch: Record<string, unknown>) => void; onSeek: (frame: number) => void }) {
+  const [info, setInfo] = useState<EndingInfo | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.ending(id).then((e) => live && setInfo(e)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id, project.version, props]);
+  const o = props?.outro;
+  // 只留片尾，畫最後站定的樣子
+  const still = useMemo(() => (props && o ? { ...props, video: { kind: 'none' as const }, captions: null, visuals: [], pops: [], audio: [], transitions: [], outro: { ...o, from: 0 }, durationInFrames: o.frames } : null), [props, o]);
+  if (!info) return null;
+  const none = info.act === 'none';
+  const cta = (patch: Record<string, string>) => onSettings({ brand: { cta: patch } });
+  return (
+    <Section title="片尾">
+      <Switch
+        label={none ? '結尾卡' : info.name}
+        hint={none ? '這個品牌還沒選固定的片尾' : `每支片都用這一款，長 ${info.seconds} 秒${info.locked ? `・${info.locked} 選定` : ''}；背景音樂會延長到這裡淡出`}
+        checked={info.on}
+        onChange={(v) => onSettings({ brand: { outro: v } })}
+      />
+      {info.on && still && o && (
+        <button className="ending-thumb" title="從片尾開始看" onClick={() => onSeek(Math.max(0, o.from - Math.round(project.fps * 0.5)))}>
+          <Thumbnail component={Short} inputProps={still} durationInFrames={o.frames} fps={project.fps} compositionWidth={project.width} compositionHeight={project.height} frameToDisplay={o.frames - 3} style={{ width: '100%', aspectRatio: `${project.width} / ${project.height}` }} />
+        </button>
+      )}
+      {info.on && info.edits.includes('keyword') && !info.cta.text && <TextCommit label="留言關鍵字" value={info.cta.keyword} placeholder="例如 報價" onCommit={(keyword) => cta({ keyword })} />}
+      {info.on && info.edits.includes('sub') && <TextCommit label="小字" value={info.cta.sub} placeholder={info.sub ?? '不放'} onCommit={(sub) => cta({ sub })} />}
+      {info.issues.map((x) => (
+        <p key={x} className="warn">
+          {x}
+        </p>
+      ))}
+      {info.notes.map((x) => (
+        <p key={x} className="muted">
+          {x}
+        </p>
+      ))}
+      <p className="muted">{none ? '跟 Claude 說「幫這個品牌選片尾」，會用你的 logo 做三款給你挑。' : '演法、顏色、那句話是品牌固定的，每支片都一樣。'}</p>
+    </Section>
+  );
+}
+
+/** 品牌：色票（點一下複製色碼）、logo、角落 logo */
+function BrandSection({ id, pack, project, onSettings }: { id: string; pack?: string | null; project: Project; onSettings: (patch: Record<string, unknown>) => void }) {
+  const kit = useBrandKit(id, pack);
   const [copied, setCopied] = useState<string | null>(null);
   if (!kit) return null;
   const marks = project.settings.brand ?? {};
@@ -610,14 +781,8 @@ function BrandSection({ project, onSettings }: { project: Project; onSettings: (
         )}
       </div>
       <Switch label="角落 logo" hint="影片左上角放小 logo（在安全區內；亮色背景上自動用深色版）" checked={Boolean(marks.watermark)} onChange={(v) => onSettings({ brand: { watermark: v } })} />
-      <Switch
-        label="品牌結尾卡"
-        hint={`影片最後多 ${kit.outro.seconds} 秒：logo、「${kit.outro.title}」${kit.outro.subtitle ? `、${kit.outro.subtitle}` : ''}；背景音樂延長到這裡淡出`}
-        checked={Boolean(marks.outro)}
-        onChange={(v) => onSettings({ brand: { outro: v } })}
-      />
       <p className="muted">
-        字型：{kit.latinFont ? `英文、數字用 ${kit.latinFont}` : '預設'}・閃白顏色 {kit.flash ?? '白色'}。色票、logo、結尾卡的文字在 brand/style.yaml 的 brand_kit。
+        字型：{kit.latinFont ? `英文、數字用 ${kit.latinFont}` : '預設'}・閃白顏色 {kit.flash ?? '白色'}。色票、logo 在風格包的 brand_kit。
       </p>
     </Section>
   );
@@ -628,14 +793,18 @@ export function StylePanel({
   project,
   version,
   hasSelection,
+  shortProps,
   onPack,
   onRecipe,
   onSettings,
+  onSeek,
 }: {
   id: string;
   project: Project;
   version: number;
   hasSelection: boolean;
+  shortProps: ShortProps | null;
+  onSeek: (frame: number) => void;
   onPack: (pack: string | null) => Promise<void>;
   onRecipe: (recipe: string) => void;
   onSettings: (patch: Record<string, unknown>) => void;
@@ -653,7 +822,8 @@ export function StylePanel({
   const picked = packs.find((p) => p.id === choice);
   return (
     <>
-      <BrandSection project={project} onSettings={onSettings} />
+      <BrandSection id={id} pack={info?.pack} project={project} onSettings={onSettings} />
+      <EndingSection id={id} project={project} props={shortProps} onSettings={onSettings} onSeek={onSeek} />
       <Section title="風格包">
         <p className="muted">一次換掉字幕樣式、顏色、音效組合。目前：{info?.packName ?? '基本風格（brand/style.yaml）'}</p>
         <select value={choice} onChange={(e) => setChoice(e.target.value)}>

@@ -1,5 +1,6 @@
 // 時間軸資料模型。時間一律用專案影格（整數）；逐字稿用素材的秒數。
 import type { AnimIn, AnimSpec } from './anim.ts';
+import type { CaptionAct, ToneId } from './capfx.ts';
 import type { Platform } from './safezone.ts';
 import type { Emphasis } from './textstyle.ts';
 
@@ -90,8 +91,8 @@ export interface FrameLayout {
 }
 
 /** word_pop：逐字彈出；karaoke：整行顯示、正在講的字放大變色；static：整行靜態 */
-/** word_pop 逐字彈跳｜karaoke 卡拉 OK｜static 靜態｜bold 大字幕（整句一次出現、字大、可加底框） */
-export type CaptionStyle = 'word_pop' | 'karaoke' | 'static' | 'bold';
+/** word_pop 逐字彈跳｜karaoke 卡拉 OK｜static 靜態｜bold 大字幕（整句一次出現、字大、可加底框）｜smart 隨內容變化（capfx.ts） */
+export type CaptionStyle = 'word_pop' | 'karaoke' | 'static' | 'bold' | 'smart';
 
 /** 對某個字的字幕修改（以字 ID 記錄，重新剪輯也不會消失） */
 export interface CaptionWordEdit {
@@ -100,6 +101,16 @@ export interface CaptionWordEdit {
   hidden?: boolean;
   /** before：在這個字前面強制換頁；join：不要自動在這裡換頁 */
   break?: 'before' | 'join';
+  /** 隨內容變化：這個詞怎麼演（同一個演法的連續字算一個詞）；calm＝這一頁就是平講，不要自動加 */
+  act?: CaptionAct;
+  /** 演法從這個字開始（同一種演法的兩個詞相鄰時才分得開） */
+  head?: boolean;
+  /** 演法是誰指定的：使用者指定的，Claude 重新安排時不會動 */
+  actBy?: Author;
+  /** 條列徽章收到角落之後的標題 */
+  title?: string;
+  /** 這一頁的高度（畫面比例），避開畫面裡的標籤、手上的東西 */
+  y?: number;
 }
 
 export interface CaptionSettings {
@@ -116,6 +127,12 @@ export interface CaptionSettings {
   emphasis?: Emphasis;
   /** 每頁的進場動畫（static、bold、karaoke 用；word_pop 本身就逐字彈出） */
   anim?: AnimIn;
+  /** 隨內容變化：產業調性；沒有就用風格包的，風格包也沒有就從內容猜 */
+  tone?: ToneId;
+  /** Claude 已經整支看過並指定演法：沒指定的頁就是平講，不用規則補 */
+  directed?: boolean;
+  /** 照意思斷句、太短的頁合併（2026-12 之後的新專案）；舊專案沒有這個欄位，斷頁維持原樣 */
+  phrasing?: boolean;
 }
 
 /** 爆字：講到這幾個字時，畫面中央彈出大字，可同時推近鏡頭。以字 ID 錨定。 */

@@ -993,6 +993,11 @@ h3.sub {
 .field input {
   margin-top: 4px;
 }
+.field.wide input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
 .field input[type='range'] {
   width: 100%;
   accent-color: var(--accent);
@@ -1973,6 +1978,33 @@ button.big small {
   border-color: var(--accent);
   color: #111;
 }
+.fx-tips {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.fx-tips summary {
+  cursor: pointer;
+}
+.fx-tips ul {
+  margin: 6px 0 0 16px;
+  list-style: disc;
+}
+.choice-list + .field,
+.choice-list + label {
+  margin-top: 12px;
+}
+.overlap-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.overlap-list button {
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .lib-hint {
   margin: 6px 0 8px;
 }
@@ -2552,6 +2584,17 @@ button.full {
 .brand-logos img {
   max-width: 100%;
   max-height: 36px;
+}
+.ending-thumb {
+  display: block;
+  width: min(100%, 200px);
+  margin: 4px auto 10px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
 }
 .brand-chip {
   width: 28px;

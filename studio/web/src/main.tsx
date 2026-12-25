@@ -1,6 +1,7 @@
 import { Player as RemotionPlayer, type PlayerRef } from '@remotion/player';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { CaptionAct } from '../../src/model/capfx.ts';
 import { captionSettings } from '../../src/model/captions.ts';
 import { effectSettings } from '../../src/model/effects.ts';
 import { layout, sourceToTimeline, timelineToSource } from '../../src/model/ops.ts';
@@ -396,7 +397,8 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
       jobStatus.current[j.id] = j.status;
       if (before !== j.status) {
         // 節拍分析好了：重新讀合成資料（拍點標記、卡點特效）
-        if (j.status === 'done' && j.type === 'beats') void reload();
+        // 字幕準備好了（量音量、人後大字去背）也一樣
+        if (j.status === 'done' && (j.type === 'beats' || j.type === 'captions')) void reload();
         if (j.status === 'done' && j.result?.url) flash(`${j.label}：完成`, false, j.result.url);
         else if (j.status === 'error') flash(`${j.label}：${j.error ?? '失敗'}`, true);
       }
@@ -464,6 +466,21 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
       void act(() => api.op(id, 'captions', { edits: [edit] }));
     },
     [selectionRef, selectedWords, project, act, id, flash, ask],
+  );
+
+  /** 隨內容變化：選取的字怎麼演（null＝還原成自動） */
+  const captionAct = useCallback(
+    async (a: CaptionAct | null) => {
+      const ref = selectionRef();
+      if (!ref) return flash('先在逐字稿點選字（Shift 可選範圍）', true);
+      let title: string | null = null;
+      if (a === 'step') {
+        title = await ask({ title: '條列徽章', label: '縮到左上角之後，旁邊要留什麼標題？可以留空。', initial: '', allowEmpty: true });
+        if (title === null) return;
+      }
+      void act(() => api.op(id, 'captions', { edits: [{ word: ref, act: a, ...(title && { title }) }] }));
+    },
+    [selectionRef, act, id, flash, ask],
   );
 
   /** 把逐字稿選取的字設成爆字（預設同時推近） */
@@ -716,7 +733,12 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
             pages={shortProps?.captions?.pages.length ?? 0}
             styleSpec={shortProps?.captions?.styleSpec}
             emphasisDefault={shortProps?.captions?.emphasis ?? 'color'}
+            fx={shortProps?.captions?.fx}
+            selected={selectedWords.map((w) => w.id)}
             hasSelection={hasSelection}
+            onAct={(a) => void captionAct(a)}
+            onCheck={() => api.overlaps(id)}
+            onSeek={(f) => ctl.current?.seekTimeline(f)}
             onStyle={(v) => void act(() => api.op(id, 'captions', v === 'off' ? { enabled: false } : { enabled: true, style: v }))}
             onCaption={(patch) => void act(() => api.op(id, 'captions', patch))}
             onEdit={(k) => void captionEdit(k)}
@@ -763,6 +785,8 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
             project={project}
             version={project.version}
             hasSelection={hasSelection}
+            shortProps={shortProps}
+            onSeek={(f) => ctl.current?.seekTimeline(f)}
             onPack={(pack) => act(() => api.applyPack(id, pack))}
             onRecipe={applyRecipe}
             onSettings={(patch) => void act(() => api.op(id, 'settings', patch))}

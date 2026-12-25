@@ -56,11 +56,12 @@ argument-hint: <題目，或真人錄影的路徑>
 
 1. `project_create`（`<日期>-<題目>-成片`）→ `media_import` `talk.mp4` → `transcribe`。
 2. `pack` 套 `oneclick-bright`，**關跳剪推近、不調色**（專案 A 已經做過）、`max_gap_ms` 5000（不剪停頓）、不放角落 logo。
-3. 字幕修錯字、強調字每頁一處。
-4. 配樂：`library` 找輕快流行、律動嘻哈、科技感的曲子，跟最近 3 支不同；`music` 選段落。
-5. 音效：`node kit/talk-sfx.mjs <單集> <成片專案>` 先看計畫，沒問題加 `--apply`（它讀音效事件表、交給 studio 的 `sfx_auto` cues）。結果、重點時刻再手動補「叮」（成功）或上升音。
-6. 結尾 CTA 關鍵字：`project_settings` 的 `brand.cta.keyword`；logo 音會自動帶。
-7. `render` full → 複製到 `<單集>/publish/final.mp4`、`final-clean.mp4`。
+3. 字幕修錯字，照 `brand/captions.md` 用 `direct` 指定演法（風格包已經是 style: smart）。版型裡已經有的大字、卡片上的字，字幕不要再演一次；字不能重疊。
+4. 示意動畫：他有講到「怎麼運作、為什麼會這樣」的句子才做，規則和做法同 `/rough-cut` 第 8 節「示意動畫」（一支片最多問一題、不適合就不做、做過的沿用）。只放在 `full`（人物滿版）的段落上，對照卡和系統畫面卡片的段落不放；系統功能一律用真的系統畫面，不用示意動畫代替。
+5. 配樂：`library` 找輕快流行、律動嘻哈、科技感的曲子，跟最近 3 支不同；`music` 選段落。
+6. 音效：`node kit/talk-sfx.mjs <單集> <成片專案>` 先看計畫，沒問題加 `--apply`（它讀音效事件表、交給 studio 的 `sfx_auto` cues）；字幕演法的音效另外用 `sfx_auto` 帶 `kinds: ["act"]`。結果、重點時刻再手動補「叮」（成功）或上升音。
+7. 結尾 CTA 關鍵字：`project_settings` 的 `brand.cta.keyword`；logo 音會自動帶。片尾是品牌固定的那一款（DESIGN.md 14.17），不要改樣子。
+8. `render` full → 複製到 `<單集>/publish/final.mp4`、`final-clean.mp4`。
 
 ## 6. 自動品檢
 

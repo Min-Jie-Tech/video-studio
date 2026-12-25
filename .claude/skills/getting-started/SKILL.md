@@ -43,7 +43,7 @@ uv run --project kit python kit/new_brand.py use oneclick-bright
 - 品牌名稱（必要）
 - logo 檔案的位置：去背的 PNG 最好，寬 1200 以上；有深色、白色兩版就都要
 - 主色（必要）：給色碼，或讓你看 logo 取色（取完跟他確認）。強調色選填
-- LINE 官方帳號 ID、結尾想放的一句話（16 個字以內），選填
+- LINE 官方帳號 ID、片尾固定放的一句話（12 個字以內最好，每支片都一樣），選填
 
 ```bash
 uv run --project kit python kit/new_brand.py create <英文代號> --name '<品牌名>' --main '#RRGGBB' --logo '<檔案>' --line '@xxx' --slogan '<一句話>'
@@ -53,6 +53,7 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 
 - 把「⚠」的內容用白話告訴使用者。
 - 看 `brand/logo/local/<代號>/` 的 `dark.png`、`light.png`：自動做的版本有沒有糊成一塊。壞了就請他給另一個版本，用 `--logo-dark`／`--logo-light` 重跑（加 `--force`）。
+- **選固定片尾**（有 logo 才做）：用 studio 的 `ending`，action `suggest`、pack 填代號，會用他的 logo 做三款。行動預設放 LINE；他想要留言關鍵字就帶 `ask`（例如 留言「{keyword}」）。把三支影片給他看，只問「要哪一款」，選好用 `pick` 寫進風格包。之後每支片都用這一款，不用再選。工具看不到就先重開 Claude 工作階段；他想之後再說就跳過，先用一般的結尾卡。
 - 不要去改 `brand/style.yaml`：風格包會疊在上面；改了它，之後更新專案會衝突。
 - OneClick 的名稱和 logo 不在 MIT 授權裡，別的品牌不能用。
 
@@ -73,7 +74,7 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 
 1. 請他給一段手機拍的講話影片（20–60 秒最好，把檔案拖進對話框）。沒有的話請他現在錄 30 秒：介紹自己是誰、賣什麼、為什麼要找他。原始檔不會被改到。
 2. 用 `/rough-cut` 剪。第一次會下載語音模型，先告訴他要等一下。
-3. 剪好後給他編輯台網址 http://localhost:7788 ，請他看一次。確認三件事：角落 logo、顏色、結尾卡是不是他的品牌。不對就改 `packs/<代號>/pack.yaml`，再用 `pack` 重新套用到專案（專案裡是套用當時的複本，不會自動跟著變）。
+3. 剪好後給他編輯台網址 http://localhost:7788 ，請他看一次。確認三件事：角落 logo、顏色、片尾是不是他的品牌。不對就改 `packs/<代號>/pack.yaml`，再用 `pack` 重新套用到專案（專案裡是套用當時的複本，不會自動跟著變）。
 4. 他說可以了再輸出。
 
 ## 6. 收尾

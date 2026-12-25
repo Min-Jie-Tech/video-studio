@@ -16,7 +16,8 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 - 給的是專案 id：`project_summary`。若版本比上次多了使用者的變更，先 `history`（action: changes）看他改了什麼，**不要覆蓋**。
 - 素材是橫式（螢幕錄影、Podcast、橫拍）時，用 `project_settings` 的 layout 設成框式版型（例如 {aspect: "4:3", background: "blur"}）：上方常駐標題、中間畫面、下方字幕；字幕和標題會自動移到框外。不要直接裁切填滿（會切掉重點）。
 
-- **品牌**：新專案用 `pack` 套用這台電腦的預設風格包：`brand/local.yaml` 的 `default_pack`（`/getting-started` 設的）；沒有這個檔就用 `oneclick-bright`（OneClick 的品牌色系、角落 logo、結尾卡、亮色調色）。使用者指定了別的風格包就用他指定的；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或結尾卡時，用 `project_settings` 的 brand 關掉。
+- **品牌**：新專案用 `pack` 套用這台電腦的預設風格包：`brand/local.yaml` 的 `default_pack`（`/getting-started` 設的）；沒有這個檔就用 `oneclick-bright`（OneClick 的品牌色系、角落 logo、結尾卡、亮色調色）。使用者指定了別的風格包就用他指定的；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或片尾時，用 `project_settings` 的 brand 關掉。
+- **片尾**：品牌固定的那一款會自動接上，不用做、不用問（DESIGN.md 14.17）。`ending` 的 show（project）看這支片能改什麼：有留言關鍵字的，從內容挑兩三個字填 `brand.cta.keyword`。顯示「還沒選」時先用一般的結尾卡剪完，交片時提一句可以用他的 logo 做三款片尾來選，不要中途問。
 
 ## 2. 轉錄並校字
 
@@ -53,11 +54,14 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 
 字幕會依逐字稿和時間軸自動產生（樣式、字級、位置在 `brand/style.yaml` 的 captions），剪輯改了會自動跟著變。
 
-- 口播、知識型影片優先用 `captions_edit` 的 style: bold（大字幕：整句一次出現、字大）；背景很花或字壓在亮色上看不清楚時加 box: true；太小或太大用 scale 調整。
+- 直式口播、知識型影片用 `captions_edit` 的 style: smart（隨內容變化）；風格包已經寫了就不用再設。怎麼指定演法、規則、產業調性都在 `brand/captions.md`，**先讀再做**，不用問使用者。太小或太大用 scale 調整。
+- 使用者說字幕要安靜、簡單，就用 style: bold（整句一次出現、字大）；背景很花看不清楚時加 box: true。
 
 - `captions_get` 看每一頁。
 - **錯字**：用 `captions_edit` 的 text 修正（範圍時第一個字換成新文字、其餘隱藏）。同一個錯字以後還會出現的話，建議使用者加進 `brand/glossary.yaml`。
-- **強調字**：每頁最多 1 個，挑數字、結論、關鍵名詞；整支片不要超過三分之一的頁有強調。
+- **演法**（smart）：錯字、剪接都定了，用 `direct` 一次指定整支。約七成的頁平講。
+- **強調字**（其他樣式）：每頁最多 1 個，挑數字、結論、關鍵名詞；整支片不要超過三分之一的頁有強調。
+- **字不能重疊**：字幕、字卡、爆字、徽章、插入畫面裡的字，任何兩樣都不能疊。`captions_get` 或 `project_summary` 說有重疊就馬上改，不要留到品檢。
 - **斷頁怪怪的**（例如一頁只有一兩個字，或把詞拆開）：用 break: before／join 調整。
 - 用 `preview_frame` 抽看 1–2 頁確認字幕位置和強調色，不要每頁都看。
 
@@ -68,6 +72,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
   - 數量不超過 `effects_get` 顯示的建議上限（預設每 10 秒 1 個），寧缺勿濫。
   - 文字要短（2–6 個字）。原文太長時，用 text 改寫成精簡版。
   - 爆字的字通常也設成字幕強調字，視覺會一致。
+  - 字幕是 smart 時通常不用爆字，也不放和演法內容一樣的字卡（「第 1 點」「先關水！」）：同一句話會出現兩次，還會疊在一起。
 - **組合技**：`recipe`（list）看目前可用的組合技（例如 emphasis：爆字＋強調＋低音；chapter：甩鏡轉場＋咻＋標題字卡）。同一個效果要套好幾處時，用 `recipe`（apply, word）一次完成，比分別呼叫省額度，也能一鍵復原。
 - 專案套用了風格包時（`project_summary` 會顯示），組合技和音效會跟著風格包換。
 - **區域放大**（螢幕錄影、軟體教學、簡報）：講到某個按鈕、選單、數字時，用 `effects_edit` 的 add_focus（word、x、y、zoom）推近過去，講完自動拉回。先用 `preview_frame` 看那一格決定 x、y（框式版型時是框裡畫面的比例），倍率 1.5–2.5 最常用；同一段不要連續放大太多次。
@@ -76,6 +81,20 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 - **常駐標題**：口播、知識型影片在 hook 定案後加一個 template: headline 的文字項目（at: start、end: end），兩行內、用 `\n` 換行，關鍵字用【】包起來變色，例如「用 Claude【10 分鐘】\n剪好一支短影音」。
 - **花字與動畫**：`text_styles` 看可用的樣式和動畫。字卡預設用範本的樣子；風格包或使用者沒指定時，同一支片花字最多 2–3 種（例如標題 gradient、小標籤 news），不要每張都不同。重點字卡可以用 `items_edit` 的 style（例如 neon、depth、bubble）和 anim（例如 { in: "drop" }、{ in: "typewriter" }、{ loop: "breathe" }）；循環動畫只用在停留比較久的字卡。字幕的強調方式用 `captions_edit` 的 emphasis（口播大字幕常用 marker 或 pop）。爆字可以用 add_pops 的 style（例如 depth）。
 - **字卡位置**：hook 字卡、標題字卡預設用範本位置。會擋到臉或和爆字重疊時，用 `items_edit` 的 pos（中心點，畫面比例，例如 {x:0.5,y:0.22}）移開，必要時 scale 縮小；要留在 style.yaml 的安全區內。
+
+### 示意動畫（影片有講「怎麼運作、為什麼會這樣」才做）
+
+使用者不用另外開口，也不用學新的指令；做得出來就放進粗剪，讓他直接看成果。三條規則：
+- **不適合就不做**：沒講到原理或流程（開箱、日常、純推薦）就跳過這一節，不硬塞。一支片 1–2 段、每段 4–12 秒就夠。
+- **一支片最多問一題**：只有不問就會把原理講錯時才問，而且附上你的預設答案，他不回也能往下做。長相、角度、零件怎麼畫都不要問，自己選一個；他說「換一個」再換。
+- **做過的自動沿用**：先用現成的模型，不要每支重做。
+
+做法（格式都在 `kit/README.md`「情境模型」）。字幕校完、剪接都定了再做，因為動畫的時間跟著字走：
+1. `node kit/render-scene.mjs suggest <專案 id>` 看有沒有對得上的模型。有就用；差一點就把它複製到 `models/` 改。
+2. 沒有就照 `kit/scene/models/` 的範例寫 `models/<id>.yaml`，把零件怎麼連寫清楚。資料從逐字稿和畫面來（要看他現場長怎樣就用 `preview_frame`）；他沒講、你補的因果，`rules` 寫 `src: claude`。不確定對不對就去查，查證過寫 `known`。`check` 過了才往下。
+3. 寫 `projects/<id>/scenes/<名稱>.yaml`，`--frames` 看圖：對照「推演」和他講的是不是同一件事，把 ✗ 修完，看標籤、鏡頭、人的位置。
+4. 算影片，照它最後印的做：`media_import`（append: false）→ `items_edit` 放 role: broll 的軌（沒有就 `track_edit` 加）→ `sfx_auto` 帶 `cues`、`kinds: ["cue"]`。
+5. 動畫蓋住的地方不要再放爆字、區域放大。之後又改了那一段的剪接，要重算換上去。
 
 ## 9. 音樂與音效
 
@@ -118,6 +137,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 - 字幕：幾頁、改了哪些錯字、強調了哪些字
 - 特效：推近了幾段、爆字放在哪裡、卡點（BPM、對齊了幾個、卡點特效）
 - 字卡、音樂、音效、封面
+- 示意動畫：放在哪裡、講什麼。算圖時列出「他沒講過、Claude 補的」那幾點，逐條列給他確認；他自己講的不用再問
 - 審片結果：品檢過了沒、Agent 給幾分、改了哪些；還沒解決的問題和要請他特別聽、看的地方
 - 編輯台網址（在 `project_summary` 裡），請使用者在那裡審片、手動微調
 

@@ -3,14 +3,15 @@
 // 手動指定位置的（使用者拖過、Claude 給了 pos）不動，只回報問題。純函式，輸出和編輯台共用。
 import { BLOCKED_NAME, blockedBy, type SafeZone } from './safezone.ts';
 
-export type ElementKind = 'logo' | 'caption' | 'headline' | 'pop' | 'hook' | 'title' | 'label' | 'subtitle';
+export type ElementKind = 'logo' | 'caption' | 'badge' | 'headline' | 'pop' | 'hook' | 'title' | 'label' | 'subtitle';
 
 /** 優先順序：數字大的先放、不會被推開 */
-export const PRIORITY: Record<ElementKind, number> = { logo: 7, caption: 6, headline: 5, pop: 4, hook: 3, title: 3, label: 2, subtitle: 1 };
+export const PRIORITY: Record<ElementKind, number> = { logo: 7, caption: 6, badge: 5.5, headline: 5, pop: 4, hook: 3, title: 3, label: 2, subtitle: 1 };
 
 export const KIND_NAME: Record<ElementKind, string> = {
   logo: '角落 logo',
   caption: '字幕',
+  badge: '字幕的大字',
   headline: '常駐標題',
   pop: '爆字',
   hook: 'Hook 字卡',
@@ -115,3 +116,12 @@ export function arrange(elements: readonly LayoutElement[], zone: SafeZone): { y
   }
   return { y: out, issues: unique.toSorted((a, b) => a.at - b.at) };
 }
+
+/** 角落 logo 放哪裡（畫面比例；zone 是平台安全區） */
+export function cornerLogo(w: { corner: 'top-left' | 'top-right'; size: number }, zone: { top: number; left: number; right: number }): { x: number; y: number; width: number } {
+  const margin = 0.02;
+  const x = w.corner === 'top-left' ? zone.left + margin : 1 - Math.max(zone.right, 0) - margin - w.size;
+  return { x: Math.round(x * 1000) / 1000, y: Math.round((zone.top + 0.012) * 1000) / 1000, width: w.size };
+}
+/** 角落 logo 佔的範圍 [x, y, 寬, 高]（畫面比例），其他字不能碰 */
+export const logoBox = (m: { x: number; y: number; width: number }, W: number, H: number): [number, number, number, number] => [m.x, m.y, m.width, (m.width * W * 0.8) / H];

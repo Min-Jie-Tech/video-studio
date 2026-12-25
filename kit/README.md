@@ -19,8 +19,10 @@
 | `tests/` | kit 工具的自動測試：`uv run --project kit python -m unittest discover -s kit/tests`（品牌檢查、tokens、清理）；`render-talk.mjs` 的事件表測試在 `studio/test/kit-talk.test.ts` |
 | `cleanup.py` | 列出可以清的東西（studio 輸出的舊版本、算圖暫存、音效試聽候選），預設只列；`--trash` 才移到垃圾桶 |
 | `render-talk.mjs` | （2026-11-27：段落可以放 `widgets` 動畫元件；同時輸出 `<成片>.events.json` 音效事件表，給 studio 的 `sfx_auto` 帶 `cues` 自動配音效）真人出鏡模板的版型合成：剪好的人物影片＋`talk.json`（開場大字、左右對照卡、功能卡片並排）→ 有原音的影片，再進 studio 上字幕、配樂、結尾（模板 `talk/talk.html`，流程見 DESIGN.md 14.6） |
-| `segment/segment.swift` | 人像去背：影格資料夾 → 每格的遮罩 PNG（macOS 內建 Vision，不用下載模型）。`render-talk.mjs` 遇到段落有 `fx` 會自動編譯、自動跑；只去背有 `fx` 的段落，遮罩快取在單集的 `work/mask-*`（人物影片沒變就沿用，不進 GitHub） |
+| `segment/segment.swift` | 人像去背：影格資料夾 → 每格的遮罩 PNG（macOS 內建 Vision，不用下載模型）。`render-talk.mjs` 遇到段落有 `fx` 會自動編譯、自動跑；只去背有 `fx` 的段落，遮罩快取在單集的 `work/mask-*`（人物影片沒變就沿用，不進 GitHub）。人像分割只認人，手上拿的麥克風、工具會被挖成洞：單獨跑時最後加 `objects`（`segment <影格> <遮罩> accurate objects`，macOS 14 以上）會一起留著 |
 | `talk/fx.js` | 真人模板的去背特效：`text_behind`（背後大字）、`halo`（光芒）、`anime`（動漫衝擊）、`neon`（霓虹描邊）、`clone`（分身同框）、`echo`（動作殘影）、`freeze`（定格介紹）；在 `talk.json` 的段落加 `fx` |
+| `render-scene.mjs` | 情境模型 → 示意動畫（任何行業、任何品牌）：零件怎麼連寫成模型，哪個字講到什麼寫成分鏡，誰會受影響由引擎推演；講話的人自動去背、融進動畫。見下面「情境模型」 |
+| `person.mjs`、`segment/cutout.py` | 從 studio 專案的主軌取一段，把講話的人去背（和成片同一格）；`render-scene.mjs` 會自動用，快取在分鏡旁邊的 `work/` |
 | `render-cue.mjs` | 真人出鏡的提詞示意影片：稿子 `.cue.json` → 沒有聲音的影片（1920×1200；中間 x 700–1220 是手機擋住的死區；左邊示意人物做完整的動作、手勢、表情，右邊大字台詞、下一句、進度條），每份真人稿都要附（模板 `cue/cue.html`） |
 | `brand_tokens.py` | 從 `brand/style.yaml` 的 `brand_kit` 和 `brand/motion.yaml` 產生 `kit/motion/tokens.css`、`tokens.js`（改了色票、動態規格就跑一次） |
 | `lint_brand.py` | 品牌一致（CIS）檢查：顏色只能用色票、字型只能用品牌字型、痛點動畫要用 `kit/motion/`（自動品檢也會跑） |
@@ -44,7 +46,7 @@
 
 | 東西 | 檔案 | 說明 |
 |---|---|---|
-| 色票、字型、logo | `brand/style.yaml` 的 `brand_kit` | 情境色 `alert`（警示紅）、`pen_ink`（手寫藍）只能用在痛點動畫 |
+| 色票、字型、logo | `brand/style.yaml` 的 `brand_kit` | 情境色 `alert`（警示紅）、`pen_ink`（手寫藍）只能用在痛點動畫；`alert` 另外用在字幕的警告類演法（`brand/captions.md`） |
 | 動態規格 | `brand/motion.yaml` | 顏色用途、圓角、陰影、字級、緩動（只有 out、inout、back 三種）、秒數、畫面節奏、動作配什麼音效 |
 | tokens | `kit/motion/tokens.css`、`tokens.js` | 自動產生（`kit/brand_tokens.py`），不要手改 |
 | 元件 | `kit/motion/oc.css`、`oc.js` | `OC.stage`（背景點綴＋結尾圓圈轉場）、`chip`、`tag`、`name`、`label`、`counter`、`win`＋`sheet`（試算表）、`doc`（文件、PDF）、`phone`（聊天）、`cursor`、`mag`、`stamp`、`card`（真人模板的彈出卡片）；動作 `pop`、`enter`、`show`、`wiggle` |
@@ -151,3 +153,87 @@
 - 另外輸出「放進投影片的樣子」（`publish/slide-mockup.jpg`），確認大字讀得到、沒撞到投影片框上的裝飾。
 - 還沒上 demo 的新功能，在本機開發環境用虛構資料的庫錄。AI 流程要多程序模式的 Odoo 才跑得動：`.claude/launch.json` 的 `intro-demo-odoo`（只給錄影庫用，macOS 要加的設定寫在第一支的 `outline.md`）。
 
+## 情境模型（講原理的示意動畫，2026-12-24 起）
+
+設計見 DESIGN.md 14.15。三層分開：
+- **引擎**（共用）：`scene/solve.js` 推演「哪裡壞了 → 誰受影響、先後順序」，`scene/draw.js` 畫出來。沒有任何行業知識。
+- **模型**（每個人自己的行業）：`models/<id>.yaml`，剪片時 Claude 建，只留在這台電腦。範例 `scene/models/`：`bath-drain`（浴室排水）、`aircon-leak`（分離式冷氣）。同一個 id 自己的優先。
+- **長相**（品牌）：色票從風格包來，材質、動法、帶路的主角寫在風格包的 `scene:`。
+
+```bash
+node kit/render-scene.mjs suggest <專案 id>       # 逐字稿對得上哪個現成的模型
+node kit/render-scene.mjs check <模型 id 或檔案>   # 模型有沒有寫錯；每個零件出事會怎樣
+node kit/render-scene.mjs <分鏡.yaml> --frames     # 每一拍一格＋推演結果＋版面問題（約 10 秒）
+node kit/render-scene.mjs <分鏡.yaml>              # 算影片（9 秒的片約 40 秒，含去背）
+```
+
+### 分鏡（`projects/<id>/scenes/<名稱>.yaml`）
+
+```yaml
+model: bath-drain
+project: <專案 id>
+span: [W00256, W00310]       # 動畫蓋住哪幾個字；離剪接點很近會自動貼齊
+beats:                       # at 是講到的字（照逐字稿，依序往後找）
+  - { at: 如果只有, fault: { trap: { block: hair } }, already: true, look: all, check: true }
+  - { at: 存水彎, look: [trap], say: trap }
+  - { at: 好幾處, fix: trap, fault: { main: block }, look: all, hush: true }
+```
+
+- 標籤、時間：`text` 標籤換字、`pos: [x, y]` 自己指定位置（畫面比例；先讓系統自己找，找不到再用）、`px` 字級、`alert: true/false` 強制紅色或一般色、`keep` 留到最後、`fly: false` 字不要從字幕飛出來、`flyText` 字幕上是別的寫法時、`zoom` 最多推近幾倍（預設 2.5）、`marks: false` 這一拍不要驚嘆號和勾勾
+- `fault` 出事（一種狀態，或 `{ block: hair }` 帶卡住的東西：hair、sludge、dust、scale、paper、leaf）；`fix` 修好（`all` 全部）；`use` 正在用（會流水）
+- `look` 鏡頭看哪裡（零件、清單、`all`）；`say` 標籤指哪個零件，字幕上同樣的字會飛過去；`go` 帶路的主角走到哪（`from` 從哪出發，沿著線走）；`check` 沒事的打勾；`hush` 收掉上一個標籤；`already` 一開場就是這樣（只有第一拍）
+- **只寫原因，不寫結果**：誰會滿、誰會停由引擎推演。推演的跟他講的不一樣時，先懷疑模型接錯，不要用 `fault` 硬指定結果
+- 後面的拍子才講到（`say`）的零件，它的結果會等講到那一刻才發生。`already` 的那一拍例外：一開場就全部是結果的樣子。「平常就這樣」和「後來才出事」要分兩拍寫
+- `--frames` 每格左上角印第幾拍，畫面是那一拍快結束的時候，所以字幕可能已經換下一句
+- 影片本身不含字幕（字幕由 studio 疊上去）；想連字幕一起看就加 `--captions`
+- `person: left`（預設）、`center`、`right`，或 `false` 不放人；主軌上沒有人（螢幕錄影、整支動畫）會自動不放
+- 還沒進 studio 的 AI 配音片：不寫 `project`、`span`，改 `voice: ../voice/timing.json`（要指定 `pack`；`caption_y` 是字幕高度）。只想試就用 `lines: [{ text, start, dur }]` 直接寫台詞
+
+### 模型（`models/<id>.yaml`）
+
+照範例寫，畫布寬約 1080，y 往下。
+- `say`：逐字稿講到哪些字時會想到這個模型
+- `media`：什麼東西在流。`kind`：`liquid`（往低處流，堵住會往回積）、`flow`（有方向：風、有壓力的水）、`loop`（循環：冷媒）、`power`（電）、`items`（一件一件的：訂單、貨、人）；`color` 用角色名或 `colors:` 裡自己取的名字
+- `parts`：`name`、`at`、`art`（圖）；會排水的要寫 `rim`（水滿到哪個 y 會溢出來）；`outfall: true` 是出口；`breaker: true` 會跳電；`needs: all` 是每一條進來的都到齊才能做（組裝、打包；沒寫就是有一邊到就算有）；`behind`、`front` 前後圖層；`scale` 大小；`pin: [x, y]` 標籤指在圖上的哪裡（沒寫就是 `at`）；`fade: false` 停下來時不要變淡（人在等的時候用）；沒有 `art` 的是看不見的端點
+- `links`：`from`、`to`（可以接在 `零件.接口`）、`via` 轉折點、`medium`、`width`、`bend` 圓角、`color`、`name`（要出現在推演裡、要貼標籤的線才取名）、`pin`（標籤指在線上的哪裡，0–1；也是堵住的地方。有名字的線，這一點會算進 `look: all`，通到畫面外的線寫小一點）、`stuff` 堵住時卡什麼；`joints` 是單純的接頭
+- 一件一件的（`items`）：零件 block、off、break、overload 時，東西會塞在它前面、越積越多；後面等不到或變慢。「顧不來、人不夠」用 `overload`，不是 `weak`（`weak` 只會讓後面變慢，前面不會塞）
+- `view: [左, 上, 右, 下]`：自己指定 `look: all` 的範圍（沒寫就自動抓）
+- `rules`：引擎推不出來的因果，例如「冷排風量不夠 → 結冰」。一定要寫 `why` 和 `src`：`said`（他自己講的）、`known`（查證過）、`claude`（Claude 補的，交片時會列出來請他看）
+- `art`：圖庫 `scene/art.yaml` 沒有的零件自己畫（格式寫在那個檔的開頭；`ports` 接口、`mark` 驚嘆號位置、`drip` 滿出來時從哪裡滴、`tank` 會積水的地方）。`box` 要貼著圖，結冰、過熱都照它畫。顏色只寫角色名，品牌才套得上去
+- `stage`：背景分區（`tile` 磁磚、`plain` 牆、`below` 地下、`slab` 樓板、`outside` 戶外、`panel` 面板）
+- 狀態只有：block 堵住、leak 漏、break 斷掉、off 停掉、trip 跳掉、dirty 髒了、weak 變弱、worn 壞掉、ice 結冰、hot 過熱、overload 過載（推演出來的：overflow 滿出來、gurgle 排不掉、starved 沒東西來、pile 塞住堆積）
+
+### 長相（風格包的 `scene:`，可以不寫）
+
+```yaml
+scene:
+  finish: paper      # flat 平面、paper 紙雕、blueprint 藍圖
+  motion: heavy      # liquid 水感、snap 俐落、grow 生長、heavy 有重量
+  tone: dark         # dark、light
+  colors: { alert: "#FF7A59" }
+  guide: { box: [0, 0, 100, 120], paths: [{ d: "M50 0 …Z", fill: accent }] }   # 帶路的主角，從 logo 的圖形來
+```
+
+沒寫就照品牌名固定挑一種：同一個品牌每次一樣，不同品牌不一樣。
+
+## 固定片尾（每個品牌一款，2026-12-25 起）
+
+設計、規則見 DESIGN.md 14.17。片尾由 studio 畫，寫在風格包的 `ending:`，這裡沒有要另外算的東西。
+
+```yaml
+ending:
+  act: stamp            # stay stamp shutter neon fill card note chat；dot 是 OneClick 專屬、own 是自己寫的 ending.js
+  seconds: 5
+  say: 修好才收錢          # 固定的一句話
+  ask: 留言「{keyword}」    # 行動；沒寫就放 LINE 官方帳號
+  sub: 拍照傳來，先幫你看     # 小字，單支片可以換
+  line: "@xxx"
+  fallback: card        # stay 才要：這支片沒有人時改用哪一款
+  locked: 2026-12-25    # 選定的日期和指紋由 ending 工具寫，不要手動改
+  seal: "…"
+```
+
+- 選片尾：studio 的 `ending` 工具，`suggest`（用真的 logo 做三款）→ 使用者選 → `pick`。之後要改就再 `pick` 一次；手動改 `ending:` 會被品檢擋下來（指紋對不上）。
+- 單支片只能改留言關鍵字和小字：`project_settings` 的 `brand.cta`，或編輯台「風格」分頁的「片尾」。
+- `qa.py`、`review_cut.py` 會拿成品最後的畫面和品牌選定的那一款比。
+- 專屬片尾（`act: own`）：`packs/<代號>/ending.js` 回傳 `{ draw(t) }`，照原本的影片搬進來時跑 `cd studio && npx tsx test/ending-own.ts <代號> <原本的影片> <輸出資料夾>` 一格一格比。

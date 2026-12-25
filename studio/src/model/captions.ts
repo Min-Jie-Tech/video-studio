@@ -1,5 +1,6 @@
 // 字幕：由逐字稿和時間軸推導，加上以字 ID 記錄的修改。純函式，服務、Remotion、編輯台共用。
 import type { AnimIn } from './anim.ts';
+import type { CaptionAct, CaptionProbe, FxBehind, FxChip, FxColors, FxPage, ToneId } from './capfx.ts';
 import { layout, srcToTl } from './ops.ts';
 import type { Emphasis, TextStyleSpec } from './textstyle.ts';
 import { fmtTime, toFrame } from './transcript.ts';
@@ -19,6 +20,8 @@ export interface CaptionRules {
   pauseBreakMs: number;
   /** 最後一個字講完後，字幕多停留多久 */
   holdMs: number;
+  /** 照意思斷句（不斷在「的、被、就」後面）、出現不到 0.7 秒的頁和旁邊合併 */
+  phrasing?: boolean;
 }
 
 export const DEFAULT_RULES: CaptionRules = { maxChars: 10, pauseBreakMs: 450, holdMs: 350 };
@@ -30,6 +33,11 @@ export interface CaptionWord {
   start: number;
   end: number;
   highlight: boolean;
+  /** 隨內容變化（capfx.ts）：演法、演法從這個字開始、角落標題、這一頁的高度 */
+  act?: CaptionAct;
+  head?: boolean;
+  title?: string;
+  y?: number;
 }
 
 export interface CaptionPage {
@@ -55,6 +63,28 @@ export interface CaptionTrack {
   emphasis?: Emphasis;
   /** 每頁的進場動畫；沒有就用字幕樣式預設（大字幕彈出、其他直接出現） */
   anim?: AnimIn;
+  /** 隨內容變化（style: smart）：排好的演法，由 CaptionsFx 畫 */
+  fx?: FxTrack;
+  /** 審片檢查用：只畫一部分 */
+  probe?: CaptionProbe;
+}
+
+/** 隨內容變化的字幕：給 Remotion 的資料 */
+export type FxTrack = {
+  tone: ToneId;
+  colors: FxColors;
+  pages: FxPage[];
+  chips: FxChip[];
+  behind: FxBehind[];
+  /** 平講的字級（px，畫面短邊 1080 時） */
+  size: number;
+  /** 一頁最高多少 px（字幕位置很窄的版型用）；超過就整頁縮小 */
+  maxHeight?: number;
+  /** false：不畫裝飾用的游標（畫面上有真的操作游標時會混在一起） */
+  cursor?: boolean;
+  /** 調性要用的字型檔（remotion-public/fonts/）；src 只有編輯台給 */
+  fonts: { family: string; file: string; weight: string; src?: string }[];
+  issues: string[];
 }
 
 const CLAUSE_END = /[，。！？；：、,.!?;:…]$/;
@@ -141,17 +171,67 @@ export function breakableAfter(texts: readonly string[]): boolean[] {
   return ends.map((e) => wordEnds.has(e) || /\s/.test(joined[e] ?? ''));
 }
 
+/** 放在一頁最後面會懸著的字：後面一定還有話 */
+const NO_END = new Set(
+  '的 被 還 就 是 把 在 跟 和 與 或 也 都 很 會 要 讓 給 對 從 到 比 更 最 再 又 才 只 像 將 向 由 以 而 但 用 沒 不 別 每 各 這 那 哪 因為 所以 如果 可是 但是 而且 還有 就是 不是 只是 還是 或是 或者 一個 這個 那個 每個 需要 可以 應該 已經 比較 非常 為了 關於 雖然 然後 其實 會被 就會 也會 都會'.split(' '),
+);
+/** 不能放在一頁最前面的字 */
+const NO_START = /^[的了嗎呢吧啊著過們得地喔]/;
+
+/** 每個片段之後斷頁會不會怪：前面是虛字、後面是助詞 */
+export function awkwardAfter(texts: readonly string[]): boolean[] {
+  const ok = breakableAfter(texts);
+  let word = '';
+  return texts.map((t, i) => {
+    word += t;
+    const bad = NO_END.has(word) || NO_START.test(texts[i + 1] ?? '');
+    if (ok[i]) word = '';
+    return bad;
+  });
+}
+
+/** 出現不到 0.7 秒的頁和旁邊合併（中間沒有停頓、合起來放得下、不會變成一頁兩個重點） */
+function mergeShort(groups: CaptionWord[][], breaks: ReadonlySet<string>, rules: CaptionRules, fps: number, total: number): CaptionWord[][] {
+  const out = groups.map((g) => [...g]);
+  const width = (g: readonly CaptionWord[]) => textWidth(g.map((w) => w.text).join(''));
+  const keyed = (g: readonly CaptionWord[]) => g.some((w) => w.highlight || (w.act && w.act !== 'calm'));
+  const can = (a?: CaptionWord[], b?: CaptionWord[]) =>
+    Boolean(a && b) &&
+    !breaks.has(b![0]!.id) &&
+    b![0]!.start - a!.at(-1)!.end <= (rules.pauseBreakMs / 1000) * fps * 0.6 &&
+    width(a!) + width(b!) <= rules.maxChars + 2 &&
+    !(keyed(a!) && keyed(b!)) &&
+    ![...a!, ...b!].some((w) => w.act === 'step' || w.act === 'versus' || w.act === 'list');
+  for (let i = 0; i < out.length; i++) {
+    const g = out[i]!;
+    const end = Math.min(out[i + 1]?.[0]!.start ?? total, g.at(-1)!.end + (rules.holdMs / 1000) * fps);
+    if (end - g[0]!.start >= fps * 0.7) continue;
+    const prev = can(out[i - 1], g);
+    const next = can(g, out[i + 1]);
+    if (!prev && !next) continue;
+    // 兩邊都可以時，併到停頓比較短的那邊
+    const toPrev = prev && (!next || g[0]!.start - out[i - 1]!.at(-1)!.end <= out[i + 1]![0]!.start - g.at(-1)!.end);
+    if (toPrev) out.splice(i - 1, 2, [...out[i - 1]!, ...g]);
+    else out.splice(i, 2, [...g, ...out[i + 1]!]);
+    i = Math.max(-1, i - 2);
+  }
+  return out;
+}
+
 /**
  * 把一個片語切成每頁不超過 maxChars。用動態規劃找整體最好的切法：
  * 每頁長度接近平均、不在詞中間斷、不留只有一兩個字的孤兒頁、優先在停頓處斷。
+ * phrasing：再避開「的、被、就」這類虛字結尾，也不把同一個演法的詞拆開。
  */
-export function splitPhrase(words: readonly CaptionWord[], maxChars: number): CaptionWord[][] {
+export function splitPhrase(words: readonly CaptionWord[], maxChars: number, phrasing = false): CaptionWord[][] {
   const n = words.length;
   const widths = words.map((w) => textWidth(w.text));
   const total = widths.reduce((a, b) => a + b, 0);
   if (total <= maxChars || n < 2) return [[...words]];
   const target = total / Math.ceil(total / maxChars);
-  const ok = breakableAfter(words.map((w) => w.text));
+  const texts = words.map((w) => w.text);
+  const ok = breakableAfter(texts);
+  const awkward = phrasing ? awkwardAfter(texts) : [];
   const best: number[] = [0];
   const from: number[] = [0];
   for (let j = 1; j <= n; j++) {
@@ -164,6 +244,8 @@ export function splitPhrase(words: readonly CaptionWord[], maxChars: number): Ca
       if (width < 2.5) cost += 40; // 孤兒頁
       if (i > 0) {
         if (!ok[i - 1]) cost += 60; // 斷在詞中間
+        if (awkward[i - 1]) cost += 45; // 斷在虛字後面
+        if (phrasing && words[i]!.act && words[i]!.act === words[i - 1]!.act && !words[i]!.head) cost += 200; // 同一個演法的詞
         cost -= Math.min(words[i]!.start - words[i - 1]!.end, 15) * 0.5; // 停頓處比較適合斷
       }
       if (cost < best[j]!) {
@@ -197,7 +279,17 @@ export function buildCaptionPages(
       prev = item;
       continue;
     }
-    const word: CaptionWord = { id: item.id, text, start: item.start, end: item.end, highlight: Boolean(edit?.highlight) };
+    const word: CaptionWord = {
+      id: item.id,
+      text,
+      start: item.start,
+      end: item.end,
+      highlight: Boolean(edit?.highlight),
+      ...(edit?.act && { act: edit.act }),
+      ...(edit?.head && { head: true }),
+      ...(edit?.title && { title: edit.title }),
+      ...(edit?.y !== undefined && { y: edit.y }),
+    };
     const natural =
       !prev ||
       CLAUSE_END.test(edits[prev.id]?.text ?? prev.raw) ||
@@ -213,10 +305,12 @@ export function buildCaptionPages(
   }
 
   // 2. 太長的片語平均切頁
-  const groups = phrases.flatMap((ph) => splitPhrase(ph, rules.maxChars));
+  const split = phrases.flatMap((ph) => splitPhrase(ph, rules.maxChars, rules.phrasing));
 
   // 3. 時間：從第一個字開始，到下一頁開始或最後一個字結束 + 停留時間
   const total = layout(p).at(-1)?.end ?? 0;
+  const forced = new Set(Object.entries(edits).flatMap(([id, e]) => (e.break === 'before' ? [id] : [])));
+  const groups = rules.phrasing ? mergeShort(split, forced, rules, p.fps, total) : split;
   return groups.map((words, i) => {
     const start = words[0]!.start;
     const nextStart = groups[i + 1]?.[0]!.start ?? total;

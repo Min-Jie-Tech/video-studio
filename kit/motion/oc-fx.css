@@ -72,7 +72,8 @@
 .oc-kin .ln span { display: inline-block; }
 .oc-kin .ln.accent { color: var(--oc-teal); }
 .oc-kin .sub { margin-top: 18px; font-family: var(--oc-font-latin); font-weight: 800; letter-spacing: 12px; font-size: 30px; color: var(--oc-muted); }
-.oc-kin.on-video .ln { color: var(--oc-white); -webkit-text-stroke: 14px var(--oc-navy); paint-order: stroke fill; }
+/* 每個字是分開的一塊，後面的字的描邊會蓋到前面的字：字距至少留半個描邊（7px） */
+.oc-kin.on-video .ln { letter-spacing: .045em; color: var(--oc-white); -webkit-text-stroke: 14px var(--oc-navy); paint-order: stroke fill; }
 .oc-kin.on-video .ln.accent { color: var(--oc-sky); }
 
 /* 追蹤卡 */

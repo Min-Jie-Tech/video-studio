@@ -15,9 +15,9 @@ color_roles:
   device: "@navy"            # 手機外框、視窗標題列
   accent: "@teal"            # 主角、「我」的訊息、強調標籤、轉場圓
   soft: "@sky"               # 點綴（大圓、頭像、選取、螢光筆底）；不能當字的顏色
-  alert: "@alert"            # 情境色：只用在痛點動畫的警示標籤、作廢章
+  alert: "@alert"            # 情境色：痛點動畫的警示標籤、作廢章；字幕的警告類演法（brand/captions.md）
   pen: "@pen_ink"            # 情境色：只用在痛點動畫的手寫字、簽名
-scene_only: [alert, pen_ink]   # 這兩個顏色出現在痛點動畫以外的地方，品檢就不過
+scene_only: [alert, pen_ink]   # 這兩個顏色出現在痛點動畫以外的地方，品檢就不過（studio 畫的字幕不在這項檢查裡）
 
 # ── 形狀 ──
 radius:                       # px（1080×1920 畫布）

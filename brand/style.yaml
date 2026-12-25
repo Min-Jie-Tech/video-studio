@@ -52,6 +52,8 @@ brand_kit:                   # 品牌：色票、字型、logo。其他地方寫
     color: "@navy"
     accent: "@teal"
 
+scene: { finish: flat, motion: snap, tone: dark }   # 情境模型的示意動畫（kit/README.md「情境模型」）；別的品牌寫在自己風格包的 scene:
+
 pacing:
   max_gap_ms: 250          # 停頓超過就剪（短影音比長片緊）
   pad_head_ms: 60          # 切點前保留，避免吃字
@@ -73,6 +75,13 @@ shorts:
   platform: all
   # 想自己訂的話（會蓋過平台預設）：
   # safe_zone: { top: 0.06, bottom: 0.17, left: 0.04, right: 0.04, column: { from: 0.45, width: 0.11 } }
+
+# 固定片尾（DESIGN.md 14.17）：dot 是 OneClick 專屬的「圓點長出 O」，長相、時間、CTA 都寫在 brand_kit.outro。
+# 別的品牌在自己的風格包寫 ending:（八種演法挑一種，用 studio 的 ending 工具選），不會用到這一款。
+ending:
+  act: dot
+  locked: 2026-11-23
+  seal: "8522286eba"          # 選定時的指紋（logo 動畫、顏色、slogan）；對不上代表被改過，品檢會擋
 
 captions:
   style: word_pop           # word_pop 逐字彈跳｜karaoke 正在講的字放大變色｜static 靜態

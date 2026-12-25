@@ -97,12 +97,12 @@ argument-hint: <題目> 或 <episodes/單集資料夾>
 2. `media_import` 畫面（`publish/screen.mp4`），再 `media_import`（append: false）痛點動畫（`pain/pain.mp4`）。
 3. `transcribe` 畫面。片尾轉錄出來的雜訊句，用 `captions_edit` 設 hidden，不要剪片。
 4. `pack` apply `oneclick-demo`；`project_settings` max_gap_ms 2000（不剪停頓）；`effects_edit` jump_zoom false。
-5. 字幕：照稿子修同音字（`captions_edit` text）；強調字每頁一處，落在重點詞上。
+5. 字幕：照稿子修同音字（`captions_edit` text）；照 `brand/captions.md` 用 `direct` 指定演法（風格包已經是 style: smart，只排一行）。正在操作畫面的句子平講，不要跟畫面搶。音效 `sfx_auto` 帶 `kinds: ["act"]`。
 6. `track_edit` 加 broll（痛點動畫）、bgm（配樂）、sfx（音效）三條軌：
    - 痛點動畫放 V2，`at: start`、`duration_ms`＝它的長度、`box` 全畫面。
    - 配樂：`library` 找符合 `music_mood` 的曲子，不能和前 3 支重複（看其他單集的 `episode.yaml`），用 `music` 選副歌段落；`kit episode set <單集> music=lib:music/...`。
    - 音效：痛點動畫結束時的轉場放「咻」（品牌音效包 `lib:sfx/oc/whoosh-0X.wav`，連續幾支換著用，-3 dB；峰值對齊轉場，studio 會照素材的 hitMs 自動往前挪）；點擊用 `sfx_auto` 帶 `taps`（`publish/screen.mp4.events.json` 的秒數），它會從素材庫同用途的音輪流挑、不連續重複、加一點音量變化（舊的工作階段看不到 taps 參數的話，用 `cd studio && npx tsx test/mcp-call.ts sfx_auto '{"project":"<id>","taps":[...]}'`）。
-   - 結尾的 logo 音會自動帶（`brand_kit.outro.sound`），不用自己放。
+   - 結尾的 logo 音會自動帶（`brand_kit.outro.sound`），不用自己放。片尾是品牌固定的那一款（DESIGN.md 14.17），只換留言關鍵字。
    - 音效規則（`brand/motion.yaml` 的 `sfx_*`）：一個聲音一個意思；點擊音最多比畫面早 1 格、晚 2 格；功能音比人聲低 15–20 dB、標點音低 6–10 dB；同一個剪接點最多兩個音效。素材庫只有標了「不可發布」的合成測試音時，品檢會給 warn（品牌音效包做好前，寫進 `qa/waivers.yaml` 放行）。
 7. 結尾 CTA 關鍵字：`project_settings` 的 `brand.cta.keyword`＝`brief.yaml` 的 `cta_keyword`。舊的 Claude 工作階段看不到這個參數的話，用 `cd studio && npx tsx test/mcp-call.ts project_settings '{"project":"<id>","brand":{"cta":{"keyword":"<關鍵字>"}}}'`。
 8. `render` full。成片和乾淨版複製到 `<單集>/publish/final.mp4`、`final-clean.mp4`；`kit episode set <單集> final=publish/final.mp4 studio=done`。

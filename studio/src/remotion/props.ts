@@ -6,6 +6,8 @@ import type { TextStyleSpec } from '../model/textstyle.ts';
 import type { FocusSpan } from '../model/focus.ts';
 import type { SafeZone } from '../model/safezone.ts';
 import type { CaptionTrack } from '../model/captions.ts';
+import type { EndingAct, EndingAsk, EndingColors, EndingFont, EndingPart, EndingTimes } from '../model/ending.ts';
+import type { FontSpec } from './fonts.ts';
 
 export type VideoSegment = {
   /** 時間軸起點（影格） */
@@ -204,8 +206,12 @@ export type ShortProps = {
     /** 結尾卡（kind 不是 logo）背景的大圓圈和圓點：OneClick 的圖形，別的品牌關掉（預設有） */
     shapes?: boolean;
     logo?: string;
-    /** logo：logo 動畫版（要有 parts）；沒寫是舊的結尾卡 */
-    kind?: 'logo' | 'card';
+    /** logo：OneClick 的 logo 動畫（要有 parts）；act：品牌片尾（要有 ending）；沒寫是舊的結尾卡 */
+    kind?: 'logo' | 'card' | 'act';
+    /** 品牌片尾：演法、logo、顏色、話（DESIGN.md 14.17） */
+    ending?: EndingProps;
+    /** 檢查用：只畫片尾的某一樣字 */
+    probe?: EndingPart;
     /** logo 零件：座標是原始 logo 圖的像素（size） */
     parts?: { size: [number, number]; o: LogoPart; dot: { cx: number; cy: number; r: number }; letters: LogoPart[] };
     ink?: string;
@@ -222,6 +228,24 @@ export type ShortProps = {
   /** 編輯台用（合成不使用）：這個專案的安全區、版面問題 */
   safeZone?: SafeZone;
   layoutIssues?: LayoutIssue[];
+};
+
+/** 品牌片尾要畫的東西：固定的部分來自風格包，這一支的關鍵字、小字來自專案 */
+export type EndingProps = {
+  act: EndingAct | 'own';
+  say?: string;
+  ask?: EndingAsk;
+  lead?: string;
+  font: EndingFont;
+  colors: EndingColors;
+  /** 圖的網址：dark 放亮底、light 放深底 */
+  logo?: { dark: string; light: string };
+  person?: { src: string; box: [number, number, number, number]; cut: boolean };
+  at: EndingTimes;
+  /** 專案附的開源字型（有檔案才會有） */
+  fonts?: FontSpec[];
+  /** 專屬演法的程式（風格包的 ending.js） */
+  code?: string;
 };
 
 export type FrameProps = { x: number; y: number; w: number; h: number; background: string; radius: number };

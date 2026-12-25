@@ -85,9 +85,72 @@ def flash_frames(path, w=64, h=36):
     return out
 
 
-def studio_get(path):
-    with urllib.request.urlopen(STUDIO + path, timeout=30) as r:
+def studio_get(path, timeout=30):
+    with urllib.request.urlopen(STUDIO + path, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def check_rhythm(props, add):
+    """字幕「隨內容變化」的節奏：重點太密、同一種連續用、字型還沒換成開源的。規則在 studio 的 planFx，這裡只轉述"""
+    cap = props.get('captions') or {}
+    if cap.get('style') != 'smart':
+        return False
+    tips = (cap.get('fx') or {}).get('issues') or []
+    add('captions', not tips, '字幕的節奏' + (f'有 {len(tips)} 則建議：{"；".join(tips[:4])}' if tips else '沒有太密、重複'), 'warn')
+    return True
+
+
+def check_overlaps(project, add, cap='字不能重疊'):
+    """字不能重疊：studio 把每個字幕、字卡、爆字、徽章真的畫出來比對（重疊、相鄰的字黏住、筆畫被旁邊的描邊蓋掉）。有一處就不通過"""
+    try:
+        r = studio_get(f'/api/projects/{urllib.parse.quote(project)}/overlaps', timeout=300)
+    except (OSError, ValueError) as e:                 # 沒檢查到不能當成通過
+        return add('overlap', False, f'{cap}：沒有檢查到（{e}）。服務是舊版就重新啟動 studio/bin/studio-daemon', 'fail')
+    bad = [o['message'] for o in r['overlaps']]
+    more = f'；還有 {len(bad) - 6} 處' if len(bad) > 6 else ''
+    add('overlap', not bad, f"{cap}：比對 {r['elements']} 樣字、{r['frames']} 格" + (f"，{len(bad)} 處有問題：{'；'.join(bad[:6])}{more}" if bad else '，沒有重疊'), 'fail')
+
+
+def pixels_off(a, b, much=60):
+    """兩張一樣大的圖，差很多的像素佔幾成"""
+    from PIL import ImageChops
+    diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
+    top = None
+    for ch in diff.split():                              # 三個顏色取差最多的
+        top = ch if top is None else ImageChops.lighter(top, ch)
+    hist = top.histogram()
+    return sum(hist[much + 1:]) / max(1, sum(hist))
+
+
+def check_ending(project, video, props, add):
+    """固定片尾（DESIGN.md 14.17）：和品牌選定的同一款、沒被改過、字看得完、在安全區裡，成品最後的畫面真的是那一款"""
+    try:
+        r = studio_get(f'/api/projects/{urllib.parse.quote(project)}/ending/check', timeout=180)
+    except (OSError, ValueError) as e:                 # 沒檢查到不能當成通過
+        return add('ending', False, f'固定片尾：沒有檢查到（{e}）。服務是舊版就重新啟動 studio/bin/studio-daemon', 'fail')
+    info = r.get('info')
+    if not info:
+        return None
+    if not info['on']:
+        if info.get('locked'):
+            add('ending', False, f"這個品牌有固定片尾「{info['name']}」，這支片沒有放（使用者說不要才可以）", 'warn')
+        return None
+    if info['act'] == 'none':
+        return add('ending', False, '這個品牌還沒選固定片尾，先用一般的結尾卡：用 studio 的 ending 挑三款給使用者選', 'warn')
+    issues = r['issues']
+    add('ending', not issues, f"固定片尾「{info['name']}」" + (f"：{'；'.join(issues[:6])}" if issues else '，和品牌選定的一樣，字看得完、在安全區裡'), 'fail')
+    if info.get('notes'):
+        add('ending', False, f"片尾：{'；'.join(info['notes'])}", 'warn')
+    ou = props.get('outro') or {}
+    sound = [a for a in props.get('audio', []) if a['id'].startswith(('ending-', 'outro-sound')) and a['start'] >= ou.get('from', 0) - 2]
+    add('ending', bool(sound), '片尾有自己的聲音' if sound else '片尾沒有聲音', 'fail')
+    if r.get('still') and os.path.exists(r['still']):
+        import io
+        want = Image.open(r['still'])
+        got = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f"{r['at'] - 0.5 / props['fps']:.3f}", '-i', video, '-frames:v', '1', '-vf', f'scale={want.width}:{want.height}', '-f', 'image2pipe', '-c:v', 'png', '-'], capture_output=True).stdout
+        off = pixels_off(want, Image.open(io.BytesIO(got))) if got else 1
+        add('ending', off <= 0.01, '成品最後的畫面就是品牌選定的片尾' if off <= 0.01 else f'成品最後的畫面和品牌選定的片尾不一樣（{off * 100:.0f}% 的畫面不同）：重新輸出', 'fail')
+    return info
 
 
 def voice_peak_db(d):
@@ -223,6 +286,8 @@ def rest(d, q, ep, brief, script, shots, video, results, add, tutorial):
             import difflib
             diffs = [f"{tag} 稿「{want[a1:a2]}」→ 字幕「{got[b1:b2]}」" for tag, a1, a2, b1, b2 in difflib.SequenceMatcher(None, want, got).get_opcodes() if tag != 'equal']
             add('captions', False, '字幕和稿子不一樣：' + '；'.join(diffs[:8]))
+        if (props.get('captions') or {}).get('style') == 'smart' and 'max_chars_per_page' in c:
+            c = {**c, 'max_chars_per_page': c['max_chars_per_page'] + 2}      # 隨內容變化會自己排兩行，一頁可以多兩個字
         long_pages = [''.join(w['text'] for w in p['words']) for p in pages if chars(''.join(w['text'] for w in p['words'])) > c.get('max_chars_per_page', 99)]
         if pages:
             add('captions', not long_pages, f'每頁不超過 {c.get("max_chars_per_page")} 字' + (f'；超過：{"、".join(long_pages)}' if long_pages else ''))
@@ -236,9 +301,14 @@ def rest(d, q, ep, brief, script, shots, video, results, add, tutorial):
             if runs > c.get('highlight_per_page_max', 1):
                 multi.append(''.join(w['text'] for w in p['words']))
         if pages:
-            add('captions', not multi, f'每頁強調不超過 {c.get("highlight_per_page_max")} 處' + (f'；超過：{"、".join(multi)}' if multi else ''))
+            if not check_rhythm(props, add):
+                add('captions', not multi, f'每頁強調不超過 {c.get("highlight_per_page_max")} 處' + (f'；超過：{"、".join(multi)}' if multi else ''))
         issues = props.get('layoutIssues') or []
         add('layout', len(issues) <= q['layout']['layout_issues_max'], f'studio 版面檢查 {len(issues)} 個問題' + (f'：{issues[:3]}' if issues else ''))
+        if q['layout'].get('text_overlap_max', 0) == 0:
+            check_overlaps(ep['project'], add)
+        if q['brand'].get('outro_style'):
+            check_ending(ep['project'], video, props, add)
         # 音效（brand/motion.yaml 的 sfx_*；研究在 reports/短影音音效工具研究.md）
         au = q['audio']
         sfx_items = []

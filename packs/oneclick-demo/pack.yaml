@@ -7,7 +7,8 @@ pack:
   era: 2026-11
 
 captions:
-  style: bold
+  style: smart               # 隨內容變化（brand/captions.md）；調性：系統・科技
+  fx: { tone: tech, rows: 1, max_height: 150, on_light: true, cursor: false, colors: { accent: "@teal" } }   # 卡片下面到平台遮擋區只有一行的高度；亮色底用深色字；不畫裝飾游標（畫面上有真的操作游標）
   text_style: oc_caption
   highlight: { emphasis: marker }
   position_y: 0.79           # 操作畫面卡片到 y 1440，字幕放在它下面（約 1460–1580）、平台介面遮擋區（1600 以下）上面

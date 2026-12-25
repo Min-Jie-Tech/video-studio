@@ -39,6 +39,7 @@ layout:                        # 五個平台（IG、FB、Threads、TikTok、You
   safe_zone: { top: 285, bottom: 320, left: 60, right: 40, column: { from_y: 845, width: 120 } }
   card_box: [60, 285, 900, 1155]     # 操作畫面卡片的範圍（x, y, 寬, 高）
   layout_issues_max: 0               # studio 版面檢查（字幕、字卡被擋）的問題數
+  text_overlap_max: 0                # 字不能重疊（2026-12-25 使用者要求）：每樣字真的畫出來比對。字卡和字幕疊到、相鄰的字黏住、粗描邊蓋到旁邊的筆畫，有一處就不通過
   level: fail
 
 frames:                        # 逐格檢查（10 fps 抽樣）
@@ -233,7 +234,7 @@ review:
     - { id: camera, name: 鏡頭跟著操作, return_to: [5],
         desc: 電腦畫面點擊前推近按鈕、視窗跳出來時拉開；不會整段固定裁一塊；手機點擊、結果出現時推近 }
     - { id: captions, name: 字幕, return_to: [6],
-        desc: 字幕正確、強調字落在重點、不擋操作畫面 }
+        desc: 字幕正確、強調字落在重點、不擋操作畫面；字不能和別的字重疊、相鄰的字不能黏住（有一處就不通過） }
     - { id: brand, name: 品牌一致, return_to: [6, 5],
         desc: 背景、卡片位置大小、字幕樣式和位置、配色、結尾和 kit/README.md 的規則一致（對照標竿片的抽圖，但標竿片的已知缺點不算標準，見下方 reference） }
     - { id: cta, name: 結尾 CTA, return_to: [6],
@@ -268,6 +269,7 @@ general:
     tail_warn_seconds: 1.5         # 沒有結尾卡時，最後一句講完後還留多久就提醒（短影音會自動重播）
     highlight_page_share_max: 0.34 # 有強調字的字幕頁最多佔幾成
     forbidden_tags: [不可發布]      # 素材庫的合成測試音
+    text_overlap_max: 0            # 字不能重疊：和上面 layout 的同一項檢查，有一處就不通過
   review:
     pass_min_each: 3
     pass_min_average: 4.0
@@ -283,15 +285,15 @@ general:
       - { id: framing, name: 構圖, fix: effects_edit 的 clip_zoom、add_focus（步驟 8）,
           desc: 推近後臉、手上的東西、螢幕上正在講的地方沒有被切掉；畫面沒有歪、左右相反（招牌、衣服上的字是反的） }
       - { id: captions, name: 字幕, fix: captions_edit（步驟 7）,
-          desc: 沒有錯字、同音字、人名品牌名寫錯；斷頁沒有把詞拆開；字和背景分得開 }
+          desc: 沒有錯字、同音字、人名品牌名寫錯；斷頁沒有把詞拆開；字和背景分得開；沒有和別的字重疊、相鄰的字沒有黏住（有一處就不通過） }
       - { id: text_fx, name: 字卡和特效, fix: items_edit、effects_edit（步驟 8）,
-          desc: 字卡、爆字不擋臉、不互相重疊、不超過兩三種樣子；內容和正在講的話對得上；數量不會太多 }
+          desc: 字卡、爆字不擋臉、不和任何字重疊（有一處就不通過）、不超過兩三種樣子；內容和正在講的話對得上；數量不會太多 }
       - { id: inserts, name: 插入的畫面, fix: items_edit（步驟 8）,
           desc: 插入的影片、圖片和正在講的內容有關，解析度夠；沒有插入畫面就寫 N/A，不算平均 }
       - { id: brand, name: 品牌一致, fix: pack（步驟 1）,
           desc: 從頭到尾同一個品牌的 logo、顏色、名稱（品牌寫在 qa/timeline.md 開頭），沒有出現別的品牌 }
-      - { id: ending, name: 結尾, fix: clip_edit、project_settings 的 brand,
-          desc: 最後看得出要觀眾做什麼（追蹤、留言、加 LINE），字看得完；沒有突然斷掉。使用者說不要 CTA 就看有沒有好好收尾 }
+      - { id: ending, name: 結尾, fix: clip_edit、project_settings 的 brand.cta,
+          desc: 固定片尾接得順（不是黑一下才出現）、關鍵字和這支片的主題有關；最後看得出要觀眾做什麼（追蹤、留言、加 LINE），字看得完；沒有突然斷掉。片尾的樣子是品牌選定的，不評好不好看。使用者說不要片尾就看有沒有好好收尾 }
       - { id: privacy, name: 沒有不該出現的資訊, fix: clip_edit、items_edit（步驟 8）,
           desc: 沒有清楚的車牌、門牌、證件、別人的對話、客戶資料、密碼、掃得出來的私人 QR 碼；拿不準的寫進提醒，請使用者確認 }
       - { id: safe_zone, name: 安全區, fix: items_edit 的 pos、captions_edit,

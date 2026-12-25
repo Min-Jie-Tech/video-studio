@@ -3,8 +3,7 @@ import { beatEnvelope } from '../model/beats.ts';
 import { type FocusSpan, focusAt } from '../model/focus.ts';
 import type React from 'react';
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { textWidth } from '../model/captions.ts';
-import { styleExtent } from '../model/textstyle.ts';
+import { blockSpan, fitSize } from '../model/textmetrics.ts';
 import { fontStack, type CaptionLook, type EffectLook, type FramingSpan, type PopText, type Punch, type ShortProps } from './props.ts';
 import { StyledBlock } from './Styled.tsx';
 import { popSpec } from './styles.ts';
@@ -169,8 +168,7 @@ export const Pops: React.FC<{ pops: PopText[]; look: EffectLook; caption: Captio
   const l = Math.max(caption.safeLeft, caption.safeRight) * width;
   const r = l;
   const available = (width - l - r) * 0.92;
-  const perPx = textWidth(pop.text.replace(/[【】]/g, '')) * 1.05 + (pop.styleSpec ? styleExtent(pop.styleSpec).x : 0);
-  const size = perPx * look.popSize > available ? Math.floor(available / perPx) : look.popSize;
+  const size = fitSize(look.popSize, available, (px) => blockSpan(pop.text, pop.styleSpec ?? popSpec(look, px)));
   const spec = pop.styleSpec ?? popSpec(look, size);
 
   return (

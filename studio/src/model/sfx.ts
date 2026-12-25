@@ -5,7 +5,7 @@ import { timelineDuration } from './ops.ts';
 import { layersOf, resolveAnchor } from './tracks.ts';
 import type { Anchor, Project, Transcript } from './types.ts';
 
-export type SfxEvent = 'hook' | 'title' | 'pop' | 'tap' | 'cue';
+export type SfxEvent = 'hook' | 'title' | 'pop' | 'tap' | 'cue' | 'act';
 
 export interface SfxPlan {
   kind: SfxEvent;
@@ -16,7 +16,12 @@ export interface SfxPlan {
   label: string;
   /** cue：素材庫音效的用途（例 whoosh、pop），從同用途的音挑 */
   role?: string;
+  /** act：這種演法的音量 */
+  gainDb?: number;
 }
+
+/** 字幕演法要的音效（capfx.ts 的 fxCues）；word：掛在哪個字上，剪輯改了會跟著走 */
+export type ActCue = { frame: number; role: string; gainDb: number; label: string; word?: string; offset?: number };
 
 /** 錨點轉回 items_edit 的 at／offsetMs */
 export function anchorSpec(a: Anchor, fps: number): { at: string; offsetMs?: number } {
@@ -37,7 +42,7 @@ export function anchorSpec(a: Anchor, fps: number): { at: string; offsetMs?: num
 export function planAutoSfx(
   p: Project,
   transcripts: readonly Transcript[],
-  opts: { kinds: readonly SfxEvent[]; maxPerMinute: number; nearMs?: number; taps?: readonly number[]; cues?: readonly { t: number; role: string }[] },
+  opts: { kinds: readonly SfxEvent[]; maxPerMinute: number; nearMs?: number; taps?: readonly number[]; cues?: readonly { t: number; role: string }[]; acts?: readonly ActCue[] },
 ): SfxPlan[] {
   const fps = p.fps;
   const near = Math.round(((opts.nearMs ?? 300) / 1000) * fps);
@@ -78,6 +83,24 @@ export function planAutoSfx(
     if ([...existing, ...plan.map((x) => x.frame)].some((f) => Math.abs(f - e.frame) <= near)) continue;
     plan.push(e);
     budget -= 1;
+  }
+  // 字幕演法：每種配自己的音。密度已經由字幕的節奏規則管，所以另外算上限（每分鐘 24 個），附近有音效就讓開
+  if (opts.kinds.includes('act')) {
+    let left = Math.max(2, Math.ceil(minutes * 24));
+    for (const a of opts.acts ?? []) {
+      if (left <= 0) break;
+      if ([...existing, ...plan.map((x) => x.frame)].some((f) => Math.abs(f - a.frame) <= near)) continue;
+      plan.push({
+        kind: 'act',
+        role: a.role,
+        gainDb: a.gainDb,
+        at: a.word ?? `${(a.frame / fps).toFixed(3)}s`,
+        ...(a.word && a.offset && { offsetMs: Math.round((a.offset / fps) * 1000) }),
+        frame: a.frame,
+        label: a.label,
+      });
+      left -= 1;
+    }
   }
   // 點擊：功能音，每次都要有（不算每分鐘上限、不因附近有音效而跳過；同一格已經有就不重複放）
   if (opts.kinds.includes('tap')) {

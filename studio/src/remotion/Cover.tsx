@@ -1,11 +1,10 @@
 // 封面標題：下方漸層壓暗，大字標題（【】包起來的字用強調色），可加副標。
 import type React from 'react';
 import { useVideoConfig } from 'remotion';
-import { textWidth } from '../model/captions.ts';
-import { Stroked } from './Captions.tsx';
+import { advance, lineSpan } from '../model/textmetrics.ts';
 import type { TextStyleSpec } from '../model/textstyle.ts';
 import { fontStack, type CaptionLook } from './props.ts';
-import { StyledRun } from './Styled.tsx';
+import { Layered, StyledRun } from './Styled.tsx';
 
 /** #RRGGBB → rgba()；沒給就是黑色 */
 const rgba = (hex: string | undefined, a: number) => {
@@ -39,10 +38,15 @@ export const CoverTitle: React.FC<{ title: string; subtitle?: string; look: Capt
   // 標題最多兩行：超過一行寬度就在中間斷開
   const plain = title.replace(/[【】]/g, '');
   const base = 132;
-  const oneLine = textWidth(plain) * base <= available;
+  // 標題的樣子：品牌花字（描邊加粗一點），沒有就用字幕的顏色和描邊
+  const main: TextStyleSpec = spec
+    ? { ...spec, box: undefined, stroke: spec.stroke && { ...spec.stroke, width: spec.stroke.width * 1.2 } }
+    : { name: 'cover', fill: '#FFFFFF', stroke: { color: look.strokeColor, width: (look.strokeWidth * 1.6) / base }, highlight: look.highlightColor };
+  const oneLine = lineSpan(plain, main) * base <= available;
   const lines = oneLine ? [title] : splitLines(title);
-  const widest = Math.max(...lines.map((l) => textWidth(l.replace(/[【】]/g, ''))));
-  const size = Math.min(base, Math.floor(available / (widest * 1.05)));
+  // 【】的底色左右各多 0.14
+  const widest = Math.max(...lines.map((l) => lineSpan(l.replace(/[【】]/g, ''), main) + (spec ? 0.28 * (l.match(/【/g)?.length ?? 0) : 0)));
+  const size = Math.min(base, Math.floor(available / widest));
   const font: React.CSSProperties = {
     fontFamily: fontStack(look),
     fontWeight: look.fontWeight,
@@ -55,28 +59,30 @@ export const CoverTitle: React.FC<{ title: string; subtitle?: string; look: Capt
       <div style={{ position: 'absolute', left, right, top: height * 0.56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: size * 0.12 }}>
         {subtitle && (
           <div style={{ ...font, fontSize: size * 0.42, color: '#fff', opacity: 0.92 }}>
-            <Stroked text={subtitle} color="#FFFFFF" look={{ strokeColor: spec?.stroke?.color ?? look.strokeColor, strokeWidth: look.strokeWidth * 0.6 }} />
+            <StyledRun text={subtitle} spec={{ name: 'cover-sub', fill: '#FFFFFF', stroke: { color: main.stroke?.color ?? look.strokeColor, width: (look.strokeWidth * 0.6) / (size * 0.42) }, highlight: look.highlightColor }} size={size * 0.42} />
           </div>
         )}
         {lines.map((line, i) => (
-          <div key={i} style={{ ...font, fontSize: size, transform: 'rotate(-2deg)' }}>
+          <div key={i} style={{ ...font, position: 'relative', fontSize: size, transform: 'rotate(-2deg)' }}>
+            <Layered row={{ display: 'flex', justifyContent: 'center' }}>
             {splitHighlight(line).map((part, j) =>
               spec ? (
                 part.hl ? (
                   // 品牌封面的【】強調字：螢光筆底（和字幕的強調方式一樣），淺色強調色當字色會和白字分不出來
                   <span
                     key={j}
-                    style={{ display: 'inline-block', background: spec.highlight, color: spec.highlightText ?? spec.stroke?.color ?? '#111111', borderRadius: size * 0.12, padding: `0 ${size * 0.1}px`, margin: `0 ${size * 0.04}px` }}
+                    style={{ display: 'inline-block', background: spec.highlight, color: spec.highlightText ?? spec.stroke?.color ?? '#111111', borderRadius: size * 0.12, padding: `0 ${size * 0.1}px`, margin: `0 ${size * 0.04}px`, letterSpacing: '0.03em' }}
                   >
                     {part.text}
                   </span>
                 ) : (
-                  <StyledRun key={j} text={part.text} spec={{ ...spec, stroke: spec.stroke && { ...spec.stroke, width: spec.stroke.width * 1.2 } }} size={size} />
+                  <StyledRun key={j} text={part.text} spec={main} size={size} />
                 )
               ) : (
-                <Stroked key={j} text={part.text} color={part.hl ? look.highlightColor : '#FFFFFF'} look={{ strokeColor: look.strokeColor, strokeWidth: look.strokeWidth * 1.6 }} />
+                <StyledRun key={j} text={part.text} spec={main} size={size} fill={part.hl ? look.highlightColor : undefined} />
               ),
             )}
+            </Layered>
           </div>
         ))}
       </div>

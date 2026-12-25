@@ -2,8 +2,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
+import { type FxColors, TONE_IDS, type ToneId } from '../model/capfx.ts';
 import { type CaptionRules, DEFAULT_RULES } from '../model/captions.ts';
 import type { CaptionStyle } from '../model/types.ts';
+import { ENDING_ACT_IDS, ENDING_ACTS, ENDING_FONTS, ENDING_RULES, type EndingAct, type EndingFont, type EndingKind, type EndingSfx, type EndingTimes } from '../model/ending.ts';
 import { DEFAULT_EFFECT_RULES, type EffectRules } from '../model/effects.ts';
 import {
   type CaptionLook,
@@ -16,7 +18,7 @@ import {
 import { ANIM_IN, ANIM_LOOP, ANIM_OUT, type AnimIn, type AnimSpec } from '../model/anim.ts';
 import { type Platform, PLATFORMS, type SafeZone, zoneFor } from '../model/safezone.ts';
 import { EMPHASIS, type Emphasis, mergeTextStyles, type TextStyleSpec } from '../model/textstyle.ts';
-import { BRAND_DIR, projectDir, ROOT } from './paths.ts';
+import { BRAND_DIR, PACKS_DIR, projectDir, ROOT } from './paths.ts';
 
 export type { SafeZone } from '../model/safezone.ts';
 
@@ -28,7 +30,7 @@ export interface Brand {
   /** platform：要發的平台（一般貼文的介面遮擋）；customZone：style.yaml 手動寫的安全區（優先）；safeZone：依上面兩者算出來的 */
   shorts: { targetSeconds: [number, number]; maxSeconds: number; platform: Platform; customZone?: SafeZone; safeZone: SafeZone };
   /** textStyle：預設花字樣式；emphasis：強調字的強調方式；anim：每頁進場動畫 */
-  captions: { style: CaptionStyle; rules: CaptionRules; look: CaptionLook; textStyle?: string; emphasis: Emphasis; anim?: AnimIn };
+  captions: { style: CaptionStyle; rules: CaptionRules; look: CaptionLook; textStyle?: string; emphasis: Emphasis; anim?: AnimIn; fx: CaptionFxStyle };
   /** popStyle：爆字預設的花字樣式 */
   effects: { jumpZoom: boolean; rules: EffectRules; look: EffectLook; maxPopsPer10s: number; popStyle?: string };
   audio: {
@@ -54,8 +56,21 @@ export interface Brand {
   textStyles: Record<string, TextStyleSpec>;
   /** 品牌：色票、英文字型、logo、框式背景、閃白顏色、浮水印、結尾卡（沒寫 brand_kit 就沒有） */
   kit?: BrandKit;
+  /** 這個品牌固定的片尾 */
+  ending?: BrandEnding;
   /** 各字卡範本預設的花字樣式和動畫（text_templates.<範本>.text_style／anim） */
   textDefaults: Partial<Record<keyof TextLook, { style?: string; anim?: AnimSpec }>>;
+}
+
+/** captions.fx：隨內容變化的字幕用什麼質感、顏色；rows、maxHeight 給字幕位置很窄的版型 */
+export interface CaptionFxStyle {
+  tone?: ToneId;
+  colors: Partial<Record<Exclude<keyof FxColors, 'onLight'>, string>>;
+  rows?: 1 | 2;
+  maxHeight?: number;
+  /** 字用深色（true）還是淺色（false）；沒寫就量畫面有多亮 */
+  onLight?: boolean;
+  cursor?: boolean;
 }
 
 export interface BrandKit {
@@ -95,6 +110,87 @@ export interface BrandKit {
     line?: { label: string; id: string };
     /** 結尾的音效（素材庫 id，例如 lib:sfx/oc/sting-01.wav）：放在結尾第一格，和 logo 動畫一起；gainDb 音量 */
     sound?: { src: string; gainDb: number };
+  };
+}
+
+/** 風格包的 ending:（DESIGN.md 14.17）：這個品牌固定的片尾。dot 是 OneClick 自己的（brand_kit.outro） */
+export interface BrandEnding {
+  /** 專屬片尾叫什麼（例如「水滴變成 logo」），沒寫就是「品牌專屬」 */
+  name?: string;
+  act: EndingKind;
+  seconds: number;
+  say?: string;
+  /** 行動的句型，{keyword} 由每支片填；line 是 LINE 帳號（有它、句型又不用關鍵字時，行動就是加 LINE） */
+  ask?: string;
+  sub?: string;
+  line?: string;
+  /** 對話：客人先說的那句 */
+  lead?: string;
+  font: EndingFont;
+  colors: { main: string; ink: string; accent: string };
+  /** 品牌自己的聲音：換掉 logo 亮相那一下 */
+  sound?: { src: string; gainDb: number };
+  /** 人留下來用不了（最後一格沒有人）時改用哪一款 */
+  fallback?: EndingAct;
+  /** 專屬演法：程式檔（風格包資料夾的 ending.js）、logo 和字什麼時候站定、音效 */
+  script?: string;
+  at?: EndingTimes;
+  sfx?: EndingSfx[];
+  /** 選定的日期、選定時的指紋（內容改過就對不上） */
+  locked?: string;
+  seal?: string;
+  /** 設定寫錯的地方 */
+  problems: string[];
+}
+
+const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
+export function parseEnding(raw: unknown, kit: BrandKit | undefined, dir: string | undefined): BrandEnding | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const e = raw as Record<string, unknown>;
+  const problems: string[] = [];
+  const known = ['dot', 'own', ...ENDING_ACT_IDS] as const;
+  const act = known.find((x) => x === e.act);
+  if (!act) problems.push(`ending.act 看不懂「${String(e.act ?? '')}」，可用：${ENDING_ACT_IDS.join('、')}`);
+  const c = (e.colors ?? {}) as Record<string, unknown>;
+  const pal = kit?.colors ?? {};
+  const hex = (...v: unknown[]) => v.find((x): x is string => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x));
+  const main = hex(c.main, pal.teal, pal.navy) ?? '#12324A';
+  const shared = act && act !== 'dot' && act !== 'own' ? act : undefined;
+  const lib = (src: unknown, gain: unknown) => (typeof src === 'string' && src.startsWith('lib:') ? { src, gainDb: numOrUndef(gain) ?? 0 } : undefined);
+  const sound = typeof e.sound === 'object' && e.sound ? lib((e.sound as Record<string, unknown>).src, (e.sound as Record<string, unknown>).gain_db) : lib(e.sound, e.sound_gain_db);
+  if (act === 'dot' && kit?.name !== 'OneClick') problems.push('「圓點長出 O」是 OneClick 專屬的片尾，別的品牌不能用');
+  const at = (e.at ?? null) as Record<string, unknown> | null;
+  const script = dir ? join(dir, 'ending.js') : undefined;
+  if (act === 'own' && (!script || !existsSync(script))) problems.push('ending.act 是 own（品牌專屬），但是風格包資料夾裡沒有 ending.js');
+  const seconds = numOrUndef(e.seconds) ?? 5;
+  if (shared && (seconds < ENDING_RULES.seconds[0] || seconds > ENDING_RULES.seconds[1])) problems.push(`片尾長度 ${seconds} 秒，要在 ${ENDING_RULES.seconds.join('–')} 秒`);
+  else if (shared) {
+    const { logo, ask } = ENDING_ACTS[shared].at;
+    const least = Math.round(Math.max(logo + ENDING_RULES.logoVisible, ask + ENDING_RULES.askHold) * 10) / 10;
+    if (seconds < least) problems.push(`「${ENDING_ACTS[shared].name}」至少要 ${least} 秒，logo 和行動才看得完（現在 ${seconds} 秒）`);
+  }
+  const sfx = Array.isArray(e.sfx) ? e.sfx.flatMap((x): EndingSfx[] => (Array.isArray(x) && typeof x[0] === 'number' && lib(x[1], x[2]) ? [{ at: x[0], ...lib(x[1], x[2])!, ...(numOrUndef(x[3]) && { len: numOrUndef(x[3])! }) }] : [])) : undefined;
+  const line = text(e.line);
+  return {
+    act: act ?? 'dot',
+    seconds,
+    font: ENDING_FONTS.find((f) => f === e.font) ?? (shared ? ENDING_ACTS[shared].font : 'sans'),
+    colors: { main, ink: hex(c.ink, pal.navy) ?? main, accent: hex(c.accent, pal.sky) ?? main },
+    ...(act === 'own' && text(e.name) && { name: text(e.name)! }),
+    ...(text(e.say) && { say: text(e.say)! }),
+    ...(text(e.ask) && { ask: text(e.ask)! }),
+    ...(text(e.sub) && { sub: text(e.sub)! }),
+    ...(text(e.lead) && { lead: text(e.lead)! }),
+    ...(line && { line: `@${line.replace(/^@/, '')}` }),
+    ...(sound && { sound }),
+    ...(ENDING_ACT_IDS.includes(e.fallback as EndingAct) && e.fallback !== 'stay' && { fallback: e.fallback as EndingAct }),
+    ...(act === 'own' && script && { script }),
+    ...(at && { at: { logo: numOrUndef(at.logo) ?? 1.5, say: numOrUndef(at.say) ?? 2, ask: numOrUndef(at.ask) ?? 3 } }),
+    ...(sfx?.length && { sfx }),
+    ...(Boolean(e.locked) && { locked: e.locked instanceof Date ? e.locked.toISOString().slice(0, 10) : String(e.locked) }),
+    ...(text(e.seal) && { seal: text(e.seal)! }),
+    problems,
   };
 }
 
@@ -181,7 +277,7 @@ function parseTextStyles(raw: unknown): Record<string, Partial<TextStyleSpec>> {
   );
 }
 
-const STYLES: readonly CaptionStyle[] = ['word_pop', 'karaoke', 'static', 'bold'];
+const STYLES: readonly CaptionStyle[] = ['word_pop', 'karaoke', 'static', 'bold', 'smart'];
 const str = (v: unknown, fallback: string) => (typeof v === 'string' && v ? v : fallback);
 
 
@@ -220,9 +316,21 @@ export function styleFor(projectId?: string, opts: { framed?: boolean } = {}): R
   return composeStyle(base, pack, opts.framed);
 }
 
+/** 風格包是別的品牌（brand_kit.name 不一樣）：logo、結尾的話和聲音、片尾都不從 style.yaml 帶過去，沒寫就是沒有 */
+function otherBrand(base: Record<string, unknown>, pack: Record<string, unknown>): Record<string, unknown> {
+  const [kit, own] = [base.brand_kit, pack.brand_kit] as (Record<string, unknown> | undefined)[];
+  if (!kit || !own?.name || own.name === kit.name) return base;
+  const { logo: _l, outro, ...rest } = kit;
+  const { seconds, background, color, accent } = (outro ?? {}) as Record<string, unknown>;
+  const { ending: _e, ...other } = base;
+  return { ...other, brand_kit: { ...rest, outro: { ...(seconds !== undefined && { seconds: Math.min(3, Number(seconds) || 3) }), ...(background !== undefined && { background }), ...(color !== undefined && { color }), ...(accent !== undefined && { accent }) } } };
+}
+
 /** style.yaml ＋ 風格包 →（框式版型時）疊上 framed 區塊 → 換掉色票引用 */
 export function composeStyle(base: Record<string, unknown>, pack: Record<string, unknown>, framed = false): Record<string, unknown> {
-  let style = deepMerge(base, pack);
+  let style = deepMerge(otherBrand(base, pack), pack);
+  // 片尾是整組選定的：風格包有寫就整組換掉，不跟 style.yaml（OneClick 的）混在一起
+  if (pack.ending) style.ending = pack.ending;
   if (framed && style.framed && typeof style.framed === 'object') style = deepMerge(style, style.framed as Record<string, unknown>);
   return resolveColors(style);
 }
@@ -262,11 +370,19 @@ export interface Recipe {
 const numOrUndef = (v: unknown) => (typeof v === 'number' ? v : undefined);
 
 export function loadBrand(projectId?: string, opts: { framed?: boolean } = {}): Brand {
-  return brandFrom(styleFor(projectId, opts), readYaml('glossary.yaml'));
+  return brandFrom(styleFor(projectId, opts), readYaml('glossary.yaml'), projectId ? projectDir(projectId) : undefined);
+}
+
+/** 風格包本身的設定（還沒套到專案：選片尾時預覽用） */
+export function packBrand(pack: string): Brand {
+  const dir = join(PACKS_DIR, pack);
+  return brandFrom(composeStyle(readYaml('style.yaml'), readYamlAt(join(dir, 'pack.yaml'), `風格包 ${pack}`)), readYaml('glossary.yaml'), dir);
 }
 
 /** 把 style.yaml（已疊上風格包）和詞彙表解析成程式用的設定 */
-export function brandFrom(style: Record<string, unknown>, glossary: Record<string, unknown> = {}): Brand {
+export function brandFrom(style: Record<string, unknown>, glossary: Record<string, unknown> = {}, dir?: string): Brand {
+  const kit = parseKit(style.brand_kit);
+  const ending = parseEnding(style.ending, kit, dir);
   const pacing = (style.pacing ?? {}) as Record<string, unknown>;
   const shorts = (style.shorts ?? {}) as Record<string, unknown>;
   const zone = (shorts.safe_zone ?? null) as Record<string, unknown> | null;
@@ -287,6 +403,10 @@ export function brandFrom(style: Record<string, unknown>, glossary: Record<strin
   const cap = (style.captions ?? {}) as Record<string, unknown>;
   const stroke = (cap.stroke ?? {}) as Record<string, unknown>;
   const highlight = (cap.highlight ?? {}) as Record<string, unknown>;
+  const capFx = (cap.fx ?? {}) as Record<string, unknown>;
+  // 風格包的示意動畫另外指定過警示色的，字幕跟它用同一個
+  const sceneAlert = ((style.scene as Record<string, unknown> | undefined)?.colors as Record<string, unknown> | undefined)?.alert;
+  const fxColors = { ...(typeof sceneAlert === 'string' && { alert: sceneAlert }), ...((capFx.colors ?? {}) as Record<string, unknown>) };
   // 文字左右邊界：右邊要避開按鈕欄（字幕通常在按鈕欄的高度）
   const safeLeft = safeZone.left;
   const safeRight = Math.max(safeZone.right, safeZone.column?.width ?? 0);
@@ -351,7 +471,8 @@ export function brandFrom(style: Record<string, unknown>, glossary: Record<strin
     ),
     textLook: { hook: tpl('hook'), title: tpl('title'), label: tpl('label'), subtitle: tpl('subtitle'), headline: tpl('headline') },
     textStyles: mergeTextStyles(parseTextStyles(style.text_styles)),
-    ...(parseKit(style.brand_kit) && { kit: parseKit(style.brand_kit) }),
+    ...(kit && { kit }),
+    ...(ending && { ending }),
     textDefaults: Object.fromEntries(
       (['hook', 'title', 'label', 'subtitle', 'headline'] as const).flatMap((k) => {
         const v = tt[k] ?? {};
@@ -385,6 +506,14 @@ export function brandFrom(style: Record<string, unknown>, glossary: Record<strin
       ...(typeof cap.text_style === 'string' && { textStyle: cap.text_style }),
       emphasis: EMPHASIS.includes(highlight.emphasis as Emphasis) ? (highlight.emphasis as Emphasis) : 'color',
       ...(ANIM_IN.includes(cap.anim as AnimIn) && { anim: cap.anim as AnimIn }),
+      fx: {
+        ...(TONE_IDS.includes(capFx.tone as ToneId) && { tone: capFx.tone as ToneId }),
+        colors: Object.fromEntries(Object.entries(fxColors).filter(([k, v]) => ['ink', 'paper', 'accent', 'alert'].includes(k) && typeof v === 'string')) as CaptionFxStyle['colors'],
+        ...((capFx.rows === 1 || capFx.rows === 2) && { rows: capFx.rows }),
+        ...(numOrUndef(capFx.max_height) !== undefined && { maxHeight: numOrUndef(capFx.max_height)! }),
+        ...(typeof capFx.on_light === 'boolean' && { onLight: capFx.on_light }),
+        ...(typeof capFx.cursor === 'boolean' && { cursor: capFx.cursor }),
+      },
       rules: {
         maxChars: numOrUndef(cap.max_chars_per_line) ?? DEFAULT_RULES.maxChars,
         pauseBreakMs: numOrUndef(cap.pause_break_ms) ?? DEFAULT_RULES.pauseBreakMs,

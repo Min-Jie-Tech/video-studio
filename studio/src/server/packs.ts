@@ -11,6 +11,7 @@ import { layout, OpError } from '../model/ops.ts';
 import { joinWords, parseRefs } from '../model/transcript.ts';
 import { layersOf } from '../model/tracks.ts';
 import type { Author, Project, TrackRole } from '../model/types.ts';
+import { PACK_SCRIPT } from './ending.ts';
 import { libraryFile, PACKS_DIR, projectDir } from './paths.ts';
 import type { Studio } from './studio.ts';
 import { loadBrand } from './style.ts';
@@ -108,6 +109,7 @@ export async function applyPack(studio: Studio, id: string, packId: string | nul
     const lock = existsSync(join(dir, 'pack.lock.json')) ? (JSON.parse(readFileSync(join(dir, 'pack.lock.json'), 'utf8')) as { restore?: Record<string, unknown> }) : {};
     rmSync(join(dir, 'pack.yaml'), { force: true });
     rmSync(join(dir, 'pack.lock.json'), { force: true });
+    rmSync(join(dir, PACK_SCRIPT), { force: true });
     const base = loadBrand().captions.style;
     const p = studio.store.get(id);
     const ops: [string, Record<string, unknown>][] = [];
@@ -138,6 +140,10 @@ export async function applyPack(studio: Studio, id: string, packId: string | nul
   const { ops: projOps, restore } = projectOps(p, (data.project ?? {}) as Record<string, unknown>);
   if (style) restore.captionStyle = captionSettings(p).style;
   copyFileSync(file, join(dir, 'pack.yaml'));
+  // 品牌專屬的片尾程式跟著進專案，之後改風格包不影響這支片
+  const script = join(PACKS_DIR, packId, PACK_SCRIPT);
+  if (existsSync(script)) copyFileSync(script, join(dir, PACK_SCRIPT));
+  else rmSync(join(dir, PACK_SCRIPT), { force: true });
   writeFileSync(
     join(dir, 'pack.lock.json'),
     JSON.stringify({ pack: packId, packHash: sha1(file), appliedAt: new Date().toISOString(), assets, ...(Object.keys(restore).length && { restore }) }, null, 1),

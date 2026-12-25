@@ -14,6 +14,7 @@ import {
 } from './ops.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_NAMES, ANIM_OUT, type AnimIn, type AnimSpec } from './anim.ts';
 import { BEAT_KIND_NAMES, BEAT_KINDS, type BeatKind, nearestBeat, parseBeatRange, shiftAnchor } from './beats.ts';
+import { ACT_IDS, ACTS, type CaptionAct, TONE_IDS, TONES, type ToneId } from './capfx.ts';
 import { captionSettings } from './captions.ts';
 import { EMPHASIS, EMPHASIS_NAMES, type Emphasis } from './textstyle.ts';
 import { buildPops, effectSettings } from './effects.ts';
@@ -137,16 +138,18 @@ function rangesByMedia(p: Project, transcripts: readonly Transcript[], refs: str
   return out;
 }
 
-const CAPTION_STYLES: readonly CaptionStyle[] = ['word_pop', 'karaoke', 'static', 'bold'];
+const CAPTION_STYLES: readonly CaptionStyle[] = ['word_pop', 'karaoke', 'static', 'bold', 'smart'];
 
 /**
  * 字幕設定與逐字修改。edits 的 word 可以是 W00012、W00012-W00014 或 S003：
  * - text：範圍時第一個字換成新文字、其餘隱藏（修正被拆開的錯字）；null 清除修改
  * - highlight / hidden：套用到範圍內每個字
  * - break：before（強制換頁）/ join（不要自動換頁）/ auto（還原），只作用在第一個字
- * 整體設定：enabled、style、scale、box、textStyle（花字樣式 ID）、emphasis（強調方式）、anim（每頁進場），給 null 還原
+ * - act：隨內容變化時這個詞怎麼演（範圍算一個詞）；calm＝這一頁平講；null＝還原成自動。title：條列徽章的標題；y：這一頁的高度
+ * direct：Claude 看完整支片後一次指定全部演法，換掉之前 Claude 指定的，使用者指定過的不動；auto：清掉 Claude 指定的，改用規則判斷
+ * 整體設定：tone（產業調性）、phrasing（照意思斷句）、enabled、style、scale、box、textStyle（花字樣式 ID）、emphasis（強調方式）、anim（每頁進場），給 null 還原
  */
-function captionsOp(p: Project, transcripts: readonly Transcript[], args: Args): OpResult {
+function captionsOp(p: Project, transcripts: readonly Transcript[], args: Args, by: Author): OpResult {
   const next = structuredClone(p);
   const cs = captionSettings(next);
   const changes: string[] = [];
@@ -202,13 +205,61 @@ function captionsOp(p: Project, transcripts: readonly Transcript[], args: Args):
     else delete cs.box;
     changes.push(args.box === true ? '加底框' : '移除底框');
   }
+  if (args.tone !== undefined) {
+    if (args.tone !== null && !TONE_IDS.includes(args.tone as ToneId)) throw new OpError(`tone（產業調性）只能是 ${TONE_IDS.map((t) => `${t} ${TONES[t].name}`).join('、')}`);
+    const v = (args.tone ?? undefined) as ToneId | undefined;
+    if (v !== cs.tone) {
+      changes.push(`字幕調性 ${v ? TONES[v].name : '自動'}`);
+      if (v === undefined) delete cs.tone;
+      else cs.tone = v;
+    }
+  }
+  if (args.phrasing !== undefined && Boolean(cs.phrasing) !== (args.phrasing === true)) {
+    if (args.phrasing === true) cs.phrasing = true;
+    else delete cs.phrasing;
+    changes.push(args.phrasing === true ? '照意思斷句' : '用舊的斷句');
+  }
+  const wordsOf = (ref: string) =>
+    parseRefs(transcripts, [ref]).flatMap((r) => transcripts.find((t) => t.media === r.media)!.words.slice(r.from, r.to).map((w) => w.id));
+  const put = (id: string, e: CaptionWordEdit) => {
+    const clean = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)) as CaptionWordEdit;
+    if (Object.keys(clean).length) cs.edits[id] = clean;
+    else delete cs.edits[id];
+  };
+  /** 一段字指定成一個演法（act null＝拿掉） */
+  const setAct = (ids: readonly string[], act: CaptionAct | null, title?: string) =>
+    ids.forEach((id, i) => {
+      const { act: _a, head: _h, actBy: _b, title: _t, ...rest } = cs.edits[id] ?? {};
+      put(id, act === null ? rest : { ...rest, act, actBy: by, ...(i === 0 && { head: true }), ...(i === 0 && title && { title }) });
+    });
+  const actOf = (v: unknown): CaptionAct => {
+    if (!ACT_IDS.includes(v as CaptionAct)) throw new OpError(`沒有演法「${String(v)}」。可以用：${ACT_IDS.map((a) => `${a} ${ACTS[a].name}`).join('、')}`);
+    return v as CaptionAct;
+  };
+  if (args.direct !== undefined || args.auto === true) {
+    if (args.direct !== undefined && !Array.isArray(args.direct)) throw new OpError('direct 必須是陣列：[{ word, act, title? }]');
+    // 先檢查全部，再一次換掉；使用者指定過的字不動
+    const plan = ((args.direct ?? []) as Args[]).map((d) => ({ ids: wordsOf(str(d, 'word')), act: actOf(d.act), ...(typeof d.title === 'string' && d.title && { title: d.title }) }));
+    for (const [id, e] of Object.entries(cs.edits)) if (e.act && e.actBy !== 'you') setAct([id], null);
+    const kept = plan.filter((d) => !d.ids.some((id) => cs.edits[id]?.actBy === 'you'));
+    for (const d of kept) setAct(d.ids, d.act, d.title);
+    if (args.direct !== undefined) {
+      cs.directed = true;
+      if (cs.style !== 'smart') cs.style = 'smart';
+      changes.push(`指定 ${kept.length} 個演法${plan.length > kept.length ? `（${plan.length - kept.length} 個使用者已經指定過，不動）` : ''}`);
+    } else {
+      delete cs.directed;
+      changes.push('演法改回自動判斷');
+    }
+  }
   const list = args.edits;
   if (list !== undefined && !Array.isArray(list)) throw new OpError('edits 必須是陣列');
   for (const raw of (list ?? []) as Args[]) {
     const ref = str(raw, 'word');
-    const ids = parseRefs(transcripts, [ref]).flatMap((r) =>
-      transcripts.find((t) => t.media === r.media)!.words.slice(r.from, r.to).map((w) => w.id),
-    );
+    const ids = wordsOf(ref);
+    if (raw.y !== undefined && raw.y !== null && (typeof raw.y !== 'number' || raw.y < 0 || raw.y > 1)) throw new OpError('y 是畫面比例，0 到 1 之間');
+    // 隨內容變化時，「強調」就是重點詞
+    const act = raw.act === null ? null : raw.act !== undefined ? actOf(raw.act) : cs.style === 'smart' && raw.highlight !== undefined ? (raw.highlight === true ? 'mark' : null) : undefined;
     if (raw.break !== undefined && !['before', 'join', 'auto'].includes(String(raw.break))) {
       throw new OpError('break 只能是 before、join 或 auto');
     }
@@ -224,11 +275,13 @@ function captionsOp(p: Project, transcripts: readonly Transcript[], args: Args):
       }
       if (raw.highlight !== undefined) e.highlight = raw.highlight === true || undefined;
       if (raw.hidden !== undefined) e.hidden = raw.hidden === true || undefined;
+      if (raw.y !== undefined && i === 0) e.y = raw.y === null ? undefined : (raw.y as number);
       if (raw.break !== undefined && i === 0) e.break = raw.break === 'auto' ? undefined : (raw.break as 'before' | 'join');
-      const clean = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)) as CaptionWordEdit;
-      if (Object.keys(clean).length) cs.edits[id] = clean;
-      else delete cs.edits[id];
+      put(id, e);
     });
+    if (act !== undefined) setAct(ids, act, typeof raw.title === 'string' ? raw.title : undefined);
+    if (raw.act !== undefined) parts.push(act ? `演法「${ACTS[act].name}」` : '演法自動');
+    if (raw.y !== undefined) parts.push(raw.y === null ? '高度自動' : `高度 ${String(raw.y)}`);
     if ('text' in raw) parts.push(raw.text ? `改字「${String(raw.text)}」` : '清除改字');
     if (raw.highlight !== undefined) parts.push(raw.highlight ? '強調' : '取消強調');
     if (raw.hidden !== undefined) parts.push(raw.hidden ? '隱藏' : '取消隱藏');
@@ -787,7 +840,7 @@ export function applyOp(p: Project, transcripts: readonly Transcript[], op: stri
       return setSpeed(p, str(args, 'clip'), v, by);
     }
     case 'captions':
-      return captionsOp(p, transcripts, args);
+      return captionsOp(p, transcripts, args, by);
     case 'effects':
       return effectsOp(p, transcripts, args, by);
     case 'tracks':
@@ -866,7 +919,7 @@ export function applyOp(p: Project, transcripts: readonly Transcript[], op: stri
         const cur = { ...next.settings.brand };
         for (const [k, name] of [
           ['watermark', '角落 logo'],
-          ['outro', '品牌結尾卡'],
+          ['outro', '品牌片尾'],
         ] as const) {
           const v = args.brand === null ? false : b[k];
           if (v === undefined || Boolean(cur[k]) === (v === true)) continue;

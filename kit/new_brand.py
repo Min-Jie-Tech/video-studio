@@ -9,7 +9,7 @@
     uv run --project kit python kit/new_brand.py use oneclick-bright
 
 產出（都不進 GitHub，更新專案也不會衝突）：
-  packs/<代號>/pack.yaml       風格包：色票、結尾卡、角落 logo
+  packs/<代號>/pack.yaml       風格包：色票、角落 logo、結尾卡（選了固定片尾就換掉，見 DESIGN.md 14.17）
   brand/logo/local/<代號>/     logo 複本（studio 只讀得到 brand/ 裡的 logo），原檔不動
   brand/local.yaml             這台電腦預設用哪個風格包
 
@@ -168,7 +168,7 @@ def build_pack(name, colors, dark, light, ratio, line=None, slogan=None):
                 'background': '@frost', 'color': '@navy', 'accent': '@teal',
             },
         },
-        'captions': {'style': 'bold', 'text_style': 'oc_caption', 'stroke': {'color': '@navy'}, 'highlight': {'color': '@sky', 'emphasis': 'marker'}},
+        'captions': {'style': 'smart', 'text_style': 'oc_caption', 'stroke': {'color': '@navy'}, 'highlight': {'color': '@sky', 'emphasis': 'marker'}},
         'framed': {   # 框式版型：字在亮色背景上，改用深色字
             'captions': {'text_style': 'oc_light'},
             'text_templates': {'headline': {'text_style': 'oc_title_light'}, 'title': {'text_style': 'oc_title_light'}},
@@ -239,6 +239,8 @@ def main():
     print(f"主色 {colors['teal']}、深色 {colors['navy']}、強調色 {colors['sky']}")
     for n in notes + more:
         print(f'⚠ {n}')
+    if dark:
+        print(f'接著選固定片尾（現在先用一般的結尾卡）：studio 的 ending 工具 action=suggest、pack={args.id}，用這個 logo 做三款給使用者挑')
 
 
 if __name__ == '__main__':

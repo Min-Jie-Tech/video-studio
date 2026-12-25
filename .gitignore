@@ -104,6 +104,8 @@ docs/internal/
 .claude/launch.json
 # 標竿片的抽圖：有示範系統的分享 QR code
 kit/reference/
+# 使用者自己行業的情境模型（示意動畫用，Claude 剪片時建的；共用的範例在 kit/scene/models/，會進 GitHub）
+/models/
 # 使用者自己的品牌（/getting-started 產生）
 brand/local.yaml
 brand/logo/local/

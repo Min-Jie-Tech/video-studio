@@ -1,12 +1,13 @@
 // 多列時間軸：上方總覽列＋尺規，每條軌道一列（標頭有隱藏、靜音、獨奏、鎖定）；可以放大到逐格編輯。
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ACTS } from '../../src/model/capfx.ts';
 import { clipFrames } from '../../src/model/ops.ts';
 import { type SnapKind, snapMove, type SnapPoint, snapResize } from '../../src/model/snap.ts';
 import type { Project, TextTemplate, TrackRole } from '../../src/model/types.ts';
 import type { ShortProps, VisualLayer } from '../../src/remotion/props.ts';
 import { TEMPLATE_ANIM } from '../../src/remotion/styles.ts';
 import type { UiTrack, UiTrackItem, UiTracks } from './api.ts';
-import { Slider } from './dock.tsx';
+import { actsOf, Slider } from './dock.tsx';
 import { AnimPicker, StylePicker } from './textstyle.tsx';
 import { Icon, Popover } from './ui.tsx';
 
@@ -110,11 +111,12 @@ function rowsOf(project: Project, props: ShortProps | null, tracks: UiTracks | n
     start = b.end;
     return b;
   });
+  const acts = actsOf(props?.captions?.fx);
   const captions: Block[] = (props?.captions?.pages ?? []).map((pg) => ({
     id: pg.id,
     start: pg.start,
     end: pg.end,
-    label: pg.words.map((w) => w.text).join(''),
+    label: [...new Set(pg.words.flatMap((w) => acts.get(w.id) ?? []))].map((a) => `［${ACTS[a].name}］`).join('') + pg.words.map((w) => w.text).join(''),
     cls: 'item caption-page',
     selectable: false,
   }));

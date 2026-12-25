@@ -1,6 +1,6 @@
-"""畫面文字辨識（參考影片分析用）：macOS Vision 找出字幕、字卡的位置、大小和內容。
+"""畫面文字辨識：macOS Vision 找出字幕、字卡的位置、大小和內容。參考影片分析、檢查字幕有沒有壓到插入畫面裡的字都用它。
 
-從影片平均取 N 張，輸出 JSON：
+從影片平均取 N 張（--count），或每秒取固定張數（--rate），輸出 JSON：
 {width, height, frames: [{t, lines: [{text, box: [x, y, w, h], confidence}]}]}
 座標都是 0–1、左上角為原點。進度：stdout 印出 `PROGRESS k/n`，結束印出 `DONE`。
 """
@@ -49,18 +49,29 @@ def main() -> int:
     ap.add_argument("--video", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--count", type=int, default=16, help="平均取幾張")
-    ap.add_argument("--duration", type=float, required=True, help="影片長度（秒）")
+    ap.add_argument("--duration", type=float, help="影片長度（秒），用 --count 時要給")
+    ap.add_argument("--rate", type=float, help="每秒取幾張（給了就不看 --count）；第 i 張是 i / rate 秒")
     args = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
-        times = [args.duration * (i + 0.5) / args.count for i in range(args.count)]
+        if args.rate:
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", args.video, "-vf", f"fps={args.rate}:round=near:start_time=0,scale=-2:1280", "-q:v", "3", "-start_number", "0", os.path.join(tmp, "%03d.jpg")],
+                check=True,
+            )
+            times = [i / args.rate for i in range(len(os.listdir(tmp)))]
+        else:
+            if not args.duration:
+                ap.error("用 --count 時要給 --duration")
+            times = [args.duration * (i + 0.5) / args.count for i in range(args.count)]
         frames = []
         for i, t in enumerate(times):
             jpg = os.path.join(tmp, f"{i:03d}.jpg")
-            subprocess.run(
-                ["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", args.video, "-frames:v", "1", "-vf", "scale=-2:1280", "-q:v", "3", jpg],
-                check=True,
-            )
+            if not args.rate:
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", args.video, "-frames:v", "1", "-vf", "scale=-2:1280", "-q:v", "3", jpg],
+                    check=True,
+                )
             frames.append({"t": round(t, 3), "lines": recognize(jpg)})
             print(f"PROGRESS {i + 1}/{len(times)}", flush=True)
         probe = subprocess.run(
@@ -68,7 +79,7 @@ def main() -> int:
             capture_output=True, text=True, check=True,
         ).stdout.strip().split(",")
 
-    out = {"width": int(probe[0]), "height": int(probe[1]), "frames": frames}
+    out = {"width": int(probe[0]), "height": int(probe[1]), **({"rate": args.rate} if args.rate else {}), "frames": frames}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     print("DONE", flush=True)
