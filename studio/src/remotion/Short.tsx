@@ -1,7 +1,7 @@
 // 直式短影音的合成元件：影片層（依時間軸排列片段，或一支已剪好的影片）＋ 字幕層。
 // 框式版型：背景（模糊放大或純色）＋ 畫面框；推近、轉場、全螢幕疊層都只在框裡，字幕、字卡、爆字用整個畫面。
 import type React from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { objectPositionPct, xAt } from '../model/reframe.ts';
 import { Captions } from './Captions.tsx';
 import { BehindText, CaptionsFx } from './CaptionsFx.tsx';
@@ -25,7 +25,28 @@ const ReframedVideo: React.FC<{ segment: VideoSegment; style: React.CSSPropertie
   );
 };
 
-export const Short: React.FC<ShortProps> = ({
+/** 只有聲音：和 Short 裡會出聲的東西一樣（主軌、留原音的插入影片、音軌），改用不必解碼畫面的 Audio */
+const Sound: React.FC<ShortProps> = ({ video, visuals, audio, mainGainDb, speech, duck, outro }) => (
+  <>
+    {mainGainDb !== null && video.kind === 'baked' && (!outro || outro.from > 0) && (
+      <Sequence durationInFrames={outro ? outro.from : Infinity}>
+        <Audio src={video.src} volume={dbToGain(mainGainDb)} />
+      </Sequence>
+    )}
+    {visuals.map((v) =>
+      v.kind === 'video' && !v.image && v.gainDb !== undefined ? (
+        <Sequence key={v.id} from={v.start} durationInFrames={v.end - v.start}>
+          <Audio src={v.src} trimBefore={v.trimBefore} volume={dbToGain(v.gainDb)} />
+        </Sequence>
+      ) : null,
+    )}
+    <AudioLayers audio={audio} speech={speech} duck={duck} />
+  </>
+);
+
+export const Short: React.FC<ShortProps> = (props) => (props.soundOnly ? <Sound {...props} /> : <Picture {...props} />);
+
+const Picture: React.FC<ShortProps> = ({
   fit,
   video,
   captions,

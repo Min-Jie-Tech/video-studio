@@ -28,7 +28,8 @@ import { frameBox, frameGuides, mainAspect } from '../model/layout.ts';
 import { PLATFORMS, type SafeZone, zoneFor } from '../model/safezone.ts';
 import { retroDiff, retroText } from '../model/retro.ts';
 import type { AudioLayer, EndingProps, FrameProps, ShortProps, VideoSource, VisualLayer } from '../remotion/props.ts';
-import { JobManager } from './jobs.ts';
+import { isOver, type Job, JobManager } from './jobs.ts';
+import { checkReused, cutKey, type Drawn, drawPicture, drawSound, fileStamp, joinParts, type PartsJob, pruneParts } from './parts.ts';
 import { toFcpxml, toSrt } from './export.ts';
 import { buildFx, cutBehind, measureLoudness, needsCut, savedLoudness, toneName, lightKey, measureLight, savedLight, type Spot } from './capfx.ts';
 import { cornerLogo, logoBox } from '../model/arrange.ts';
@@ -45,7 +46,7 @@ import { cutStill } from '../../../kit/person.mjs';
 import { synthesize } from './tts.ts';
 import { BASE_URL, BRAND_DIR, ensureDir, libraryFile, MEDIA_AI_DIR, projectDir } from './paths.ts';
 import { renderFrame, renderVideo } from './remotion.ts';
-import { applyState, EDIT_KEYS, ProjectStore } from './store.ts';
+import { applyState, type ChangeEvent, EDIT_KEYS, ProjectStore } from './store.ts';
 import { loadBrand, packBrand } from './style.ts';
 
 const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|webm|avi|mts|m2ts|3gp)$/i;
@@ -85,7 +86,20 @@ export class Studio {
   constructor(
     readonly store = new ProjectStore(),
     readonly jobs = new JobManager(),
-  ) {}
+  ) {
+    // 專案一改，先跑的成品就過期了：馬上停掉，把電腦讓出來（畫好的片段會留著，下次輸出接著用）
+    this.store.on('change', (e: ChangeEvent) => {
+      if (this.ahead?.project === e.project && this.ahead.version !== e.version) this.stopAhead('專案改了，之後再輸出');
+    });
+  }
+
+  /** 審片通過後先在背景輸出的成品（同時最多一個） */
+  private ahead: { job: Job; project: string; version: number; quality: string; clean: boolean } | null = null;
+
+  private stopAhead(why: string) {
+    if (this.ahead) this.jobs.cancel(this.ahead.job.id, why);
+    this.ahead = null;
+  }
 
   createProject(name: string, opts: { fps?: number; width?: number; height?: number } = {}): Project {
     const { pacing, captions, effects } = loadBrand();
@@ -1595,10 +1609,12 @@ export class Studio {
 
   /**
    * 輸出：ffmpeg 精準剪接（切點有音訊淡入淡出）→ 有字幕、特效、其他軌道時交給 Remotion 合成
-   * → 響度標準化（影像直接複製）。有 BGM 時可以另外輸出不含 BGM 的乾淨版。
-   * 預覽版用代理檔、解析度減半，速度快很多。
+   * → 響度標準化（影像直接複製）。預覽版用代理檔、解析度減半，速度快很多。
+   * 合成時只重畫有變的片段（parts.ts）；接起來的檢查沒過就整支重算。
+   * clean：另外輸出不含 BGM 的乾淨版（畫面一樣，只多算一條聲音）。
+   * ahead：審片通過後先在背景跑，專案一改、或有別的輸出要跑就自動取消；同一版再要求一次輸出就直接接手。
    */
-  async render(id: string, quality: 'preview' | 'full', opts: { clean?: boolean; overrideLicense?: boolean } = {}) {
+  async render(id: string, quality: 'preview' | 'full', opts: { clean?: boolean; overrideLicense?: boolean; ahead?: boolean } = {}) {
     const p = this.store.get(id);
     if (!p.tracks.V1.length) throw new OpError('時間軸是空的，沒有東西可以輸出');
     // 授權閘門：輸出成品前檢查（預覽版不擋）
@@ -1610,7 +1626,15 @@ export class Studio {
       );
     }
     const version = p.version;
-    return this.jobs.create('render', id, `輸出${quality === 'full' ? '成品' : '預覽版'} v${version}`, async (update) => {
+    const askClean = opts.clean ?? loadBrand(id).audio.cleanVersion;
+    const going = this.ahead && !isOver(this.ahead.job.status) ? this.ahead : null;
+    if (going && going.project === id && going.version === version && going.quality === quality && going.clean === askClean) {
+      // 使用者要的就是正在先跑的這一支：接手，之後不會因為專案又改了而停掉
+      if (!opts.ahead) this.ahead = null;
+      return going.job;
+    }
+    this.stopAhead('有別的輸出要跑');
+    const job = this.jobs.create('render', id, `${opts.ahead ? '先在背景' : ''}輸出${quality === 'full' ? '成品' : '預覽版'} v${version}`, async (update, signal) => {
       const snap = this.store.get(id);
       const brand = loadBrand(id);
       const preview = quality === 'preview';
@@ -1655,18 +1679,16 @@ export class Studio {
         props.mainGainDb !== 0;
       const hasBgm = layersOf(snap).some((t) => t.role === 'bgm' && !t.muted && t.items.length > 0);
       const lockWarnings = packLockWarnings(id);
-      const wantClean = hasBgm && (opts.clean ?? brand.audio.cleanVersion);
+      const wantClean = hasBgm && askClean;
       const safeName = snap.name.replace(/[/\\:*?"<>|]/g, '_');
       const outDir = ensureDir(join(projectDir(id), 'out'));
       const out = join(outDir, `${safeName}-v${version}${preview ? '-preview' : ''}.mp4`);
       const cleanOut = join(outDir, `${safeName}-v${version}${preview ? '-preview' : ''}-乾淨版.mp4`);
       const tmp = work(id, 'render');
-      const cut = join(tmp, `cut-v${version}-${quality}.mp4`);
-      const mixed = join(tmp, `mix-v${version}-${quality}.mp4`);
-      const mixedClean = join(tmp, `mix-v${version}-${quality}-clean.mp4`);
-      const steps = 1 + (needsRemotion ? (wantClean ? 2 : 1) : 0) + (wantClean ? 2 : 1) * 0.15;
-      let done = 0;
-      const step = (share: number) => (r: number) => update({ progress: Math.min(0.99, (done + share * r) / steps) });
+      const mixed = join(tmp, `mix-v${version}-${quality}.mov`);
+      const mixedClean = join(tmp, `mix-v${version}-${quality}-clean.mov`);
+      // 進度：剪接 10%、合成 80%、響度和收尾 10%
+      const step = (from: number, share: number) => (r: number) => update({ progress: Math.min(0.99, from + share * r) });
 
       // 區域放大：成品用比較高的解析度剪接（素材夠大的話，最多放大倍率那麼多），放大後字才清楚
       const maxZoom = Math.max(1, ...(props.focus ?? []).map((f) => f.zoom));
@@ -1683,7 +1705,7 @@ export class Studio {
       const fh = props.frame ? props.frame.h * scale : 0;
       const kFrame = props.frame ? bakeK(fw, fh) : 1;
       const kFull = props.frame ? 1 : bakeK(width, height);
-      await renderSegments({
+      const spec = {
         segments,
         fps: snap.fps,
         width: even(width * kFull),
@@ -1694,36 +1716,102 @@ export class Studio {
         quality,
         // 之後還要再壓一次，中間檔用較高畫質
         crf: needsRemotion && !preview ? 14 : undefined,
-        workDir: work(id, `render-${Date.now()}`),
-        out: cut,
-        onProgress: (d, total) => {
-          update({ message: `剪接 ${d}/${total} 段` });
-          step(1)(d / (total + 1));
-        },
-      });
-      done += 1;
-      const baked: VideoSource = { kind: 'baked', src: `${BASE_URL}/work/${encodeURIComponent(id)}/render/${encodeURIComponent(basename(cut))}` };
-      const compose = async (target: string, muteBgm: boolean, label: string) => {
-        if (!needsRemotion) return cut;
-        const base = muteBgm ? this.shortProps(snap, undefined, { final: !preview, muteRoles: ['bgm'] }) : props;
-        update({ message: label });
-        await renderVideo({ ...base, video: baked }, target, { scale, crf: preview ? 24 : 18, onProgress: step(1) });
-        done += 1;
-        return target;
       };
-      const main = await compose(mixed, false, '合成字幕、特效與混音');
-      update({ message: '響度標準化' });
-      const loud = await normalizeLoudness(main, out, brand.audio.loudnessLufs, brand.audio.truePeakDb);
-      done += 0.15;
-      let cleanLoud: Awaited<ReturnType<typeof normalizeLoudness>> | undefined;
-      if (wantClean) {
-        const clean = await compose(mixedClean, true, '輸出乾淨版（不含 BGM）');
-        cleanLoud = await normalizeLoudness(clean, cleanOut, brand.audio.loudnessLufs, brand.audio.truePeakDb);
+      // 剪接沒變就沿用上次剪好的（檔名是內容的指紋）
+      const cut = join(tmp, `cut-${quality}-${await cutKey(spec, segments.map((s) => s.src))}.mp4`);
+      if (!existsSync(cut)) {
+        const half = join(tmp, `half-${process.pid}-${quality}.mp4`);
+        await renderSegments({
+          ...spec,
+          workDir: work(id, `render-${Date.now()}`),
+          out: half,
+          onProgress: (d, total) => {
+            update({ message: `剪接 ${d}/${total} 段` });
+            step(0, 0.1)(d / (total + 1));
+          },
+        });
+        renameSync(half, cut);
+      }
+      signal.throwIfAborted();
+      const baked: VideoSource = { kind: 'baked', src: `${BASE_URL}/work/${encodeURIComponent(id)}/render/${encodeURIComponent(basename(cut))}` };
+      const crf = preview ? 24 : 18;
+      // 背景先跑的少用一點電腦，使用者正在編輯台看片
+      const slow = opts.ahead ? { concurrency: 3 } : {};
+      let at = 0;
+      const mainClips = segments.map((s) => {
+        const from = at;
+        at += s.frames;
+        return { from, frames: s.frames, data: { ...s, file: fileStamp(s.src) } };
+      });
+      const { segments: _segments, ...size } = spec;
+      const partsJob = (muteBgm: boolean): PartsJob => ({
+        props: { ...(muteBgm ? this.shortProps(snap, undefined, { final: !preview, muteRoles: ['bgm'] }) : props), video: baked },
+        main: mainClips,
+        also: size,
+        dir: tmp,
+        scale,
+        crf,
+        ...slow,
+        signal,
+        onProgress: step(0.1, 0.75),
+      });
+      let saved = '';
+      let drawn: Drawn | null = null;
+      const compose = async (target: string, muteBgm: boolean) => {
+        if (!needsRemotion) return cut;
+        const j = partsJob(muteBgm);
+        try {
+          // 乾淨版和有配樂的畫面完全一樣，用同一批片段
+          if (!drawn) {
+            update({ message: '合成字幕、特效' });
+            drawn = await drawPicture(j);
+          }
+          update({ message: muteBgm ? '混音（不含 BGM）' : '混音' });
+          const sound = await drawSound(j);
+          await joinParts(drawn.files, sound.file, j.props, target);
+          if (!muteBgm) {
+            update({ message: '抽查沿用的畫面' });
+            step(0.85, 0.05)(0);
+            const seen = await checkReused(j, drawn, target);
+            const all = j.props.durationInFrames;
+            if (drawn.frames < all) saved = `只重算 ${drawn.frames}/${all} 格，其餘沿用上次畫好的（抽查 ${seen.frames.length} 格一致）`;
+          }
+          return target;
+        } catch (err) {
+          signal.throwIfAborted();
+          // 片段接得不對，或哪裡沒算準：不冒險，整支重算（和以前的做法一樣），舊片段不再用
+          console.error('只重算有變的片段失敗，改成整支重算：', err);
+          drawn = null;
+          rmSync(join(tmp, 'parts'), { recursive: true, force: true });
+          saved = `⚠ 片段沿用沒成功，已整支重算（${errText(err)}）`;
+          update({ message: '合成字幕、特效與混音（整支重算）' });
+          const whole = target.replace(/\.mov$/, '-whole.mp4');
+          await renderVideo(j.props, whole, { scale, crf, signal, ...slow, onProgress: step(0.1, 0.75) });
+          return whole;
+        }
+      };
+      let loud: Awaited<ReturnType<typeof normalizeLoudness>>;
+      let cleanLoud: typeof loud | undefined;
+      const made: string[] = [];
+      try {
+        const main = await compose(mixed, false);
+        if (main !== cut) made.push(main);
+        signal.throwIfAborted();
+        update({ message: '響度標準化' });
+        step(0.9, 0.05)(0);
+        loud = await normalizeLoudness(main, out, brand.audio.loudnessLufs, brand.audio.truePeakDb);
+        if (wantClean) {
+          const clean = await compose(mixedClean, true);
+          if (clean !== cut) made.push(clean);
+          cleanLoud = await normalizeLoudness(clean, cleanOut, brand.audio.loudnessLufs, brand.audio.truePeakDb);
+        }
+      } finally {
+        for (const f of [mixed, mixedClean, ...made]) rmSync(f, { force: true });
+        pruneParts(tmp);
       }
       // 響度寫量到的值；限幅壓太多、偏離目標時加警告（乾淨版只列警告）
       const loudLines = loudnessReport(loud, brand.audio.loudnessLufs, brand.audio.truePeakDb);
       const cleanWarnings = cleanLoud ? loudnessReport(cleanLoud, brand.audio.loudnessLufs, brand.audio.truePeakDb).filter((l) => l.startsWith('⚠')) : [];
-      for (const f of [cut, mixed, mixedClean]) rmSync(f, { force: true });
       // 需要標註的素材：寫一份可以貼到影片說明的文字
       const creditsFile = join(outDir, `${safeName}-v${version}-素材標註.txt`);
       if (license.credits.length) writeFileSync(creditsFile, `使用素材：\n${license.credits.map((c) => `・${c}`).join('\n')}\n`);
@@ -1739,6 +1827,7 @@ export class Studio {
         summary: [
           `輸出完成：${basename(out)}（${fmtTime(seconds)}${props.outro ? '，含品牌結尾卡' : ''}，${width}×${height}，${segments.length} 段，${pages ? `字幕 ${pages} 頁` : '無字幕'}）`,
           ...loudLines,
+          saved,
           wantClean ? `乾淨版：${basename(cleanOut)}` : '',
           ...cleanWarnings.map((l) => l.replace('⚠ ', '⚠ 乾淨版')),
           license.credits.length ? `素材標註：${basename(creditsFile)}` : '',
@@ -1751,6 +1840,8 @@ export class Studio {
           .join('；'),
       };
     });
+    this.ahead = opts.ahead ? { job, project: id, version, quality, clean: askClean } : null;
+    return job;
   }
 
   /** 配音：合成語音，放到配音軌（沒有就新增），掛在指定的字上 */

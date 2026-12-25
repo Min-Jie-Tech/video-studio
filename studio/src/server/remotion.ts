@@ -3,7 +3,8 @@
 // 所以每次取用前先做健康檢查（壞了、開太久就重開），合成過程也有看門狗：太久沒進度就關掉瀏覽器、
 // 換新的重試一次，還是卡住就回報錯誤。
 // 改了 src/remotion/ 要重啟服務才會重新打包。
-import { existsSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import {
@@ -17,6 +18,7 @@ import {
   renderStill,
   selectComposition,
 } from '@remotion/renderer';
+import { VERSION } from 'remotion/version';
 import type { ProbeProps } from '../remotion/Probe.tsx';
 import type { ShortProps } from '../remotion/props.ts';
 import { Keeper } from './keeper.ts';
@@ -70,6 +72,23 @@ const browsers = new Keeper<HeadlessBrowser>({
   log,
 });
 
+const engineIds = new Map<string, string>();
+/**
+ * 現在這份合成程式的指紋（打包好的程式、字型、Remotion 版本）。片段快取用：程式改了，以前畫的就不能沿用。
+ * 一定要看打包結果、不能看原始碼：服務開著的時候改了程式，實際在畫的還是舊的那份。
+ */
+export async function engineId(): Promise<string> {
+  const dir = await getBundle();
+  const known = engineIds.get(dir);
+  if (known) return known;
+  const hash = createHash('sha1').update(VERSION);
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(js|ttf|otf|woff2?|png|svg)$/i.test(f)).toSorted();
+  for (const f of files) hash.update(f).update(readFileSync(join(dir, f)));
+  const id = hash.digest('hex').slice(0, 16);
+  engineIds.set(dir, id);
+  return id;
+}
+
 /** 服務啟動時先在背景準備好，第一張預覽圖才不用等 */
 export function warmUp() {
   Promise.all([getBundle(), browsers.warm()])
@@ -88,12 +107,15 @@ interface Attempt {
 }
 
 /** 借一個健康的瀏覽器執行 work；卡住（stallMs 沒進度）或瀏覽器斷線就關掉它、換新的重試一次 */
-function withBrowser<T>(label: string, stallMs: number, work: (a: Attempt) => Promise<T>): Promise<T> {
+function withBrowser<T>(label: string, stallMs: number, work: (a: Attempt) => Promise<T>, signal?: AbortSignal): Promise<T> {
   return retryOnStall(
     async (attempt) => {
+      // 取消的工作不重試
+      signal?.throwIfAborted();
       const url = await getBundle();
       const lease = await browsers.acquire();
       const { cancelSignal, cancel } = makeCancelSignal();
+      signal?.addEventListener('abort', cancel, { once: true });
       try {
         const result = await withWatchdog((beat) => work({ url, browser: lease.value, beat, cancelSignal, attempt }), {
           stallMs,
@@ -107,6 +129,8 @@ function withBrowser<T>(label: string, stallMs: number, work: (a: Attempt) => Pr
         if (err instanceof StallError || isBrowserBroken(err)) await lease.discard(err instanceof Error ? err.message : String(err));
         else lease.release();
         throw err;
+      } finally {
+        signal?.removeEventListener('abort', cancel);
       }
     },
     { retries: 1, onRetry: (err) => log(`${err.message}，重開瀏覽器再試一次`) },
@@ -154,43 +178,75 @@ export async function renderProbe(props: ProbeProps, outputDir: string, scale: n
   });
 }
 
-export async function renderVideo(
-  props: ShortProps,
-  output: string,
-  opts: { scale?: number; crf?: number; onProgress?: (p: number) => void; transparent?: boolean },
-) {
-  // 透明疊層用 ProRes 4444（保留透明通道），其他用 H.264
-  const format = opts.transparent
-    ? ({ codec: 'prores', proResProfile: '4444', pixelFormat: 'yuva444p10le', imageFormat: 'png', muted: true } as const)
-    : ({ codec: 'h264', crf: opts.crf ?? 18, imageFormat: 'jpeg', jpegQuality: 92 } as const);
-  await withBrowser('合成影片', VIDEO_STALL_MS, async ({ url, browser, beat, cancelSignal, attempt }) => {
-    const composition = await selectComposition({ serveUrl: url, id: COMPOSITION, inputProps: props, puppeteerInstance: browser });
-    beat();
-    // 重試時先寫到另一個檔案再改名，避免被上一次（已取消）的收尾動到
-    const ext = extname(output);
-    const target = attempt === 0 ? output : `${output.slice(0, output.length - ext.length)}.retry${attempt}${ext}`;
-    // 瀏覽器凍結時 Remotion 仍會一直回報同樣的進度，要真的有新的影格算好／編碼好才算有進度
-    let lastKey = '';
-    await renderMedia({
-      serveUrl: url,
-      composition,
-      inputProps: props,
-      outputLocation: target,
-      ...format,
-      scale: opts.scale ?? 1,
-      puppeteerInstance: browser,
-      cancelSignal,
-      onStart: () => beat(),
-      onDownload: () => () => beat(),
-      onProgress: ({ progress, renderedFrames, encodedFrames, stitchStage }) => {
-        const key = `${renderedFrames}/${encodedFrames}/${stitchStage}`;
-        if (key !== lastKey) {
-          lastKey = key;
-          beat();
-        }
-        opts.onProgress?.(progress);
-      },
-    });
-    if (target !== output) renameSync(target, output);
-  });
+export interface VideoOptions {
+  scale?: number;
+  crf?: number;
+  onProgress?: (p: number) => void;
+  /** 透明疊層用 ProRes 4444（保留透明通道），其他用 H.264 */
+  transparent?: boolean;
+  /** 只算這幾格（含頭含尾）的畫面，不含聲音；每 every 格放一個關鍵影格，之後才能不重新壓縮就切開 */
+  part?: { from: number; to: number; every: number };
+  /** 只算聲音（wav）：畫面不畫，快很多 */
+  soundOnly?: boolean;
+  /** 同時算幾格；沒給用 Remotion 的預設（CPU 核心數的一半） */
+  concurrency?: number;
+  signal?: AbortSignal;
+}
+
+export async function renderVideo(props: ShortProps, output: string, opts: VideoOptions) {
+  const { part, signal } = opts;
+  const format = opts.soundOnly
+    ? ({ codec: 'wav', audioCodec: 'pcm-16', imageFormat: 'none' } as const)
+    : opts.transparent
+      ? ({ codec: 'prores', proResProfile: '4444', pixelFormat: 'yuva444p10le', imageFormat: 'png', muted: true } as const)
+      : ({ codec: 'h264', crf: opts.crf ?? 18, imageFormat: 'jpeg', jpegQuality: 92 } as const);
+  const inputProps: ShortProps = opts.soundOnly ? { ...props, soundOnly: true } : props;
+  await withBrowser(
+    opts.soundOnly ? '混音' : '合成影片',
+    VIDEO_STALL_MS,
+    async ({ url, browser, beat, cancelSignal, attempt }) => {
+      const composition = await selectComposition({ serveUrl: url, id: COMPOSITION, inputProps, puppeteerInstance: browser });
+      beat();
+      // 重試時先寫到另一個檔案再改名，避免被上一次（已取消）的收尾動到
+      const ext = extname(output);
+      const target = attempt === 0 ? output : `${output.slice(0, output.length - ext.length)}.retry${attempt}${ext}`;
+      // 瀏覽器凍結時 Remotion 仍會一直回報同樣的進度，要真的有新的影格算好／編碼好才算有進度
+      let lastKey = '';
+      await renderMedia({
+        serveUrl: url,
+        composition,
+        inputProps,
+        outputLocation: target,
+        ...format,
+        scale: opts.scale ?? 1,
+        ...(opts.concurrency && { concurrency: opts.concurrency }),
+        ...(part && {
+          frameRange: [part.from, part.to] as [number, number],
+          muted: true,
+          ffmpegOverride: ({ args }: { args: string[] }) => keyframesEvery(args, part.every),
+        }),
+        puppeteerInstance: browser,
+        cancelSignal,
+        onStart: () => beat(),
+        onDownload: () => () => beat(),
+        onProgress: ({ progress, renderedFrames, encodedFrames, stitchStage }) => {
+          const key = `${renderedFrames}/${encodedFrames}/${stitchStage}`;
+          if (key !== lastKey) {
+            lastKey = key;
+            beat();
+          }
+          opts.onProgress?.(progress);
+        },
+      });
+      if (target !== output) renameSync(target, output);
+    },
+    signal,
+  );
+}
+
+/** 在壓縮影像的那一道 ffmpeg 加上固定間隔的關鍵影格（IDR）；其他道（接聲音、直接複製）不動 */
+export function keyframesEvery(args: string[], every: number): string[] {
+  const at = args.indexOf('libx264');
+  if (at < 0) return args;
+  return [...args.slice(0, at + 1), '-force_key_frames', `expr:eq(mod(n,${every}),0)`, '-forced-idr', '1', ...args.slice(at + 1)];
 }

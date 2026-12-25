@@ -893,7 +893,7 @@ export function JobList({ jobs }: { jobs: JobView[] }) {
         <li key={j.id} className={j.status}>
           <div className="job-head">
             <span>{j.label}</span>
-            <small>{j.status === 'running' ? `${Math.round(j.progress * 100)}%` : j.status === 'queued' ? '排隊中' : j.status === 'done' ? '完成' : '失敗'}</small>
+            <small>{j.status === 'running' ? `${Math.round(j.progress * 100)}%` : j.status === 'queued' ? '排隊中' : j.status === 'done' ? '完成' : j.status === 'canceled' ? '已取消' : '失敗'}</small>
           </div>
           {(j.status === 'running' || j.status === 'queued') && (
             <div className="progress">

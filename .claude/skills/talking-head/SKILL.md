@@ -61,7 +61,7 @@ argument-hint: <題目，或真人錄影的路徑>
 5. 配樂：`library` 找輕快流行、律動嘻哈、科技感的曲子，跟最近 3 支不同；`music` 選段落。
 6. 音效：`node kit/talk-sfx.mjs <單集> <成片專案>` 先看計畫，沒問題加 `--apply`（它讀音效事件表、交給 studio 的 `sfx_auto` cues）；字幕演法的音效另外用 `sfx_auto` 帶 `kinds: ["act"]`。結果、重點時刻再手動補「叮」（成功）或上升音。
 7. 結尾 CTA 關鍵字：`project_settings` 的 `brand.cta.keyword`；logo 音會自動帶。片尾是品牌固定的那一款（DESIGN.md 14.17），不要改樣子。
-8. `render` full → 複製到 `<單集>/publish/final.mp4`、`final-clean.mp4`。
+8. `render` full → 複製到 `<單集>/publish/final.mp4`。使用者要無配樂版才加 `clean: true`，複製到 `final-clean.mp4`。修改後再輸出只會重算有變的片段（DESIGN.md 14.18）。
 
 ## 6. 自動品檢
 

@@ -136,7 +136,7 @@ audio:
     gain_db: { hook: -3, title: -3, pop: -3, tap: -11 }   # 各事件的音量（品牌音效包的檔案峰值都是 -6 dBFS、配音峰值約 0）：標點音比人聲低約 9 dB、點擊低約 17 dB（brand/motion.yaml 的 sfx_roles）
     gain_jitter_db: 1.5      # 非招牌音每次音量隨機 ±1.5 dB（同一份計畫結果固定）
     max_per_minute: 6        # 裝飾性音效的上限（點擊不算）
-  clean_version: true        # 有 BGM 時，另外輸出一份不含 BGM 的乾淨版
+  clean_version: false       # true：有 BGM 時，每次都另外輸出一份不含 BGM 的乾淨版。平常要用再做（render 的 clean，或編輯台的開關）
 
 sfx_palette:                 # 音效調色盤：組合技用 @palette.xxx 指向這裡，換風格包就換一組音效
   emphasis: [lib:sfx/boom.wav, lib:sfx/pop.wav]     # 多個會輪流用，避免每次都一樣

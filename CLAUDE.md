@@ -10,6 +10,7 @@
 - 旁白用 AI 配音（示範片模板；真人出鏡模板用出鏡的人現場收音，見 DESIGN.md 14.6）：Google Gemini 語音 Aoede，設定在 `voice-cloud/brand-voice.json`。用 `uv run --project media-ai python voice-cloud/narrate.py <稿子.json> <輸出資料夾>` 產生，每句會自動轉錄檢查、不清楚就重做；沒達標的句子請使用者聽。只有旁白文字會送到 Google。macOS 內建語音只做草稿，不可用在發布的影片。
 - 稿子要像跟一個人講話，不是念稿：直接叫對方（例如「老闆」），用短句和台灣口語（例如「小撇步」），加上反應和語氣（「來」「好」、嘆氣 `[sigh]`）；每句給情緒指示（`mood`）。成片要 30 秒以上（旁白 26–36 秒，加 4.5 秒 logo 結尾），把功能講仔細：選題卡列的每個重點功能都要有一句旁白、畫面上真的做出來。節奏還是要快：第一句就丟痛點當 hook（前五秒會被滑走），每句短，轉場要短。
 - 每支都要墊配樂和音效，乾的 AI 人聲最容易被聽出來：配樂用 `music` 放（說話時會自動壓低）；畫面轉場配「咻」，點按鈕配輕的點擊音，和點擊波紋同步（`sfx_auto` 帶 `taps`，同用途的音輪流用）。音效規則在 `brand/motion.yaml` 的 `sfx_*`，素材要記用途和永久授權（`kit/README.md`「品牌設計系統」），合成的測試音（標籤「不可發布」）不用在發布的影片。配樂從 Pixabay 挑：沒有標示「Content ID Registered」、也不是 AI 做的曲子。下載前先問使用者，匯入素材庫時記下授權和網址。素材庫裡程式合成的測試音樂（標籤「不可發布」）不要用在發布的影片。素材庫的配樂用情境標籤分類（輕快流行、律動嘻哈、科技感），依影片調性挑，連續幾支不要用同一首。使用者喜歡有活力的流行、帶爵士味的嘻哈、科技感；不要烏克麗麗、卡通搞笑、lofi、木吉他這類可愛或放鬆的曲子。
+- 無配樂版（乾淨版）使用者說要才做（`render` 帶 `clean: true`），平常不做（使用者 2026-12-25 決定）。審片通過、交片之前先用 `render` 的 `ahead: true` 在背景輸出成品；小修改再輸出只會重算有變的片段（DESIGN.md 14.18）。
 - 每支片都要寫發布文案（單集的 `caption.md`：Reels、Threads、TikTok、置頂留言、私訊回覆），每篇都要把選題卡的 `search_keywords` 埋進句子裡（主關鍵字放前兩行），規則在 `brand/caption.md`，檢查用 `kit/lint_caption.py`。
 - 每支片都要有一張 Reels 首圖（縮圖）：寫單集的 `cover.json`，用 `node kit/render-cover.mjs` 套固定模板 `kit/cover/cover.html`，輸出 `publish/cover.png`。版面是主關鍵字小標＋兩行標題＋「以前 vs 現在」（痛點動畫一格 vs 真的系統畫面一格）＋logo，規則在 `brand/cover.md`。風格包有寫 `cover:` 的客戶品牌，一律用風格包指定的首圖版型（`brand/cover.md`「客戶品牌」）。
 - 功能介紹影片不能只帶功能介面：開頭講痛點的地方要用示意動畫把情境演出來（紙本、Excel、LINE 群組這類「以前的做法」，用品牌色的動態圖像），講到解法才切到真的系統畫面。示意動畫只畫情境，不畫假的產品介面。「以前的做法」要照客戶真的在用的方式（例如報價單是 Excel、PDF 傳 LINE，不是印出來），不確定就問使用者。
@@ -62,6 +63,7 @@
 - 編輯台在 `studio/web/`，改完要 `npm run build:web`。
 - 字幕與畫面合成在 `studio/src/remotion/`（Remotion）；改了要重啟服務才會重新打包。
 - MCP 煙霧測試：`cd studio && npx tsx test/mcp-smoke.ts <專案 id>`；呼叫單一工具：`npx tsx test/mcp-call.ts <工具> '<JSON>'`。新增的 MCP 工具要開新的 Claude 工作階段才看得到。
+- 改了輸出流程（`studio/src/server/parts.ts`、`remotion.ts`、`src/model/picture-keys.ts`、`src/media/ffmpeg.ts`）後跑 `cd studio && npx tsx test/frame-accuracy.ts` 和 `test/remotion-recover.ts`，再拿真的專案用 `test/parts-check.ts` 比對「沿用片段」和「整支重算」。`ShortProps` 加新欄位時不用處理也安全（會整支重畫）；只影響某段時間的欄位才要到 `picture-keys.ts` 加上它的時間範圍。
 - 額度紀錄：`cd studio && npm run usage`。
 - 參考影片分析結果在 `references/<檔名>/`（report.md、report.json、sheet.jpg）。
 - 節拍偵測：`uv run --project media-ai python -m media_ai.beats <音樂檔>`（在 media-ai/ 裡執行）；結果快取在 `studio/.cache/beats/`。

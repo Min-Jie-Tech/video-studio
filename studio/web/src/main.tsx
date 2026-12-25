@@ -318,7 +318,7 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
   const [shortProps, setShortProps] = useState<ShortProps | null>(null);
   const [tracks, setTracks] = useState<UiTracks | null>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
-  const [clean, setClean] = useState(true);
+  const [clean, setClean] = useState(false);
   const [history, setHistory] = useState({ undo: 0, redo: 0 });
   const [transcripts, setTranscripts] = useState<UiTranscript[]>([]);
   const [jobs, setJobs] = useState<Record<string, JobView>>({});

@@ -2,8 +2,9 @@
 // 成片是兩段式：ffmpeg 剪接（renderSegments）→ Remotion 用 OffthreadVideo 讀剪接檔、疊字幕特效。
 // Remotion 依「格數 ÷ fps」秒去剪接檔裡找畫面，剪接檔的時間戳記沒有剛好落在 1/fps 格線上就會拿到前一格
 // （2026-12-01：中間檔用 mkv，時間戳記被進位到毫秒，成片每 3 格重複 1 格，見 DESIGN.md 決策紀錄 2026-12-01）。
-// 改了 src/media/ffmpeg.ts 的 renderSegments、升級 Remotion 或 ffmpeg 後跑：cd studio && npx tsx test/frame-accuracy.ts
-import { createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs';
+// 改了 src/media/ffmpeg.ts 的 renderSegments、src/server/parts.ts，或升級 Remotion、ffmpeg 後跑：cd studio && npx tsx test/frame-accuracy.ts
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -78,6 +79,40 @@ for (const quality of ['full', 'preview'] as const) {
     r.mismatches === 0,
     r.mismatches ? `${r.mismatches}/${want.length} 格不對、重複格 ${r.repeats}，出錯的格：${r.wrong.map((w) => `第 ${w.at} 格拿到素材 ${w.got}（應為 ${w.want}）`).join('、')}` : '',
   );
+}
+
+// 只重算有變的片段（src/server/parts.ts）：切段、沿用、補畫、接起來之後，每一格還是對的；接錯了抽查要抓得到
+{
+  const { checkReused, drawPicture, joinParts } = await import('../src/server/parts.ts');
+  const total = want.length;
+  const job = {
+    props: { ...DEFAULT_PROPS, fps, width, height, durationInFrames: total, video: { kind: 'baked' as const, src: `${base}/cut-full.mp4` } },
+    main: [{ from: 0, frames: total, data: 'cut-full' }],
+    also: null,
+    dir: join(dir, 'parts-test'),
+    scale: 1,
+    crf: 12,
+    signal: new AbortController().signal,
+  };
+  const wav = join(dir, 'silence.wav');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', String(total / fps), wav]);
+  const join1 = async (name: string) => {
+    const drawn = await drawPicture(job);
+    const out = join(dir, `${name}.mov`);
+    await joinParts(drawn.files, wav, job.props, out);
+    return { drawn, out, wrong: compareFrames(readFrameIndices(out), want).mismatches };
+  };
+  const first = await join1('first');
+  report('分段畫、接起來，逐格對到素材', first.wrong === 0 && first.drawn.frames === total, `重畫 ${first.drawn.frames} 格，${first.wrong} 格不對`);
+  rmSync(first.drawn.files[1]!);
+  const again = await join1('again');
+  report('少了中間一段，只補畫那一段', again.wrong === 0 && again.drawn.frames === 60, `重畫 ${again.drawn.frames} 格，${again.wrong} 格不對`);
+  const seen = await checkReused(job, again.drawn, again.out);
+  report('抽查沿用的畫面', seen.frames.length > 0, `看了第 ${seen.frames.join('、')} 格，最多差 ${seen.worst.toFixed(2)}`);
+  copyFileSync(again.drawn.files[1]!, again.drawn.files[0]!);
+  const wrongPart = await join1('wrong');
+  const caught = await checkReused(job, wrongPart.drawn, wrongPart.out).then(() => '', (e: Error) => e.message);
+  report('沿用到錯的片段，抽查抓得到', caught.includes('不一樣'), caught);
 }
 
 server.close();

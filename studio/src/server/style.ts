@@ -458,7 +458,7 @@ export function brandFrom(style: Record<string, unknown>, glossary: Record<strin
         gainJitterDb: numOrUndef(sfxAuto.gain_jitter_db) ?? 0,
         maxPerMinute: numOrUndef(sfxAuto.max_per_minute) ?? 6,
       },
-      cleanVersion: au.clean_version !== false,
+      cleanVersion: au.clean_version === true,
     },
     voice: { voice: str(voiceCfg.voice, 'Meijia'), rate: numOrUndef(voiceCfg.rate) ?? 190 },
     recipes: (style.recipes ?? {}) as Record<string, Recipe>,

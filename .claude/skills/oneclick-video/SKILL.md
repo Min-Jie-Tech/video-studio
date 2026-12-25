@@ -105,7 +105,7 @@ argument-hint: <題目> 或 <episodes/單集資料夾>
    - 結尾的 logo 音會自動帶（`brand_kit.outro.sound`），不用自己放。片尾是品牌固定的那一款（DESIGN.md 14.17），只換留言關鍵字。
    - 音效規則（`brand/motion.yaml` 的 `sfx_*`）：一個聲音一個意思；點擊音最多比畫面早 1 格、晚 2 格；功能音比人聲低 15–20 dB、標點音低 6–10 dB；同一個剪接點最多兩個音效。素材庫只有標了「不可發布」的合成測試音時，品檢會給 warn（品牌音效包做好前，寫進 `qa/waivers.yaml` 放行）。
 7. 結尾 CTA 關鍵字：`project_settings` 的 `brand.cta.keyword`＝`brief.yaml` 的 `cta_keyword`。舊的 Claude 工作階段看不到這個參數的話，用 `cd studio && npx tsx test/mcp-call.ts project_settings '{"project":"<id>","brand":{"cta":{"keyword":"<關鍵字>"}}}'`。
-8. `render` full。成片和乾淨版複製到 `<單集>/publish/final.mp4`、`final-clean.mp4`；`kit episode set <單集> final=publish/final.mp4 studio=done`。
+8. `render` full。成片複製到 `<單集>/publish/final.mp4`；使用者要無配樂版才加 `clean: true`，複製到 `final-clean.mp4`。修改後再輸出只會重算有變的片段（DESIGN.md 14.18），小修改不用先出預覽版；`kit episode set <單集> final=publish/final.mp4 studio=done`。
 
 ## 7. 自動品檢
 
@@ -132,7 +132,6 @@ argument-hint: <題目> 或 <episodes/單集資料夾>
   - 文案 `caption.md`（使用者核准後 `kit episode set <單集> caption=done`）
   - 首圖 `publish/cover.png`（SendUserFile；使用者核准後 `kit episode set <單集> cover=done`）
   - `qa/review.md` 的重點和「給使用者審片時的提醒」
-  - 乾淨版的位置
 - 使用者要改：回到對應階段改，改完重跑 7、8。使用者改了很多，結束後建議 `/retro`，把規律寫進 `brand/lessons.md`；要動到模板的，提出來讓使用者決定。
 - 發布：FB、IG、Threads 由使用者在影片頁的「自動發布」按（docs/PUBLISHING.md）。**Claude 不自己發文**：不按那個按鈕、不呼叫發布 API、不跑 `npm run publish-video -- … --go`。TikTok 是送到草稿匣（使用者在 App 裡按發布），發完在影片頁勾。
 - 使用者核准：`kit episode set <單集> publish=done`。發布時提醒使用者：

@@ -57,7 +57,7 @@ Claude 會給你成片和 `qa/review.md` 的重點，抽圖看不出來的東西
 
 編輯台 http://localhost:7788 首頁的「影片」分頁：每支片一張卡片（首圖、狀態、發了哪些平台）。點進去是那支片的頁面：
 
-- 成片可以直接播、下載（還有不含配樂的乾淨版）。
+- 成片可以直接播、下載（有做不含配樂的乾淨版時，旁邊也有下載）。
 - 首圖可以下載、看裁切範圍。
 - 文案五段，每段有「複製」。
 - 審片結果和要你特別聽、看的地方。
@@ -79,7 +79,7 @@ Claude 會給你成片和 `qa/review.md` 的重點，抽圖看不出來的東西
 - 置頂留言用 `caption.md` 的「置頂留言」。
 - 有人留言關鍵字，就用 `caption.md` 的「私訊回覆」私訊他 LINE 官方帳號，CTA 漏斗才接得起來。
 - 第一次發 Threads 時，看一下動態牆的預覽有沒有被裁到。
-- 想在 IG 改用平台內建的音樂，就用 `publish/final-clean.mp4`（不含配樂的乾淨版）。
+- 想在 IG 改用平台內建的音樂，跟 Claude 說「要無配樂版」，會多一份 `publish/final-clean.mp4`。平常不做，省時間。
 
 ## 檔案在哪裡
 
@@ -93,7 +93,7 @@ Claude 會給你成片和 `qa/review.md` 的重點，抽圖看不出來的東西
 | `pain/` | 痛點動畫 |
 | `shots.json` | 畫面合成設定 |
 | `qa/report.md`、`qa/review.md` | 自動品檢、審片報告 |
-| `publish/final.mp4`、`final-clean.mp4` | 成片、乾淨版 |
+| `publish/final.mp4`（`final-clean.mp4`） | 成片（無配樂版，有要求才有） |
 | `brand/quality.yaml` | 品質規格 |
 | `kit/README.md` | 模板規則（背景、版面、鏡頭、安全區） |
 | `docs/SETUP.md` | 新電腦安裝 |

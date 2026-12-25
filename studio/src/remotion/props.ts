@@ -225,6 +225,8 @@ export type ShortProps = {
   beats?: { frame: number; pos: number }[];
   /** 跟著拍子的特效（推近彈一下、閃白、震動） */
   beatHits?: { frame: number; kind: 'pulse' | 'flash' | 'shake'; amount: number }[];
+  /** 只算聲音：不畫任何畫面，也不用等影片解碼（混音用，見 server/parts.ts） */
+  soundOnly?: boolean;
   /** 編輯台用（合成不使用）：這個專案的安全區、版面問題 */
   safeZone?: SafeZone;
   layoutIssues?: LayoutIssue[];

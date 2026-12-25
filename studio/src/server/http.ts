@@ -65,6 +65,9 @@ function sendFile(req: IncomingMessage, res: ServerResponse, path: string) {
   if (!existsSync(path)) return json(res, 404, { error: `找不到檔案 ${basename(path)}` });
   const size = statSync(path).size;
   const type = MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
+  // 片段快取用（parts.ts）：檔案換過內容，用到它的片段就要重畫
+  res.setHeader('x-file-stamp', `${size}-${Math.round(statSync(path).mtimeMs)}`);
+  if (req.method === 'HEAD') return res.writeHead(200, { 'content-type': type, 'content-length': size }).end();
   const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? '');
   if (range) {
     const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
@@ -274,6 +277,7 @@ export function startServer(studio: Studio) {
       await studio.render(params.id!, body.quality === 'full' ? 'full' : 'preview', {
         clean: typeof body.clean === 'boolean' ? body.clean : undefined,
         overrideLicense: body.overrideLicense === true,
+        ahead: body.ahead === true,
       }),
       body.wait_ms,
     ),

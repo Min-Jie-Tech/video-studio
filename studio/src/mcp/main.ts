@@ -68,6 +68,7 @@ const project = z.string().describe('專案 id');
 function jobText(j: JobView): string {
   if (j.status === 'done') return [j.result?.summary ?? `${j.label}：完成`, j.result?.url ? `檔案：${j.result.url}` : ''].filter(Boolean).join('\n');
   if (j.status === 'error') return `${j.label} 失敗：${j.error}`;
+  if (j.status === 'canceled') return `${j.label}：已取消（${j.message}）`;
   return `${j.label}：${j.message}（${Math.round(j.progress * 100)}%）。還在執行，稍後用 job_status 查詢 job=${j.id}`;
 }
 
@@ -833,17 +834,20 @@ tool(
 
 tool(
   'render',
-  '輸出影片（響度統一到 -14 LUFS）。preview：快速低解析度；full：成品（會先檢查素材授權）。有 BGM 時預設另外輸出不含 BGM 的乾淨版（clean: false 可關閉）',
+  '輸出影片（響度統一到 -14 LUFS）。preview：快速低解析度；full：成品（會先檢查素材授權）。clean: true 另外輸出不含 BGM 的乾淨版（使用者說要才做）。' +
+    '只重算有變的片段，小修改再輸出很快。ahead: true：審片通過後先在背景輸出成品，專案一改就自動取消；使用者說可以了，再用一般的 full 輸出接手',
   {
     project,
     quality: z.enum(['preview', 'full']).optional(),
     clean: z.boolean().optional(),
+    ahead: z.boolean().optional(),
     override_license: z.boolean().optional().describe('授權檢查沒過時仍輸出；只有使用者明確同意才可以用'),
   },
   async (a) => {
     const j = await api<JobView>('POST', `/api/projects/${enc(a.project)}/render`, {
       quality: a.quality ?? 'preview',
       clean: a.clean,
+      ahead: a.ahead,
       overrideLicense: a.override_license,
       wait_ms: WAIT_MS,
     });

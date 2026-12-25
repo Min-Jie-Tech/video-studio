@@ -13,7 +13,7 @@ export interface JobView {
   type: 'import' | 'transcribe' | 'render' | 'grade' | 'track' | 'analyze' | 'beats' | 'captions';
   project: string;
   label: string;
-  status: 'queued' | 'running' | 'done' | 'error';
+  status: 'queued' | 'running' | 'done' | 'error' | 'canceled';
   progress: number;
   message: string;
   result?: { summary?: string; url?: string; media?: string; cleanUrl?: string };
