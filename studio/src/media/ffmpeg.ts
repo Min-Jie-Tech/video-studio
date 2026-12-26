@@ -98,13 +98,19 @@ export function timeProgress(onSeconds: (s: number) => void) {
   };
 }
 
+/**
+ * 手機錄的影片，聲音軌常常比畫面晚 0.1–0.8 秒才開始；ffmpeg 轉檔時預設會丟掉開頭這段空白，聲音就整段提早。
+ * 解碼聲音時補回開頭（和中間缺掉的）空白，第幾個取樣才等於素材的第幾秒（2026-12-26：字幕和剪接點整支早 0.77 秒）。
+ */
+const keepTime = (rate: number) => `aresample=${rate}:async=1:first_pts=0`;
+
 const PROXY_BOX = 1280;
 
 /** 編輯用代理檔：固定影格率（處理手機的可變影格率）、長邊 1280、每 15 格一個關鍵影格方便拖動 */
 export async function makeProxy(src: string, dst: string, fps: number, hasAudio: boolean, onSeconds?: (s: number) => void) {
   const vf = `fps=${fps},scale=w=${PROXY_BOX}:h=${PROXY_BOX}:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p`;
   const common = ['-y', '-hide_banner', '-i', src, '-map', '0:v:0', ...(hasAudio ? ['-map', '0:a:0'] : []), '-vf', vf];
-  const audio = hasAudio ? ['-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2'] : [];
+  const audio = hasAudio ? ['-af', keepTime(48000), '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2'] : [];
   const tail = ['-movflags', '+faststart', dst];
   const onStderr = onSeconds ? timeProgress(onSeconds) : undefined;
   try {
@@ -116,9 +122,26 @@ export async function makeProxy(src: string, dst: string, fps: number, hasAudio:
   }
 }
 
+/** 照播放時間解碼成單聲道 PCM（量每個字的音量用）：第幾個取樣就是素材的第幾秒 */
+export async function timedPcm(src: string, rate: number): Promise<Int16Array> {
+  const child = spawn('ffmpeg', ['-v', 'error', '-i', src, '-map', '0:a:0', '-vn', '-af', keepTime(rate), '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-1500)));
+  const chunks: Buffer[] = [];
+  child.stdout.on('data', (d: Buffer) => chunks.push(d));
+  const code = await new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
+  if (code !== 0) throw new Error(`ffmpeg 失敗（代碼 ${code}）：${stderr.trim()}`);
+  const all = Buffer.concat(chunks);
+  // 複製一份：Int16Array 的起點要是偶數位元組
+  return new Int16Array(new Uint8Array(all.subarray(0, all.length - (all.length % 2))).buffer);
+}
+
 /** 轉錄用音訊：16kHz 單聲道 wav */
 export async function extractAudio(src: string, dst: string) {
-  await run('ffmpeg', ['-y', '-hide_banner', '-i', src, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', dst]);
+  await run('ffmpeg', ['-y', '-hide_banner', '-i', src, '-map', '0:a:0', '-vn', '-af', keepTime(16000), '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', dst]);
 }
 
 /**
@@ -345,7 +368,7 @@ export async function renderSegments(spec: RenderSpec) {
     const only = s.channel && (s.channel === 'left' ? 'c0' : 'c1');
     const af = [
       ...(only ? [`pan=stereo|c0=${only}|c1=${only}`] : []),
-      'aresample=48000',
+      keepTime(48000),
       ...atempoChain(speed),
       `atrim=0:${dur.toFixed(5)}`,
       'asetpts=PTS-STARTPTS',

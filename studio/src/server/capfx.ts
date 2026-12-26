@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cutPerson, savedPerson } from '../../../kit/person.mjs';
+import { timedPcm } from '../media/ffmpeg.ts';
 import { DEFAULT_LIMITS, type FxColors, type FxPlan, guessTone, HAND_FONT, isBright, placeBehind, planFx, TONE_ALERT, TONE_FONTS, TONES, type ToneId } from '../model/capfx.ts';
 import type { CaptionPage, FxTrack } from '../model/captions.ts';
 import { captionSettings } from '../model/captions.ts';
@@ -196,10 +197,7 @@ export function savedLoudness(id: string, t: Transcript): Record<string, number>
 /** 每個字的音量和整段平均差幾個標準差（一段聲音只解碼一次） */
 export async function measureLoudness(id: string, t: Transcript, source: string): Promise<void> {
   const RATE = 8000;
-  const pcm = await new Promise<Buffer>((done, fail) =>
-    execFile('ffmpeg', ['-v', 'error', '-i', source, '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'], { encoding: 'buffer', maxBuffer: 1 << 30 }, (err, out) => (err ? fail(err) : done(out))),
-  );
-  const s = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.length / 2));
+  const s = await timedPcm(source, RATE);
   const db = t.words.map((w) => {
     let sum = 0;
     const a = Math.floor(w.start * RATE);
