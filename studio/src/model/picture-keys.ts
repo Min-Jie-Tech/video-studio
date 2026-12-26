@@ -11,8 +11,11 @@ export const PART_FRAMES = 60;
 /** 每樣東西的時間範圍前後多抓幾格 */
 export const MARGIN = 15;
 
-/** 主軌剪好的片段：from 是時間軸影格，data 是剪接時真正用到的設定（素材、起點、速度、調色、裁切） */
-export type MainClip = { from: number; frames: number; data: unknown };
+/**
+ * 主軌剪好的片段：from 是時間軸影格，data 是剪接時真正用到的設定（素材、起點、速度、調色、裁切）。
+ * sound 是只影響聲音的設定（用哪個聲道），改了不用重畫畫面。
+ */
+export type MainClip = { from: number; frames: number; data: unknown; sound?: unknown };
 
 type Span = { a: number; b: number; data: unknown };
 
@@ -53,7 +56,7 @@ export function pictureParts(props: ShortProps, main: readonly MainClip[], size 
   const { pages: fxPages, chips, behind, issues: _fxIssues, ...fxLook } = fx ?? { pages: [], chips: [], behind: [], issues: [] };
   const all = [whole, captions ? captionLook : null, fx ? fxLook : null];
   const timed: Span[] = [
-    ...main.map((c) => ({ a: c.from, b: c.from + c.frames, data: ['main', c] })),
+    ...main.map(({ sound: _sound, ...c }) => ({ a: c.from, b: c.from + c.frames, data: ['main', c] })),
     ...spans('page', pages, byStartEnd),
     ...spans('fx', fxPages, byStartEnd),
     ...spans('chip', chips, byStartEnd),

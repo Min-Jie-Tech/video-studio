@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { extractAudio, frameJpeg, gradeFilter, loudnessReport, makeGradedProxy, makeProxy, measureLufs, normalizeLoudness, probe, renderSegments, run, tileJpegs } from '../media/ffmpeg.ts';
+import { extractAudio, frameJpeg, gradeFilter, loudnessReport, makeGradedProxy, makeProxy, measureChannels, measureLufs, normalizeLoudness, probe, renderSegments, run, tileJpegs } from '../media/ffmpeg.ts';
 import { applyOp } from '../model/dispatch.ts';
 import { FUNCTIONAL_ROLES, pickSfxVariants, planAutoSfx, type SfxCandidate, type SfxEvent } from '../model/sfx.ts';
 import { buildCaptionPages, type CaptionPage, captionLines, captionSettings } from '../model/captions.ts';
 import { type BakedText, bakedText, coversAll, mediaIdOf, type TextScan } from '../model/baked.ts';
 import { ACTS, type CaptionAct, fxCues, settlePage } from '../model/capfx.ts';
+import { centeredGainDb, channelNote, mainChannel } from '../model/channels.ts';
 import { avoidY, cropLeft, cropXExpr, type ReframeKeys, reframeKeys, type TrackData, visibleFraction, xAt } from '../model/reframe.ts';
 import { buildPops, buildTransitions, computeFraming, effectLines, effectSettings } from '../model/effects.ts';
 import { layersOf, mainAudioOf, naturalFrames, resolveAnchor, resolveItems, speechSpans, trackLines } from '../model/tracks.ts';
@@ -1255,7 +1256,8 @@ export class Studio {
           q.media[m!.id]!.lufs = measured;
         });
       }
-      values.push(v);
+      // 輸出時會把大聲的聲道放到兩邊的素材，成片裡的人聲比原檔大
+      values.push(mainChannel(m!, p.settings) ? v + centeredGainDb(m!.channels!.diffDb) : v);
     }
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
@@ -1420,12 +1422,20 @@ export class Studio {
       try {
         update({ message: '產生編輯用代理檔', progress: 0.02 });
         const proxy = join(work(id, 'proxy'), `${mediaId}.mp4`);
-        await Promise.all([
+        const [gap] = await Promise.all([
+          // 量不到就當作平均，不擋匯入
+          info.audioChannels === 2
+            ? measureChannels(path).catch((err: unknown) => {
+                console.error(`量不到 ${mediaId} 的左右聲道：`, errText(err));
+                return null;
+              })
+            : null,
           makeProxy(path, proxy, project.fps, info.hasAudio, (s) => update({ progress: Math.min(0.98, s / info.duration) })),
           info.hasAudio ? extractAudio(path, join(work(id, 'audio'), `${mediaId}.wav`)) : Promise.resolve(),
         ]);
         await this.store.meta(id, 'media_ready', `素材 ${mediaId} 就緒`, (p) => {
           p.media[mediaId]!.status = 'ready';
+          if (gap) p.media[mediaId]!.channels = gap;
         });
         if (append) await this.store.edit(id, by, 'append_media', (p) => appendMedia(p, mediaId, by));
         this.ensureGradedProxies(id);
@@ -1443,9 +1453,10 @@ export class Studio {
         orientation(m.width, m.height) !== orientation(p.width, p.height)
           ? `；素材是${orientation(m.width, m.height)}，輸出時會${p.settings.fit === 'fill' ? '裁切填滿' : '補黑邊'}成${orientation(p.width, p.height)}`
           : '';
+      const sound = channelNote(m, p.settings);
       return {
         media: mediaId,
-        summary: `${mediaId} ${m.name}：${fmtTime(m.durationFrames / p.fps)}，${m.width}×${m.height}${note}`,
+        summary: `${mediaId} ${m.name}：${fmtTime(m.durationFrames / p.fps)}，${m.width}×${m.height}${note}${sound ? `\n⚠ ${sound}` : ''}`,
       };
     });
   }
@@ -1644,9 +1655,11 @@ export class Studio {
       const gradeNow = this.gradeOf(snap);
       const segments = layout(snap).map((c) => {
         const m = snap.media[c.media]!;
+        const channel = mainChannel(m, snap.settings);
         return {
           src: preview ? proxyPath(id, c.media) : m.path,
           hasAudio: m.hasAudio,
+          ...(channel && { channel }),
           start: c.in / snap.fps,
           frames: c.end - c.start,
           speed: c.speed,
@@ -1741,7 +1754,8 @@ export class Studio {
       const mainClips = segments.map((s) => {
         const from = at;
         at += s.frames;
-        return { from, frames: s.frames, data: { ...s, file: fileStamp(s.src) } };
+        const { channel, ...picture } = s;
+        return { from, frames: s.frames, data: { ...picture, file: fileStamp(s.src) }, ...(channel && { sound: channel }) };
       });
       const { segments: _segments, ...size } = spec;
       const partsJob = (muteBgm: boolean): PartsJob => ({
@@ -1969,6 +1983,8 @@ export class Studio {
           : { none: '未轉錄', running: '轉錄中', error: '轉錄失敗', ready: '已轉錄' }[m.transcript];
       const st = { importing: '匯入中', ready: '就緒', error: `匯入失敗：${m.error ?? ''}` }[m.status];
       lines.push(`  ${m.id} ${m.name}｜${fmtTime(m.durationFrames / p.fps)}｜${m.width}×${m.height} ${orientation(m.width, m.height)}｜${st}｜${tr}`);
+      const sound = channelNote(m, p.settings);
+      if (sound) lines.push(`    ⚠ ${sound}`);
     }
     const recent = this.store.log(id, 0, 5).filter((e) => e.by !== 'system');
     if (recent.length) {

@@ -2,6 +2,8 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type ChannelWindow, channelWindows, judgeChannels } from '../model/channels.ts';
+import type { ChannelGap } from '../model/types.ts';
 
 export interface RunOptions {
   onStderr?: (chunk: string) => void;
@@ -40,6 +42,8 @@ export interface ProbeResult {
   height: number;
   hasVideo: boolean;
   hasAudio: boolean;
+  /** 第一條音軌有幾個聲道；沒有聲音是 0 */
+  audioChannels: number;
   videoCodec?: string;
 }
 
@@ -58,6 +62,7 @@ export async function probe(path: string): Promise<ProbeResult> {
       codec_name?: string;
       width?: number;
       height?: number;
+      channels?: number;
       avg_frame_rate?: string;
       r_frame_rate?: string;
       duration?: string;
@@ -79,6 +84,7 @@ export async function probe(path: string): Promise<ProbeResult> {
     height: swap ? w : h,
     hasVideo: Boolean(v),
     hasAudio: Boolean(a),
+    audioChannels: a?.channels ?? 0,
     videoCodec: v?.codec_name,
   };
 }
@@ -143,6 +149,34 @@ export async function measureLufs(file: string): Promise<number | null> {
   return Number.isFinite(v) && v > -69 ? v : null;
 }
 
+/** 量左右聲道差多少（第一條音軌，要是雙聲道）；差不多就回傳 null。邊解碼邊算，長片也不佔記憶體 */
+export async function measureChannels(file: string): Promise<ChannelGap | null> {
+  const rate = 16_000;
+  const size = rate / 4;
+  const child = spawn('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-vn', '-ar', String(rate), '-f', 's16le', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-1500)));
+  const ended = new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
+  const windows: ChannelWindow[] = [];
+  const read = async () => {
+    const block = size * 4;
+    let rest = Buffer.alloc(0);
+    for await (const d of child.stdout as AsyncIterable<Buffer>) {
+      const buf = Buffer.concat([rest, d]);
+      const whole = buf.length - (buf.length % block);
+      // 複製一份：Int16Array 的起點要是偶數位元組
+      if (whole) windows.push(...channelWindows(new Int16Array(new Uint8Array(buf.subarray(0, whole)).buffer), size));
+      rest = buf.subarray(whole);
+    }
+  };
+  const [code] = await Promise.all([ended, read()]);
+  if (code !== 0) throw new Error(`ffmpeg 失敗（代碼 ${code}）：${stderr.trim()}`);
+  return judgeChannels(windows);
+}
+
 /** 把多張圖拼成一張總覽圖 */
 export async function tileJpegs(files: string[], cols: number, dst: string, workDir: string) {
   mkdirSync(workDir, { recursive: true });
@@ -166,6 +200,8 @@ export async function tileJpegs(files: string[], cols: number, dst: string, work
 export interface Segment {
   src: string;
   hasAudio: boolean;
+  /** 只用這一個聲道，放到左右兩邊（左右聲道不平均的素材，見 model/channels.ts） */
+  channel?: 'left' | 'right';
   /** 起點（秒） */
   start: number;
   /** 輸出的影格數（已考慮速度） */
@@ -306,7 +342,9 @@ export async function renderSegments(spec: RenderSpec) {
       'format=yuv420p',
     ].join(',');
     const f = Math.min(fade, dur / 4);
+    const only = s.channel && (s.channel === 'left' ? 'c0' : 'c1');
     const af = [
+      ...(only ? [`pan=stereo|c0=${only}|c1=${only}`] : []),
       'aresample=48000',
       ...atempoChain(speed),
       `atrim=0:${dur.toFixed(5)}`,

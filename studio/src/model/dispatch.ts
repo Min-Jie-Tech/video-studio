@@ -886,6 +886,10 @@ export function applyOp(p: Project, transcripts: readonly Transcript[], op: stri
         next.settings.avoidFaces = args.avoidFaces === true;
         changes.push(next.settings.avoidFaces ? '字幕避開人臉' : '字幕不避開人臉');
       }
+      if (args.balanceVoice !== undefined && (next.settings.balanceVoice ?? true) !== (args.balanceVoice === true)) {
+        next.settings.balanceVoice = args.balanceVoice === true;
+        changes.push(next.settings.balanceVoice ? '左右聲道不平均時自動置中' : '左右聲道維持原樣，不自動置中');
+      }
       if (args.platform !== undefined) {
         const v = args.platform === null ? undefined : String(args.platform);
         if (v !== undefined && !PLATFORMS.some(([k]) => k === v)) throw new OpError(`platform 只能是 ${PLATFORMS.map(([k]) => k).join('、')}`);

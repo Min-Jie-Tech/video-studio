@@ -242,7 +242,7 @@ tool(
 
 tool(
   'project_settings',
-  '修改節奏設定；fit：fill（裁切填滿，預設）／fit（補黑邊）；reframe：橫式素材轉直式 center（置中）／track（跟著人臉或主體）；avoid_faces：字幕壓到人臉時自動換高度；' +
+  '修改節奏設定；fit：fill（裁切填滿，預設）／fit（補黑邊）；reframe：橫式素材轉直式 center（置中）／track（跟著人臉或主體）；avoid_faces：字幕壓到人臉時自動換高度；balance_voice：左右聲道差太多的素材，輸出時主軌把大聲的那一邊放到兩邊（預設開）；' +
     'layout：框式版型（橫式素材、螢幕錄影、Podcast 常用：上標題、中畫面、下字幕；字幕和標題會自動移到框外），null＝全螢幕；' +
     'platform：要發的平台（決定安全區：一般貼文的介面遮擋；Threads 是動態牆裁成 4:5），all＝全部平台取聯集；brand：角落 logo、品牌結尾卡',
   {
@@ -253,6 +253,7 @@ tool(
     fit: z.enum(['fill', 'fit']).optional(),
     reframe: z.enum(['center', 'track']).optional(),
     avoid_faces: z.boolean().optional(),
+    balance_voice: z.boolean().optional(),
     commercial: z.boolean().optional().describe('營利頻道：輸出前擋下不可商用的素材'),
     platform: z.enum(['all', 'tiktok', 'instagram', 'facebook', 'threads', 'youtube']).nullable().optional(),
     layout: z
@@ -292,6 +293,7 @@ tool(
       fit: a.fit,
       reframe: a.reframe,
       avoidFaces: a.avoid_faces,
+      balanceVoice: a.balance_voice,
       commercial: a.commercial,
       layout: a.layout,
       platform: a.platform,

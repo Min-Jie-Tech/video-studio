@@ -60,6 +60,12 @@ describe('每段畫面的指紋', () => {
     edit(p);
     expect(JSON.stringify(soundParts(p, main()))).not.toBe(JSON.stringify(soundParts(base(), main())));
   });
+  it('主軌只換聲道：畫面不用重畫，聲音要重算', () => {
+    expect(diff((_, m) => (m[0]!.sound = 'left'))).toEqual([]);
+    const m = main();
+    m[0]!.sound = 'left';
+    expect(JSON.stringify(soundParts(base(), m))).not.toBe(JSON.stringify(soundParts(base(), main())));
+  });
   it('改字幕的字不會動到聲音', () => {
     const p = base();
     p.captions!.pages[0]!.words[0]!.text = '改';

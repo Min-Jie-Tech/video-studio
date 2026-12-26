@@ -629,6 +629,9 @@ export function LookPanel({
           </select>
         </label>
         <Switch label="字幕避開人臉" hint="字幕會壓到臉時自動換高度" checked={project.settings.avoidFaces !== false} onChange={(v) => onSettings({ avoidFaces: v })} />
+        {Object.values(project.media).some((m) => m.channels && !m.channels.stereo) && (
+          <Switch label="左右聲道自動置中" hint="有素材的聲音偏一邊：輸出時把大聲的那一邊放到左右兩邊（這裡播放的還是原本的聲音）" checked={project.settings.balanceVoice !== false} onChange={(v) => onSettings({ balanceVoice: v })} />
+        )}
       </Section>
       <Section
         title="調色"

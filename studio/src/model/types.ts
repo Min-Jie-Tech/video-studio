@@ -9,6 +9,15 @@ export type Author = 'you' | 'claude' | 'system';
 export type MediaStatus = 'importing' | 'ready' | 'error';
 export type TranscriptStatus = 'none' | 'running' | 'ready' | 'error';
 
+/** 左右聲道差太多（channels.ts 判斷） */
+export interface ChannelGap {
+  louder: 'left' | 'right';
+  /** 大聲的那一邊比另一邊大多少 dB */
+  diffDb: number;
+  /** 左右內容不同（真的立體聲、兩支麥克風分開收）：輸出時不處理 */
+  stereo?: true;
+}
+
 export interface Media {
   id: string;
   /** 原始素材的絕對路徑（唯讀，不複製、不修改） */
@@ -26,6 +35,8 @@ export interface Media {
   tracked?: TranscriptStatus;
   /** 音訊整合響度（LUFS）：背景音樂依人聲大小自動調音量用 */
   lufs?: number;
+  /** 左右聲道差 3 dB 以上才有，匯入時量；以前匯入的素材沒有，維持原樣 */
+  channels?: ChannelGap;
   error?: string;
 }
 
@@ -59,6 +70,8 @@ export interface Settings {
   reframe?: 'center' | 'track';
   /** 字幕壓到人臉時自動換高度（預設開啟） */
   avoidFaces?: boolean;
+  /** 左右聲道不平均的素材，輸出時主軌把大聲的那一邊放到左右兩邊（預設開啟） */
+  balanceVoice?: boolean;
   /** 營利頻道：輸出成品前檢查素材授權（不可商用或未記錄就擋下） */
   commercial?: boolean;
   /** 框式版型：畫面放在一個框裡（上標題、下字幕）；沒有就是全螢幕（依 fit 裁切或補黑邊） */
