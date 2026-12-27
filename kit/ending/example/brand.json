@@ -1,0 +1,15 @@
+{
+ "name": "月光麵包",
+ "industry": "food",
+ "say": "每天現烤，賣完就沒了",
+ "ask": {
+  "big": "@moonbread",
+  "small": "加 LINE 留一份",
+  "line": true
+ },
+ "colors": {
+  "main": "#C6392C",
+  "ink": "#7B231B",
+  "accent": "#F2B544"
+ }
+}

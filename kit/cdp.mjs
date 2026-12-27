@@ -1,11 +1,13 @@
 // 用 headless Chrome（DevTools protocol）操作網頁：真的系統（demo 一鍵登入、點擊、輸入、截圖、錄影），也用來把 HTML 動畫逐格算成影片。
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rm, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Remotion 下載的 headless Chrome（studio 跑過 npm install 和一次輸出就會有）；在各台電腦的位置自己找
+// Remotion 下載的 headless Chrome（studio 跑過 npm install 和一次輸出就會有）；在各台電腦的位置自己找。沒有的話用系統的 Chrome（雲端、還沒裝 studio 的電腦）
+const SYSTEM = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
 function findChrome() {
   const base = join(dirname(fileURLToPath(import.meta.url)), '..', 'studio', 'node_modules', '.remotion', 'chrome-headless-shell');
   if (existsSync(base)) {
@@ -16,7 +18,9 @@ function findChrome() {
       }
     }
   }
-  throw new Error(`找不到 headless Chrome（${base}）：先在 studio/ 跑 npm install，再用 studio 輸出一次影片讓 Remotion 下載`);
+  const system = SYSTEM.find((f) => existsSync(f));
+  if (system) return system;
+  throw new Error(`找不到 headless Chrome（${base}）：先在 studio/ 跑 npm install，再用 studio 輸出一次影片讓 Remotion 下載；或裝 Google Chrome`);
 }
 export const CHROME = process.env.CHROME_PATH || findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +38,9 @@ function freePort() {
 
 export async function launch({ width = 1440, height = 1080, port, scale = 1, args = [] } = {}) {
   port ??= await freePort();
-  const proc = spawn(CHROME, ['--headless', '--hide-scrollbars', '--lang=zh-TW', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore' });
+  // 一般的 Chrome 要用自己的暫存資料夾，不然會開到使用者正在用的那一個
+  const own = CHROME.includes('headless-shell') || args.some((a) => a.startsWith('--user-data-dir')) ? null : mkdtempSync(join(tmpdir(), 'kit-chrome-'));
+  const proc = spawn(CHROME, [...(own ? [`--user-data-dir=${own}`, '--no-first-run', '--no-default-browser-check'] : []), '--headless', '--hide-scrollbars', '--lang=zh-TW', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 60 && !target; i++) {
     await sleep(250);
@@ -42,6 +48,8 @@ export async function launch({ width = 1440, height = 1080, port, scale = 1, arg
       target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page');
     } catch {}
   }
+  const tidy = () => { proc.kill(); if (own) proc.once('exit', () => rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {})); };
+  if (!target) { tidy(); throw new Error(`Chrome 開不起來（${CHROME}）`); }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r, { once: true }));
   let seq = 0;
@@ -112,7 +120,7 @@ export async function launch({ width = 1440, height = 1080, port, scale = 1, arg
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key, windowsVirtualKeyCode: codes[key] });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: codes[key] });
     },
-    close() { ws.close(); proc.kill(); },
+    close() { ws.close(); tidy(); },
   };
   return page;
 }
