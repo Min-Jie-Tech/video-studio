@@ -266,6 +266,7 @@ general:
     black_fail_seconds: 1.0        # 連續黑畫面到這麼久＝素材掉了，不通過；比較短的可能是刻意的，只提醒
     ending_exempt_seconds: 1.0     # 結尾淡出的黑、單色不算
     silence_warn_seconds: 1.5      # 完全沒有聲音超過這麼久就提醒
+    first_word_warn_seconds: 0.4   # 第一個字超過這麼久才出來就提醒（起始值，2026-12-28）
     tail_warn_seconds: 1.5         # 沒有結尾卡時，最後一句講完後還留多久就提醒（短影音會自動重播）
     highlight_page_share_max: 0.34 # 有強調字的字幕頁最多佔幾成
     forbidden_tags: [不可發布]      # 素材庫的合成測試音
@@ -277,10 +278,10 @@ general:
     readable_text_min_px: 28       # 1080 寬的畫面裡，要讀的字至少幾像素高
     # fix：問題通常用哪個 studio 工具改（/rough-cut 的對應步驟）
     items:
-      - { id: hook, name: 前 3 秒抓得住人, fix: clip_edit、items_edit（步驟 5）,
+      - { id: hook, name: 前 3 秒抓得住人, fix: arrange、items_edit（步驟 5）,
           desc: 第一句就是結論、數字、反差或問句，不是「大家好」；第一格不是閉眼、模糊、空畫面 }
-      - { id: story, name: 內容接得起來, fix: cut、clip_edit（步驟 3）,
-          desc: 照 qa/timeline.md 的字幕從頭讀一次：沒有剩下的 NG 重講、講一半的句子、剪掉後前後接不起來的地方 }
+      - { id: story, name: 內容接得起來, fix: cut、clip_edit、arrange（步驟 3、5）,
+          desc: 照 qa/timeline.md 的字幕從頭讀一次：沒有剩下的 NG 重講、講一半的句子、剪掉後前後接不起來的地方；有「調過順序」那一節的，接點要接得上，搬過的句子意思不能變（少了條件、變成保證都不行）；開頭先放的預告，後面會再聽到同一句，是刻意的，不算重講 }
       - { id: pacing, name: 節奏, fix: remove_silence、clip_edit（步驟 4）,
           desc: 沒有拖太久的段落、停頓；連續好幾秒畫面和字都沒變化要扣分；結尾沒有多留 }
       - { id: framing, name: 構圖, fix: effects_edit 的 clip_zoom、add_focus（步驟 8）,

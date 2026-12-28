@@ -214,7 +214,8 @@ export async function renderVideo(props: ShortProps, output: string, opts: Video
     ? ({ codec: 'wav', audioCodec: 'pcm-16', imageFormat: 'none' } as const)
     : opts.transparent
       ? ({ codec: 'prores', proResProfile: '4444', pixelFormat: 'yuva444p10le', imageFormat: 'png', muted: true } as const)
-      : ({ codec: 'h264', crf: opts.crf ?? 18, imageFormat: 'jpeg', jpegQuality: 92 } as const);
+      : // 沒寫 colorSpace 的話，顏色照舊電視的規格轉、又沒標示，播放時會偏亮偏濃
+        ({ codec: 'h264', crf: opts.crf ?? 18, imageFormat: 'jpeg', jpegQuality: 92, colorSpace: 'bt709' } as const);
   const inputProps: ShortProps = opts.soundOnly ? { ...props, soundOnly: true } : props;
   await withBrowser(
     opts.soundOnly ? '混音' : '合成影片',

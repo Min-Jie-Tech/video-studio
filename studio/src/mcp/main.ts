@@ -251,6 +251,20 @@ tool(
 );
 
 tool(
+  'arrange',
+  '調整講話的先後順序：把招呼往後移、把最強的一句搬到最前面。使用者選了要換才用，不要自己換。寫到的照順序排在最前面，沒寫到的接在後面、順序不變；接點兩邊的音量差太多會自動拉平。回傳現在的內容和接點，從頭讀一次，要接得順。改回錄影原本的順序：order 只寫素材（["m1"]）',
+  {
+    project,
+    order: z.array(z.string()).min(1).describe('照要播的先後：S012、S004-S006、W00012-W00030（一句裡的一部分）、m1（整支素材）'),
+    expected_version: z.number().optional(),
+  },
+  async (a) => {
+    const done = await op(a.project, 'arrange', { order: a.order }, a.expected_version);
+    return `${done}\n現在的內容：\n${await api<string>('GET', `/api/projects/${enc(a.project)}/reading.txt`)}`;
+  },
+);
+
+tool(
   'project_settings',
   '修改節奏設定；fit：fill（裁切填滿，預設）／fit（補黑邊）；reframe：橫式素材轉直式 center（置中）／track（跟著人臉或主體）；avoid_faces：字幕壓到人臉時自動換高度；balance_voice：左右聲道差太多的素材，輸出時主軌把大聲的那一邊放到兩邊（預設開）；' +
     'layout：框式版型（橫式素材、螢幕錄影、Podcast 常用：上標題、中畫面、下字幕；字幕和標題會自動移到框外），null＝全螢幕；' +

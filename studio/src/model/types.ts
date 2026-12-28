@@ -56,6 +56,10 @@ export interface Clip {
   zoom?: number;
   /** 播放速度（0.25–4，預設 1）：時間軸長度 = 素材長度 ÷ 速度 */
   speed?: number;
+  /** 這一段的音量（dB）：調過順序的接點兩邊差太多時，arrange 自動拉平 */
+  gainDb?: number;
+  /** 調順序時從前一段切下來的：排回去就接起來，不留下多的剪接點 */
+  split?: true;
 }
 
 /** 素材比例和專案不同時：fill 裁切填滿（直式短影音預設）、fit 完整顯示並補黑邊 */

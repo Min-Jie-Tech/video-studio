@@ -13,6 +13,8 @@ import type { EndingAct, EndingAsk, EndingColors, EndingFont, EndingPart, Ending
 import type { FontSpec } from './fonts.ts';
 
 export type VideoSegment = {
+  /** 這一段的音量（dB）；沒有就是 0 */
+  gainDb?: number;
   /** 時間軸起點（影格） */
   from: number;
   duration: number;

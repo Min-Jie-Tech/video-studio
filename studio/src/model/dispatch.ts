@@ -37,6 +37,7 @@ import {
 } from './tracks.ts';
 import { aloneSounds, isWordKept, parseRefs, runToRange, silenceRanges } from './transcript.ts';
 import { parseStage, STAGE_KINDS } from './stage.ts';
+import { arrange, type RunGain } from './reorder.ts';
 import type {
   Author,
   Box,
@@ -62,6 +63,7 @@ export type OpName =
   | 'clip_trim'
   | 'clip_split'
   | 'clip_move'
+  | 'arrange'
   | 'clip_delete'
   | 'clip_lock'
   | 'clip_speed'
@@ -81,6 +83,7 @@ export const OP_NAMES: readonly OpName[] = [
   'clip_trim',
   'clip_split',
   'clip_move',
+  'arrange',
   'clip_delete',
   'clip_lock',
   'clip_speed',
@@ -874,6 +877,8 @@ export function applyOp(p: Project, transcripts: readonly Transcript[], op: stri
       return splitClip(p, str(args, 'clip'), num(args, 'at'), by);
     case 'clip_move':
       return moveClip(p, str(args, 'clip'), num(args, 'to'), by);
+    case 'arrange':
+      return arrange(p, transcripts, strList(args, 'order'), by, Array.isArray(args.gains) ? (args.gains as RunGain[]) : []);
     case 'clip_delete':
       return deleteClip(p, str(args, 'clip'), by);
     case 'clip_lock':

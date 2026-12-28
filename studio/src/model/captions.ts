@@ -235,6 +235,12 @@ function mergeShort(groups: CaptionWord[][], breaks: ReadonlySet<string>, rules:
   return out;
 }
 
+/** a 比 b 先匯入（專案的素材照匯入的先後排） */
+export function importedBefore(p: Project, a: string, b: string): boolean {
+  const order = Object.keys(p.media);
+  return order.indexOf(a) < order.indexOf(b);
+}
+
 /**
  * 把一個片語切成每頁不超過 maxChars。用動態規劃找整體最好的切法：
  * 每頁長度接近平均、不在詞中間斷、不留只有一兩個字的孤兒頁、優先在停頓處斷。
@@ -291,7 +297,14 @@ export function buildCaptionPages(
   let prev: Placed | undefined;
   /** 沒有顯示的字（改錯字時併進前一個字的、只有標點的）前後該斷的地方，留給下一個有顯示的字 */
   let broke = false;
+  // 順序調過的接點（往回跳、跳過還留著的內容、後匯入的素材排到前面）：兩邊是不同的話，短的頁也不能合併過去
+  const seams = new Set<string>();
+  let seam = false;
+  const kept = new Map<string, number[]>();
+  for (const x of items) kept.set(x.media, [...(kept.get(x.media) ?? []), x.index]);
   for (const item of items) {
+    if (prev && prev.media !== item.media) seam ||= importedBefore(p, item.media, prev.media);
+    else if (prev) seam ||= item.index < prev.index || (item.index > prev.index + 1 && kept.get(item.media)!.some((k) => k > prev!.index && k < item.index));
     const edit = edits[item.id];
     const text = edit?.hidden ? '' : displayText(edit?.text ?? item.raw);
     const natural =
@@ -319,7 +332,8 @@ export function buildCaptionPages(
     const breakHere = edit?.break === 'before' || (edit?.break !== 'join' && broke);
     if (breakHere || !phrases.length) phrases.push([word]);
     else phrases.at(-1)!.push(word);
-    broke = false;
+    if (seam) seams.add(word.id);
+    broke = seam = false;
   }
 
   // 2. 太長的片語平均切頁
@@ -328,7 +342,7 @@ export function buildCaptionPages(
   // 3. 時間：從第一個字開始，到下一頁開始或最後一個字結束 + 停留時間
   const total = layout(p).at(-1)?.end ?? 0;
   const forced = new Set(Object.entries(edits).flatMap(([id, e]) => (e.break === 'before' ? [id] : [])));
-  const groups = rules.phrasing ? mergeShort(split, forced, rules, p.fps, total) : split;
+  const groups = rules.phrasing ? mergeShort(split, seams.size ? new Set([...forced, ...seams]) : forced, rules, p.fps, total) : split;
   return groups.map((words, i) => {
     const start = words[0]!.start;
     const nextStart = groups[i + 1]?.[0]!.start ?? total;

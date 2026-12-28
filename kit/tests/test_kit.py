@@ -285,6 +285,19 @@ class ReviewCutTest(unittest.TestCase):
         review_cut.check_unshown(['這個'], self.add)
         self.assertIn('「這個」', self.bad('warn')[0])
 
+    def test_first_word_should_come_right_away(self):
+        review_cut.check_props(self.props(speech=[[36, 170]]), self.c, self.add)
+        self.assertTrue(any('第 1.2 秒開始講話' in m for m in self.bad('warn')))
+        for props in (self.props(speech=[[3, 170]]), self.props(speech=[[36, 170]], visuals=[{'kind': 'video', 'start': 0, 'end': 36}])):   # 開頭刻意先放動畫的不算
+            self.got = []
+            review_cut.check_props(props, self.c, self.add)
+            self.assertFalse(any('開始講話' in m for m in self.bad('warn')))
+
+    def test_reordered_joins_reach_the_reviewer(self):
+        order = ['S003 [0.1s] 十次有九次', '  ── 接點（片段 c2 前面）', 'S001 [2.0s] 大家好']
+        self.assertIn('- ── 接點（片段 c2 前面）', review_cut.timeline_md('片', '店', 'a.mp4', True, self.props(), (), order))
+        self.assertNotIn('調過順序', review_cut.timeline_md('片', '店', 'a.mp4', True, self.props()))
+
     def test_pick_video_newest_version_then_full_and_never_clean(self):
         tmp = tempfile.mkdtemp()
         for f in ('片-v9.mp4', '片-v12-preview.mp4', '片-v12-乾淨版.mp4', '片-v12-preview-乾淨版.mp4', '片-cover.png'):

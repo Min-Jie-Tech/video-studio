@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { applyOp } from '../model/dispatch.ts';
 import { OpError } from '../model/ops.ts';
+import { readingLines } from '../model/reorder.ts';
 import { resolvePosition } from '../model/position.ts';
 import { fillerSpots, findFillers, fmtTime, isWordKept, joinWords, parseRefs, transcriptLines } from '../model/transcript.ts';
 import type { Author } from '../model/types.ts';
@@ -203,6 +204,11 @@ export function startServer(studio: Studio) {
         words: t.words.slice(s.from, s.to).map((w) => ({ id: w.id, text: w.text, start: w.start, end: w.end, kept: isWordKept(p, t, w), ...(w.filler && { filler: w.filler }) })),
       })),
     }));
+  });
+  // 現在的內容照播放順序，一句一行，調過順序的接點標出來
+  route('GET', '/api/projects/:id/reading.txt', ({ params, res }) => {
+    const p = store.get(params.id!);
+    return text(res, readingLines(p, store.transcripts(p.id)).join('\n'));
   });
   route('GET', '/api/projects/:id/transcript.txt', ({ params, url, res }) => {
     const p = store.get(params.id!);

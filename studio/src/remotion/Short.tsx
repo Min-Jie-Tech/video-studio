@@ -86,15 +86,18 @@ const Picture: React.FC<ShortProps> = ({
     ) : video.kind === 'baked' ? (
       content(<OffthreadVideo src={video.src} style={st} {...sound} />)
     ) : (
-      video.segments.map((s, i) => (
+      video.segments.map((s, i) => {
+        const own = s.gainDb && sound.volume !== undefined ? { ...sound, volume: sound.volume * dbToGain(s.gainDb) } : sound;
+        return (
         <Sequence key={`${i}-${s.from}`} from={s.from} durationInFrames={s.duration} premountFor={15}>
           {s.reframe ? (
-            <ReframedVideo segment={s} style={st} main={sound} />
+            <ReframedVideo segment={s} style={st} main={own} />
           ) : (
-            <OffthreadVideo src={s.src} trimBefore={s.trimBefore} playbackRate={s.playbackRate ?? 1} style={st} {...sound} />
+            <OffthreadVideo src={s.src} trimBefore={s.trimBefore} playbackRate={s.playbackRate ?? 1} style={st} {...own} />
           )}
         </Sequence>
-      ))
+        );
+      })
     );
   const fx = captions?.fx;
   const camera = (sound: { muted?: boolean; volume?: number }) => (

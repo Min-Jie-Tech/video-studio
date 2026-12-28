@@ -47,6 +47,15 @@ def api(pid, tail=''):
     return f'/api/projects/{urllib.parse.quote(pid)}{tail}'
 
 
+def reading(pid):
+    """現在的內容和調過順序的接點；沒調過順序，或服務還是舊版，就是空的"""
+    try:
+        text = studio_text(api(pid, '/reading.txt'))
+    except urllib.error.HTTPError:
+        return []
+    return text.splitlines() if '── 接點' in text else []
+
+
 def studio_text(path):
     with urllib.request.urlopen(qa.STUDIO + path, timeout=30) as r:
         return r.read().decode('utf-8')
@@ -134,6 +143,10 @@ def check_props(props, c, add):
             add('captions', n / len(pages) <= c['highlight_page_share_max'], f'{len(pages)} 頁裡 {n} 頁有強調字（最多約三分之一）', 'warn')
     issues = props.get('layoutIssues') or []
     add('layout', not issues, f'字幕、字卡互相擋到或超出安全區 {len(issues)} 處' + (f'：{issues[:3]}' if issues else ''), 'fail')
+    opens_with_insert = any(v['start'] <= 1 for v in props.get('visuals', []) if v.get('kind') != 'text')
+    if speech and not opens_with_insert:                # 開頭刻意先放動畫的不看
+        first = speech[0][0] / fps
+        add('hook', first <= c['first_word_warn_seconds'], f'第 {first:.1f} 秒開始講話' + ('' if first <= c['first_word_warn_seconds'] else '，前面的空白剪掉'), 'warn')
     if speech and not props.get('outro'):
         tail = (props['durationInFrames'] - speech[-1][1]) / fps
         last_insert = max([v['end'] for v in props.get('visuals', []) if v.get('kind') != 'text'] + [0]) / fps
@@ -297,7 +310,7 @@ def near_cuts(props):
     return [(a / props['fps'], b - a) for a, b in zip(pts, pts[1:]) if b - a <= 3]
 
 
-def timeline_md(title, brand, video, preview, props, clips=()):
+def timeline_md(title, brand, video, preview, props, clips=(), order=()):
     fps = props['fps']
     s = lambda f: f'{f / fps:.1f}'   # noqa: E731
     one = lambda t: str(t).replace('\n', ' ／ ')   # noqa: E731
@@ -306,6 +319,8 @@ def timeline_md(title, brand, video, preview, props, clips=()):
     for p in (props.get('captions') or {}).get('pages') or []:
         text = ''.join(f"【{w['text']}】" if w.get('highlight') else w['text'] for w in p['words']).replace('】【', '')
         lines.append(f"- {s(p['start'])}–{s(p['end'])}　{text}" + (f"　`{p['words'][0]['id']}`" if p['words'][0].get('id') else ''))
+    if order:
+        lines += ['', '## 調過順序', '', '接點兩邊在錄影裡不是連著的，看接不接得上、意思有沒有變。', ''] + [f'- {x.strip()}' for x in order]
     fx = (props.get('captions') or {}).get('fx')
     if fx:                                              # 隨內容變化：哪些字在演、演什麼
         toks = [(k['start'], k['act'], k['text']) for p in fx['pages'] for r in p['rows'] for k in r if k['act'] != 'calm']
@@ -418,6 +433,7 @@ def main():
         clips = [x['id'] for x in project['tracks']['V1']]
         transcripts = qa.studio_get(api(pid, '/transcript'))
         license_text = studio_text(api(pid, '/license.txt'))
+        order = reading(pid)
         found = (video_arg, None, '-preview' in os.path.basename(video_arg)) if video_arg else pick_video(os.path.join(d, 'out'))
         log = qa.studio_get(api(pid, f'/log?since={found[1]}')) if found and found[1] is not None else []
     except urllib.error.URLError as e:
@@ -453,7 +469,7 @@ def main():
     fails, _ = qa.write_report(d, pid, results, note)
     out = os.path.join(d, 'qa')
     with open(os.path.join(out, 'timeline.md'), 'w', encoding='utf-8') as f:
-        f.write(timeline_md(pid, brand, video, preview, props, clips))
+        f.write(timeline_md(pid, brand, video, preview, props, clips, order))
     if sheets and not later:                           # 影片過期了，抽圖也沒有用
         make_sheets(video, props, dur, out)
     sys.exit(1 if fails else 0)

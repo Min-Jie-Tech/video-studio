@@ -36,6 +36,7 @@ import { checkReused, cutKey, type Drawn, drawPicture, drawSound, fileStamp, joi
 import { toFcpxml, toSrt } from './export.ts';
 import { buildFx, cutBehind, measureLoudness, needsCut, savedLoudness, toneName, lightKey, measureLight, savedLight, type Spot } from './capfx.ts';
 import { cornerLogo, logoBox } from '../model/arrange.ts';
+import { levelRuns, orderedRuns, reorderJoins, type RunGain } from '../model/reorder.ts';
 import { arrangeLayout, captionSize, cardBox, hookLook } from './layout.ts';
 import { findOverlaps } from './overlap.ts';
 import { fontProblems, ownFonts, pickFonts, pickTitle } from './fonts.ts';
@@ -328,6 +329,7 @@ export class Studio {
           from: c.start,
           duration: c.end - c.start,
           ...(c.speed && { playbackRate: c.speed }),
+          ...(c.gainDb && { gainDb: c.gainDb }),
           src: mainSrc(c.media),
           ...(this.reframeFor(p, c.media) && { reframe: this.reframeFor(p, c.media)! }),
           trimBefore: c.in,
@@ -642,6 +644,7 @@ export class Studio {
   async prepareOp(id: string, op: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
     this.checkStyles(id, op, args);
     if (op === 'beats') return this.prepareBeats(id, args);
+    if (op === 'arrange') return { ...args, gains: await this.joinGains(id, args) };
     // 慢慢推近沒寫位置：對準臉
     if (op === 'effects' && Array.isArray(args.addFocus)) return { ...args, addFocus: (args.addFocus as Record<string, unknown>[]).map((f) => (f.push === true && f.x === undefined && typeof f.word === 'string' ? { ...f, ...this.faceOn(this.store.get(id), f.word) } : f)) };
     if (op !== 'items' || !Array.isArray(args.add)) return args;
@@ -1360,6 +1363,24 @@ export class Studio {
     }
   }
 
+  /** 調順序之後，接點兩邊的音量差多少、各要調多少（model/reorder.ts） */
+  private async joinGains(id: string, args: Record<string, unknown>): Promise<RunGain[]> {
+    const p = this.store.get(id);
+    const ts = this.store.transcripts(id);
+    const { project } = applyOp(p, ts, 'arrange', { order: args.order }, 'you');
+    if (!reorderJoins(project, ts).length) return [];
+    const runs = orderedRuns(project, ts);
+    const lufs = await Promise.all(
+      runs.map(async (r) => {
+        const m = p.media[r.media]!;
+        if (!m.hasAudio) return null;
+        const v = await measureLufs(proxyPath(id, r.media), r.kept.map(([a, b]) => [a / p.fps, b / p.fps])).catch(() => null);
+        return v !== null && mainChannel(m, p.settings) ? v + centeredGainDb(m.channels!.diffDb) : v;
+      }),
+    );
+    return levelRuns(runs, lufs);
+  }
+
   /** 專案人聲的響度：主軌素材（有聲音的）響度平均；沒量過的現在量並記下來 */
   async voiceLufs(id: string): Promise<number | null> {
     const p = this.store.get(id);
@@ -1797,6 +1818,7 @@ export class Studio {
           src: preview ? proxyPath(id, c.media) : m.path,
           hasAudio: m.hasAudio,
           ...(channel && { channel }),
+          ...(c.gainDb && { gainDb: c.gainDb }),
           start: c.in / snap.fps,
           frames: c.end - c.start,
           speed: c.speed,
@@ -1891,8 +1913,8 @@ export class Studio {
       const mainClips = segments.map((s) => {
         const from = at;
         at += s.frames;
-        const { channel, ...picture } = s;
-        return { from, frames: s.frames, data: { ...picture, file: fileStamp(s.src) }, ...(channel && { sound: channel }) };
+        const { channel, gainDb, ...picture } = s;
+        return { from, frames: s.frames, data: { ...picture, file: fileStamp(s.src) }, ...((channel || gainDb) && { sound: [channel, gainDb] }) };
       });
       const { segments: _segments, ...size } = spec;
       const partsJob = (muteBgm: boolean): PartsJob => ({

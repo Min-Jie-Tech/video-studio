@@ -164,9 +164,12 @@ export async function frameJpeg(
   ]);
 }
 
-/** 量整合響度（LUFS）；沒有聲音回傳 null */
-export async function measureLufs(file: string): Promise<number | null> {
-  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128', '-f', 'null', '-']);
+/** 量整合響度（LUFS）；沒有聲音回傳 null。kept：只量這幾段（秒，照先後） */
+export async function measureLufs(file: string, kept?: readonly (readonly [number, number])[]): Promise<number | null> {
+  const at = kept?.[0]?.[0] ?? 0;
+  const only = kept?.length ? ['-ss', at.toFixed(3), '-t', (kept.at(-1)![1] - at).toFixed(3)] : [];
+  const pick = kept?.length ? `aselect='${kept.map(([a, b]) => `between(t,${(a - at).toFixed(3)},${(b - at).toFixed(3)})`).join('+')}',asetpts=N/SR/TB,` : '';
+  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', ...only, '-i', file, '-vn', '-af', `${pick}ebur128`, '-f', 'null', '-']);
   const m = [...stderr.matchAll(/I:\s+(-?\d+(?:\.\d+)?) LUFS/g)].at(-1);
   const v = m ? Number(m[1]) : NaN;
   return Number.isFinite(v) && v > -69 ? v : null;
@@ -225,6 +228,8 @@ export interface Segment {
   hasAudio: boolean;
   /** 只用這一個聲道，放到左右兩邊（左右聲道不平均的素材，見 model/channels.ts） */
   channel?: 'left' | 'right';
+  /** 這一段的音量（dB） */
+  gainDb?: number;
   /** 起點（秒） */
   start: number;
   /** 輸出的影格數（已考慮速度） */
@@ -372,6 +377,8 @@ export async function renderSegments(spec: RenderSpec) {
       ...atempoChain(speed),
       `atrim=0:${dur.toFixed(5)}`,
       'asetpts=PTS-STARTPTS',
+      // 調大聲時壓住峰值，不會爆音
+      ...(s.gainDb ? [`volume=${s.gainDb}dB`, ...(s.gainDb > 0 ? ['alimiter=limit=0.95:attack=1:release=50:level=0:latency=1'] : [])] : []),
       ...(f > 0 ? [`afade=t=in:d=${f.toFixed(4)}`, `afade=t=out:st=${(dur - f).toFixed(5)}:d=${f.toFixed(4)}`] : []),
     ].join(',');
     // 沒有音軌的素材補一段靜音，串接時每段的音訊格式才會一致
