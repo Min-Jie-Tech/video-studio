@@ -1,17 +1,17 @@
-4f8dd7470adc66e254a8e668fe37483e52c98825
-# 2026-12-28 第一個正式版
+db246b831f084e3efaaa1982eb98db094b407df1
+# 2026-12-28 新對話不會弄壞用字檔，審片員叫得到
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
 7150f2ae8943ed6c00f479828f396b3b36120f10 - .claude/skills/oneclick-video/SKILL.md
 8b0146656909a25317f123d67dfe9c4cf8311f10 - .claude/skills/retro/SKILL.md
-cb2efbc9d0681caf3342dbcbd4fd2a8c2345d9b3 - .claude/skills/rough-cut/SKILL.md
+a747601330a072d59fac25558cef1a99a1e86538 - .claude/skills/rough-cut/SKILL.md
 7e13b86f0a262232893cd3b4c9008aa2ecb873a8 - .claude/skills/talking-head/SKILL.md
 a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
 d1d14b6e991c8d885518723ced27b25177630069 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-9a7f035298ba9399c0183f9d5cd0be7dae9df29f - DESIGN.md
+3a6421176bb2075b054d00e00703b959b119ed6f - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
@@ -247,13 +247,13 @@ c3595aae447b00dc7b79d75a2eedd53cc949527c - sfx-local/prompts.json
 147d48bb950abbf7b21fd019bacbf22ab402836a - sfx-local/uv.lock
 60a60435fa1d765e2a545a82fa014cee431793ac - social/assets/tiktok-app-icon.png
 07a4d8b67aad2672f171569579e74e5ee7328be4 - social/keys.example.env
-3f2639495ce352e9f42a76a5fe0e4ca6ceb39e0f - student/README.md
-cd36897ba6754a61f0e744ebcd194f4e0431b678 - student/RULES.md
+1111a0bba3e07031e386f3392ed3a5a8f7cb62d8 - student/README.md
+3d4832a507ff1189794391609359d73bfef66e1a - student/RULES.md
 267e7b28e2e821c6d6a784464710262ff506b08e - student/get.mjs
 e32de766122563b0708e30dfc622ce4ff7be67bd - student/glossary.start.yaml
 79ceac4baca8f0ccfa66e844feac624b9ec45026 - student/lessons.start.md
 63a9008f77c6824c1266da94b2ae08ced00492b7 - student/release.mjs
-a325939a7445a6051230971073966109ca492134 - student/student.mjs
+0058d6964c369946e8b30849fb594b2cf81d269c - student/student.mjs
 c0cd19258c01f89b21959f4401756630e1c7d9e6 - student/template/.claude/settings.json
 20aa4f75fed315db1efac0dcfdfa855c43a67dcc x student/template/.claude/start.sh
 51ea0ed2b3c7aceea458406d55ea7d742cdd42cf - student/template/.gitignore
@@ -441,7 +441,7 @@ ee70cfa20a057e4dfca1e28304f4e98b2e5e3e43 - studio/test/render-ending.test.ts
 7994cf02aa5938c5f288f639a2ee165068c28009 - studio/test/speed.test.ts
 29b510e8608c1eae7e933c64e9c0e2c5ffe1b4ef - studio/test/stage.test.ts
 0aca18d178b9f7945cdf12015a7e332d0180b106 - studio/test/store.test.ts
-d4d5c6f4c6f2b199e977a0d22d6679b1b13cea9e - studio/test/student.test.ts
+95ff49a226a959d5bb2626713872a6b769d4068f - studio/test/student.test.ts
 b8c4a50d62742d88fa64a71d6bd1a59610a0fe85 - studio/test/textmetrics.test.ts
 9ce44144f221f93948f05722850b89cbeef23f73 - studio/test/textpos.test.ts
 11e601ac814a622a1483539614c56491d3c4beff - studio/test/textstyle.test.ts
