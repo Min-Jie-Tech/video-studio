@@ -18,7 +18,6 @@
 2. **建自己的專案**：開這個連結（做成 QR code 給全班掃），名稱和「私人」都填好了，按最下面的綠色按鈕就好：
    `https://github.com/new?template_owner=Min-Jie-Tech&template_name=video-studio-starter&owner=@me&name=my-videos&visibility=private`
    確認寫的是 **Private**。
-   （2026-12-28：範本專案還沒放上 GitHub，連結裡的 `Min-Jie-Tech/video-studio-starter` 是暫定的，建好才能用。）
 3. **讓 Claude 讀寫這個專案**：開 <https://github.com/apps/claude/installations/new>，選自己的帳號 → Only select repositories → 選 `my-videos` → Install。沒做這一步，在 Claude 裡會看不到專案，或存不進去。
 4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
 
@@ -51,11 +50,9 @@ node student/release.mjs '為什麼退' --to <提交編號>
 - **品牌檔案的格式不要改**。一定要改，就在 `student.mjs` 的 `prepare` 加上自動轉換，附測試，舊學員的品牌才讀得到。
 - `template/` 改了只影響之後新建的專案，要另外推到範本專案。
 
-## 把範本放上 GitHub（只做一次）
+## 範本專案
 
-1. 建一個公開的專案，內容就是 `student/template/` 裡面的東西（連 `.claude`、`.mcp.json`、`.gitignore` 這些隱藏檔）。
-2. 專案的 Settings → General → 勾 **Template repository**。
-3. 名稱和上面第 2 步的連結要一致。用自己的另一個帳號照「上課帶學員設定」走一次。
+<https://github.com/Min-Jie-Tech/video-studio-starter>（公開、勾了 Template repository，2026-12-28 建立）。內容就是 `student/template/`，連 `.claude`、`.mcp.json`、`.gitignore` 這些隱藏檔。改了 `student/template/` 要把同樣的檔案推到那裡；只影響之後新建的學員專案，已經建好的不會變。
 
 ## 測試
 
