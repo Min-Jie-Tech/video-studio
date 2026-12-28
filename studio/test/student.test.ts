@@ -229,7 +229,7 @@ describe('範本和規則', () => {
     expect(Object.keys(s.hooks).sort()).toEqual(['PreToolUse', 'SessionStart', 'Stop']);
     for (const h of Object.values(s.hooks).flat().flatMap((x) => x.hooks)) expect(h.command).toContain('.claude/start.sh');
     const rules = read(ROOT, 'student/RULES.md');
-    for (const f of ['kit/new_brand.py', '.claude/skills/my-ending/SKILL.md', '.claude/skills/rough-cut/SKILL.md', 'studio/test/mcp-call.ts']) {
+    for (const f of ['kit/new_brand.py', '.claude/agents/video-reviewer.md', '.claude/skills/my-ending/SKILL.md', '.claude/skills/rough-cut/SKILL.md', 'studio/test/mcp-call.ts']) {
       expect(rules).toContain(f.replace(/^studio\//, ''));
       expect(existsSync(join(ROOT, f)), f).toBe(true);
     }
