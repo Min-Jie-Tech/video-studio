@@ -8,7 +8,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 
 輸入：$ARGUMENTS
 
-先讀 `brand/style.yaml`（pacing、shorts）和 `brand/lessons.md`（使用者過去修正的規律，照著做）。全程用 `studio` MCP 工具，用句子／字 ID 指定位置，不要自己算時間碼。
+先讀 `brand/style.yaml`（pacing、shorts）和 `brand/lessons.md`（使用者過去修正的規律，照著做）；有 `brand/lessons.local.md` 也要讀，兩份不一樣時聽這份的。全程用 `studio` MCP 工具，用句子／字 ID 指定位置，不要自己算時間碼。
 
 ## 1. 準備
 
@@ -23,7 +23,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 ## 2. 轉錄並校字
 
 - `transcribe`。完成後用 `transcript_get` 讀**句子層級**。
-- 發現專有名詞錯字時，告訴使用者，並建議加進 `brand/glossary.yaml` 的 corrections（下次自動修正）。不要為了錯字重新轉錄。
+- 發現專有名詞錯字時，告訴使用者，並建議加進 `brand/glossary.yaml` 的 corrections（下次自動修正；有 `brand/glossary.local.yaml` 就加在那份）。不要為了錯字重新轉錄。
 
 ## 3. 剪 NG 和贅詞（這是你的主要判斷）
 

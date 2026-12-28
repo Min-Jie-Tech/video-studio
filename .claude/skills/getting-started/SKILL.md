@@ -56,6 +56,7 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 - 看 `brand/logo/local/<代號>/` 的 `dark.png`、`light.png`：自動做的版本有沒有糊成一塊。壞了就請他給另一個版本，用 `--logo-dark`／`--logo-light` 重跑（加 `--force`）。
 - **選固定片尾**（有 logo 才做）：用 studio 的 `ending`，action `suggest`、pack 填代號，會用他的 logo 做三款。行動預設放 LINE；他想要留言關鍵字就帶 `ask`（例如 留言「{keyword}」）。把三支影片給他看，只問「要哪一款」，選好用 `pick` 寫進風格包。之後每支片都用這一款，不用再選。工具看不到就先重開 Claude 工作階段；他想之後再說就跳過，先用一般的結尾卡。
 - 不要去改 `brand/style.yaml`：風格包會疊在上面；改了它，之後更新專案會衝突。
+- 建一個 `brand/lessons.local.md`（內容複製 `student/lessons.start.md`），之後他的剪片習慣記在這裡，不寫進共用的 `brand/lessons.md`。
 - OneClick 的名稱和 logo 不在 MIT 授權裡，別的品牌不能用。
 
 ## 4. 選功能
@@ -95,4 +96,4 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 git pull --rebase --autostash
 ```
 
-再跑 `studio/bin/doctor`、`(cd studio && npm ci && npm run build:web)`、兩個 `uv sync`，最後重啟服務（`studio/bin/studio-restart`；先確認沒有影片正在輸出）。他的品牌、專案、單集都不在 git 裡，不會被動到；`brand/lessons.md`、`brand/glossary.yaml` 有衝突時兩邊都留。
+再跑 `studio/bin/doctor`、`(cd studio && npm ci && npm run build:web)`、兩個 `uv sync`，最後重啟服務（`studio/bin/studio-restart`；先確認沒有影片正在輸出）。他的品牌、專案、單集都不在 git 裡，不會被動到；自己的習慣和用字寫在 `brand/lessons.local.md`、`brand/glossary.local.yaml`，不會和更新衝突。

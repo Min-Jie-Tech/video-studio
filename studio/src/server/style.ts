@@ -294,6 +294,12 @@ function readYamlAt(path: string, label: string): Record<string, unknown> {
 }
 
 const readYaml = (file: string) => readYamlAt(join(BRAND_DIR, file), `brand/${file}`);
+/** 共用的用字，疊上這台電腦自己的（glossary.local.yaml：學員專案、別的品牌用，不進 GitHub） */
+export function mergeGlossary(shared: Record<string, unknown>, own: Record<string, unknown>): Record<string, unknown> {
+  const terms = [shared.terms, own.terms].flatMap((t) => (Array.isArray(t) ? (t as unknown[]) : []));
+  return { ...deepMerge(shared, own), terms: [...new Set(terms)] };
+}
+const glossary = () => mergeGlossary(readYaml('glossary.yaml'), readYaml('glossary.local.yaml'));
 
 /** 深層合併：物件逐層合併，陣列與數值直接取代 */
 export function deepMerge(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
@@ -373,13 +379,13 @@ export interface Recipe {
 const numOrUndef = (v: unknown) => (typeof v === 'number' ? v : undefined);
 
 export function loadBrand(projectId?: string, opts: { framed?: boolean } = {}): Brand {
-  return brandFrom(styleFor(projectId, opts), readYaml('glossary.yaml'), projectId ? projectDir(projectId) : undefined);
+  return brandFrom(styleFor(projectId, opts), glossary(), projectId ? projectDir(projectId) : undefined);
 }
 
 /** 風格包本身的設定（還沒套到專案：選片尾時預覽用） */
 export function packBrand(pack: string): Brand {
   const dir = join(PACKS_DIR, pack);
-  return brandFrom(composeStyle(readYaml('style.yaml'), readYamlAt(join(dir, 'pack.yaml'), `風格包 ${pack}`)), readYaml('glossary.yaml'), dir);
+  return brandFrom(composeStyle(readYaml('style.yaml'), readYamlAt(join(dir, 'pack.yaml'), `風格包 ${pack}`)), glossary(), dir);
 }
 
 /** 把 style.yaml（已疊上風格包）和詞彙表解析成程式用的設定 */

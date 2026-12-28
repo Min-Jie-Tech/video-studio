@@ -1,0 +1,62 @@
+# 學員專案（給老師和維護者看）
+
+學員只用手機剪片：一個學員一個**私人** GitHub 專案，放自己的品牌、片尾、習慣和剪輯紀錄；剪片的程式都在這個公開的工具包，開新對話時自動拿正式版。設計和理由在 `DESIGN.md` 14.28。
+
+| 檔案 | 用途 |
+|---|---|
+| `template/` | 範本，學員的專案就是從這裡複製出去的。複製後就改不到了，所以只放不會變的東西 |
+| `RULES.md` | 給學員的 Claude 看的規則，每次開對話都會讀到。要改學員的流程改這裡，發版後全班生效 |
+| `student.mjs`、`get.mjs` | 開工、存檔、下載 |
+| `RELEASE` | 學員現在用哪一版 |
+| `release.mjs` | 發版、退版 |
+
+## 上課帶學員設定（一個人一次）
+
+先準備：學員有付費的 Claude 方案，手機裝好 Claude App 並登入。
+
+1. **GitHub 帳號**：手機瀏覽器開 <https://github.com/signup> 註冊，收信驗證。密碼、驗證碼都由學員自己輸入。
+2. **建自己的專案**：開這個連結（做成 QR code 給全班掃），名稱和「私人」都填好了，按最下面的綠色按鈕就好：
+   `https://github.com/new?template_owner=Min-Jie-Tech&template_name=video-studio-starter&owner=@me&name=my-videos&visibility=private`
+   確認寫的是 **Private**。
+   （2026-12-28：範本專案還沒放上 GitHub，連結裡的 `Min-Jie-Tech/video-studio-starter` 是暫定的，建好才能用。）
+3. **讓 Claude 讀寫這個專案**：開 <https://github.com/apps/claude/installations/new>，選自己的帳號 → Only select repositories → 選 `my-videos` → Install。沒做這一步，在 Claude 裡會看不到專案，或存不進去。
+4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
+
+之後每次：開新對話、傳影片、說「幫我剪」。給學員看的說明在他專案的 `README.md`。
+
+常見狀況：
+
+| 狀況 | 處理 |
+|---|---|
+| Claude 的 Code 裡看不到專案 | 第 3 步沒做，或沒選到這個專案 |
+| Claude 說存不進去 | 一樣是第 3 步；裝好後在同一個對話說「再存一次」 |
+| 過一天再回來，Claude 說原片不在 | 正常，電腦會被收走。再傳同一支影片就會接回去 |
+| 全班同時怪怪的 | 可能是剛發的版本有問題，先退版（下面） |
+
+## 發版
+
+改動照平常的方式提交、推上 `main`，學員不會馬上拿到。測過之後：
+
+```bash
+node student/release.mjs '這一版改了什麼'
+```
+
+學員下次開新對話就會換，進行中的對話不動。出問題就退回上一版（編號看 `git log student/RELEASE`）：
+
+```bash
+node student/release.mjs '為什麼退' --to <提交編號>
+```
+
+- 發版前：全部測試通過，再拿固定的幾支片在雲端剪一次。
+- **品牌檔案的格式不要改**。一定要改，就在 `student.mjs` 的 `prepare` 加上自動轉換，附測試，舊學員的品牌才讀得到。
+- `template/` 改了只影響之後新建的專案，要另外推到範本專案。
+
+## 把範本放上 GitHub（只做一次）
+
+1. 建一個公開的專案，內容就是 `student/template/` 裡面的東西（連 `.claude`、`.mcp.json`、`.gitignore` 這些隱藏檔）。
+2. 專案的 Settings → General → 勾 **Template repository**。
+3. 名稱和上面第 2 步的連結要一致。用自己的另一個帳號照「上課帶學員設定」走一次。
+
+## 測試
+
+`cd studio && npx vitest run test/student.test.ts test/media-back.test.ts test/own-ending.test.ts`。不連網，用暫存資料夾裡假的 GitHub 走完開工、存檔、換版、退版、存不進去。

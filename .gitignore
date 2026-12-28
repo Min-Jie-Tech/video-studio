@@ -114,6 +114,11 @@ kit/reference/
 /models/
 # 使用者自己的品牌（/getting-started 產生）
 brand/local.yaml
+# 這台電腦自己的用字、習慣（疊在 glossary.yaml、lessons.md 上面；學員專案和別的品牌用）
+brand/glossary.local.yaml
+brand/lessons.local.md
+# 做到一半的專屬片尾（/my-ending）
+/my-ending/
 brand/logo/local/
 
 # 「一句剪片」App 和它的中繼服務：不走這條路了，封存在維護者的電腦（DESIGN.md 14.26）

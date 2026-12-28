@@ -8,6 +8,8 @@
 >
 > 想自己手動裝：[docs/SETUP.md](docs/SETUP.md)。OneClick 功能影片：[docs/WORKFLOW.md](docs/WORKFLOW.md)（`/oneclick-video <題目>`）。
 >
+> 只有手機、沒有電腦：每個人一份自己的私人專案，在 Claude App 裡剪，見 [student/README.md](student/README.md)。
+>
 > 這是公開版：有工具、模板和文件；做過的影片單集、客戶資料、配樂原檔、金鑰都不在裡面。
 
 在本機用 Claude Code 剪直式短影音。你說要怎麼剪，Claude 透過 `studio` MCP 操作時間軸；你在編輯台隨時手動修正。設計細節見 [DESIGN.md](DESIGN.md)。

@@ -6,7 +6,7 @@
 
 ## 1. 需要什麼
 
-> 沒有電腦、只用手機（Claude App 的 Code 分頁）：不用照這份裝，在雲端跑 `studio/bin/cloud-setup` 就好，見 DESIGN.md 14.26。
+> 沒有電腦、只用手機（Claude App 的 Code 分頁）：不用照這份裝，照 [student/README.md](../student/README.md) 建一份自己的專案就好，見 DESIGN.md 14.26、14.28。
 
 - **Mac，Apple 晶片（M 系列）**：轉錄用 mlx-whisper，只能在 Apple 晶片上跑。
 - [Homebrew](https://brew.sh)，再裝：

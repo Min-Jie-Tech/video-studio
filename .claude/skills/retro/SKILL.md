@@ -10,6 +10,8 @@ argument-hint: <專案 id> [從哪個版本開始比較]
 
 目的：讓下一支片少改一點。只記**會重複出現的規律**，不記這支片才有的個案。
 
+**寫到哪裡**：有 `brand/lessons.local.md`（學員專案、別的品牌）就寫 `brand/lessons.local.md`、`brand/glossary.local.yaml`，下面講的 `lessons.md`、`glossary.yaml` 都換成這兩份；共用的那兩份不要改，更新工具時會被蓋掉。
+
 ## 1. 取得差異
 
 - `retro`（project；使用者有指定版本才給 since）。預設比較「Claude 最後一次剪輯」→「現在」。

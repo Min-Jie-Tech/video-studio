@@ -79,6 +79,10 @@ export function projectFile(id: string, rel: string): string | null {
   return path.startsWith(`${join(base, 'tts')}/`) ? path : null;
 }
 
+/** 是不是同一支影片：檔名會變（手機每次傳都可能不同），看長度、大小、有沒有聲音 */
+export const sameVideo = (m: Pick<Media, 'durationFrames' | 'width' | 'height' | 'hasAudio'>, v: { duration: number; width: number; height: number; hasAudio: boolean }, fps: number) =>
+  Math.abs(m.durationFrames - Math.floor(v.duration * fps)) <= 1 && m.width === v.width && m.height === v.height && m.hasAudio === v.hasAudio;
+
 export function proxyPath(id: string, media: string) {
   return join(projectDir(id), 'work', 'proxy', `${media}.mp4`);
 }
@@ -1534,15 +1538,22 @@ export class Studio {
     const path = expandPath(rawPath);
     if (!existsSync(path) || !statSync(path).isFile()) throw new OpError(`找不到檔案：${path}`);
     if (!VIDEO_EXT.test(path)) throw new OpError(`目前只支援影片檔（mp4、mov 等）：${basename(path)}`);
-    const dup = Object.values(project.media).find((m) => m.path === path);
+    // 換了電腦（雲端電腦被回收）：時間軸還在，原片和代理檔不在了
+    const lost = (m: Media) => m.status !== 'importing' && (!existsSync(m.path) || !existsSync(proxyPath(id, m.id)));
+    const dup = Object.values(project.media).find((m) => m.path === path && !lost(m));
     if (dup) throw new OpError(`這個檔案已經匯入過了（${dup.id}）`);
     return this.jobs.create('import', id, `匯入 ${basename(path)}`, async (update) => {
       update({ message: '讀取素材資訊' });
       const info = await probe(path);
       if (!info.hasVideo) throw new Error('這個檔案沒有影像軌');
       if (!info.duration) throw new Error('讀不到影片長度');
-      let mediaId = '';
-      await this.store.meta(id, 'media_add', `新增素材 ${basename(path)}`, (p) => {
+      const back = Object.values(this.store.get(id).media).find((m) => lost(m) && sameVideo(m, info, project.fps));
+      let mediaId = back?.id ?? '';
+      if (back) {
+        await this.store.meta(id, 'media_back', `接回素材 ${back.id}`, (p) => {
+          Object.assign(p.media[mediaId]!, { path, name: basename(path), status: 'importing', tracked: 'none' });
+        });
+      } else await this.store.meta(id, 'media_add', `新增素材 ${basename(path)}`, (p) => {
         p.counters.media += 1;
         mediaId = `m${p.counters.media}`;
         const media: Media = {
@@ -1577,7 +1588,7 @@ export class Studio {
           p.media[mediaId]!.status = 'ready';
           if (gap) p.media[mediaId]!.channels = gap;
         });
-        if (append) await this.store.edit(id, by, 'append_media', (p) => appendMedia(p, mediaId, by));
+        if (append && !back) await this.store.edit(id, by, 'append_media', (p) => appendMedia(p, mediaId, by));
         this.ensureGradedProxies(id);
         this.ensureTracking(id);
       } catch (err) {
@@ -1594,6 +1605,7 @@ export class Studio {
           ? `；素材是${orientation(m.width, m.height)}，輸出時會${p.settings.fit === 'fill' ? '裁切填滿' : '補黑邊'}成${orientation(p.width, p.height)}`
           : '';
       const sound = channelNote(m, p.settings);
+      if (back) return { media: mediaId, summary: `接回 ${mediaId} ${m.name}（長度、大小和原本的一樣）：時間軸、逐字稿、字幕都照原本的，不用重新轉錄。看一格預覽，確認是同一支` };
       return {
         media: mediaId,
         summary: `${mediaId} ${m.name}：${fmtTime(m.durationFrames / p.fps)}，${m.width}×${m.height}${note}${sound ? `\n⚠ ${sound}` : ''}`,
