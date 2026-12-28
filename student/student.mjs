@@ -4,6 +4,7 @@
 //   save [--hook]  有改過的存回學員專案、推到 GitHub 的 main；沒有改就什麼都不做
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,55 @@ function mine() {
   return out;
 }
 
+/** 還沒有自己的，先放一份空白的。沒動過就不算學員的東西：雲端的電腦快照裡留著它，當成「改過」會蓋到存好的 */
+const STARTS = { '品牌/習慣.md': 'lessons.start.md', '品牌/用字.yaml': 'glossary.start.yaml' };
+/** 上次和學員專案對過的內容；還沒對過的，起始檔就是一開始的內容 */
+const baseOf = (rel) => (existsSync(join(BASE, rel)) || !STARTS[rel] ? join(BASE, rel) : join(KIT, 'student', STARTS[rel]));
+
+/** 用字一條一條合：一行一行接會同一欄寫兩次，整個專案就打不開。回傳 null 是這裡讀不了 YAML（套件還沒裝） */
+const WORDS = '品牌/用字.yaml';
+function joinWords(base, mine, theirs) {
+  let lib;
+  try { lib = createRequire(join(KIT, 'studio', 'package.json'))('yaml'); } catch { return null; }
+  const read = (text) => {
+    const doc = lib.parseDocument(text, { uniqueKeys: false }), out = { terms: [], corrections: {}, twice: false };
+    if (doc.errors.length || (doc.contents && !lib.isMap(doc.contents))) return null;
+    // 以前接壞的檔案同一欄有好幾份，全部收在一起
+    for (const { key, value } of doc.contents?.items ?? []) {
+      const k = String(key), v = value?.toJS ? value.toJS(doc) : null;
+      out.twice ||= doc.contents.items.filter((i) => String(i.key) === k).length > 1;
+      if (k === 'terms') out.terms.push(...(Array.isArray(v) ? v : []));
+      else if (k === 'corrections') Object.assign(out.corrections, v);
+      else out[k] = v;
+    }
+    return out;
+  };
+  const b = read(base) ?? { terms: [], corrections: {} }, m = read(mine), t = read(theirs);
+  if (!m || !t) return m ? mine : t ? theirs : null;
+  if (mine === theirs && !m.twice) return mine;
+  // 兩邊都有的留；只有一邊有的，是新加的就留、是另一邊刪掉的就不留；兩邊改得不一樣，以這次的為準
+  const one = (old, a, c) => (JSON.stringify(a) === JSON.stringify(old) ? c : a);
+  const both = (old, a, c) => Object.fromEntries([...new Set([...Object.keys(c), ...Object.keys(a)])].map((k) => [k, one(old[k], a[k], c[k])]).filter(([, v]) => v !== undefined));
+  const terms = [...new Set([...t.terms, ...m.terms])].filter((x) => (m.terms.includes(x) && t.terms.includes(x)) || !b.terms.includes(x));
+  const doc = lib.parseDocument(t.twice ? theirs.split('\n').filter((l) => l.startsWith('#')).join('\n') : theirs);
+  const { terms: _t, corrections: _c, twice: _w, ...more } = both(b, m, t);
+  doc.contents ??= doc.createNode({});
+  for (const [k, v] of Object.entries({ terms, corrections: both(b.corrections, m.corrections, t.corrections), ...more })) doc.set(k, doc.createNode(v, { flow: Array.isArray(v) || !Object.keys(v ?? {}).length }));
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+}
+
+/** 別的對話存的，拿進這個對話。這裡改過、還沒存的不動，存檔的時候會合 */
+function take(only = '') {
+  for (const p of PLACES) for (const rel of walk(join(REPO, p.repo))) {
+    if (rel && p.only && !p.only(rel)) continue;
+    const name = rel ? `${p.repo}/${rel}` : p.repo, from = join(REPO, name), to = join(KIT, p.kit, rel);
+    if (!name.startsWith(only) || same(from, join(BASE, name))) continue;
+    if (existsSync(to) && !same(to, baseOf(name)) && !same(to, from)) continue;
+    put(to, readFileSync(from));
+    put(join(BASE, name), readFileSync(from));
+  }
+}
+
 /** 學員專案 → 工具包 */
 function restore() {
   let n = 0;
@@ -82,7 +132,7 @@ function what(paths) {
 export function save() {
   const all = mine(), notes = [], changed = [];
   for (const [rel, file] of all) {
-    if (same(file, join(BASE, rel))) continue;
+    if (same(file, baseOf(rel))) continue;
     if (statSync(file).size > MAX) { notes.push(`${rel} 太大（${Math.round(statSync(file).size / 1e6)} MB），沒有存`); continue; }
     changed.push(rel);
   }
@@ -98,10 +148,14 @@ export function save() {
       const w = git(['worktree', 'add', '-q', '--detach', tree, top]);
       if (!w.ok) return { error: w.err, notes };
       for (const [rel, data] of now) {
-        const to = join(tree, rel), base = join(BASE, rel);
+        const to = join(tree, rel), base = baseOf(rel);
         const theirs = existsSync(to) && !(existsSync(base) && same(to, base)) && !readFileSync(to).equals(data);
-        if (theirs && /\.(md|yaml)$/.test(rel) && rel.split('/').length === 2) {
-          // 用字、習慣：兩個對話都改過，兩邊的都留
+        const words = theirs && rel === WORDS ? joinWords(existsSync(base) ? readFileSync(base, 'utf8') : '', data.toString(), readFileSync(to, 'utf8')) : null;
+        if (words !== null) {
+          put(to, words);
+          if (turn === 1) notes.push(`${rel} 在別的對話也改過，兩邊的都留著`);
+        } else if (theirs && rel === '品牌/習慣.md') {
+          // 兩個對話都改過，兩邊的都留
           const a = join(tmp, 'mine'), b = join(tmp, 'base');
           put(a, data); put(b, existsSync(base) ? readFileSync(base) : '');
           const both = spawnSync('git', ['merge-file', '-p', '--union', a, b, to]);
@@ -133,6 +187,7 @@ export function save() {
         if (!kept.equals(now.get(rel)) && readFileSync(all.get(rel)).equals(now.get(rel))) put(all.get(rel), kept);
       }
       git(['merge', '-q', '--ff-only', at]); // 讓學員專案的檔案也是最新的；接不上就算了，已經推上去了
+      take('品牌/'); // 別的對話剛改的品牌、習慣也用上
       return { saved, notes };
     } finally {
       git(['worktree', 'remove', '--force', tree]);
@@ -184,6 +239,10 @@ function videoLines() {
   return [`${list.length} 支，最近的：`, ...list.slice(0, 5).map((v) => `  - ${v.id}（${v.at.slice(0, 10)}）${v.lost ? '：原片不在這台電腦' : ''}`)];
 }
 function status() {
+  if (existsSync(BASE)) take(); // 電腦快照剛做好時不會重新開工，品牌要在這裡拿
+  const words = join(KIT, 'brand/glossary.local.yaml'), text = existsSync(words) ? readFileSync(words, 'utf8') : '';
+  const fixed = joinWords(text, text, text); // 以前接壞的修好，下次存檔就會存回去
+  if (fixed && fixed !== text) writeFileSync(words, fixed);
   const s = existsSync(join(STATE, 'state.json')) ? JSON.parse(readFileSync(join(STATE, 'state.json'), 'utf8')) : { ok: false, log: ['還沒開工'] };
   const [sha = '', note = ''] = release(), push = git(['push', '--dry-run', '-q', 'origin', `HEAD:refs/heads/${mainBranch()}`]);
   const blocked = !push.ok && !/rejected|non-fast-forward/i.test(push.err);

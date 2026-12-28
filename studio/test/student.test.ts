@@ -1,9 +1,10 @@
 // 學員專案（student/，DESIGN.md 14.28）：用真的 git 走一遍開工、存檔、換版。工具包和 GitHub 都是暫存資料夾裡的假的，不連網。
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { ROOT } from '../src/server/paths.ts';
 
 const top = mkdtempSync(join(tmpdir(), 'student-')), TEMPLATE = join(ROOT, 'student', 'template');
@@ -117,7 +118,7 @@ describe('學員專案', { timeout: 30_000 }, () => {
     expect(saved.out).toContain('品牌 moon');
     expect(saved.out).toContain('影片 開箱');
     expect(git(hub, '-c', 'core.quotepath=off', 'ls-tree', '-r', '--name-only', 'main').split('\n').filter((f) => /^(品牌|影片)/.test(f)).sort()).toEqual([
-      '品牌/logo/moon/dark.png', '品牌/用字.yaml', '品牌/習慣.md', '品牌/說明.md', '品牌/預設.yaml', '品牌/風格包/moon/pack.yaml', '影片/說明.md', '影片/開箱/project.json', '影片/開箱/transcripts/m1.json',
+      '品牌/logo/moon/dark.png', '品牌/說明.md', '品牌/預設.yaml', '品牌/風格包/moon/pack.yaml', '影片/說明.md', '影片/開箱/project.json', '影片/開箱/transcripts/m1.json',
     ].sort());
     expect(git(a, 'status', '--porcelain')).toBe('');
     expect((await start(a, ['save'])).out).toContain('沒有新的東西要存');
@@ -154,9 +155,69 @@ describe('學員專案', { timeout: 30_000 }, () => {
     expect(main('品牌/習慣.md')).toContain('不要音效');
     expect(read(T(b, 'brand/lessons.local.md'))).toContain('字幕大一點');
     expect(main('品牌/風格包/moon/pack.yaml')).toBe('a 改的');
+    expect(read(T(b, 'packs/moon/pack.yaml'))).toBe('a 改的'); // 別的對話改的，存檔時順便拿進來
+    put(T(a, 'packs/moon/pack.yaml'), 'a 又改'); await start(a, ['save']);
     put(T(b, 'packs/moon/pack.yaml'), 'b 改的');
     expect((await start(b, ['save'])).out).toContain('以這次的為準');
     expect(main('品牌/風格包/moon/pack.yaml')).toBe('b 改的');
+  });
+
+  /** 雲端會把第一次開工後的電腦留成快照：下一個對話的專案是新的，工具包卻是那時候的 */
+  const fromSnapshot = (hub: string, shot: string, minutes: number) => {
+    const dir = session(hub), at = new Date(Date.now() - minutes * 60_000);
+    cpSync(shot, T(dir), { recursive: true });
+    utimesSync(T(dir, '.ready'), at, at);
+    return dir;
+  };
+  const withYaml = (dir: string) => { mkdirSync(T(dir, 'studio/node_modules'), { recursive: true }); symlinkSync(join(ROOT, 'studio/node_modules/yaml'), T(dir, 'studio/node_modules/yaml')); };
+  const words = (terms: string, fixes: string) => `# 我的用字\nterms: [${terms}]\ncorrections:\n${fixes}`;
+
+  it.concurrent('沿用上次的電腦快照：空白的起始檔不會蓋到或接進存好的用字；剛做好的快照也讀得到品牌', async () => {
+    const hub = newStudent(), a = session(hub), shot = join(top, `shot-${++n}`);
+    await start(a); withYaml(a);
+    cpSync(T(a), shot, { recursive: true });
+    brand(a); put(T(a, 'brand/glossary.local.yaml'), words('月光麵包', '  嘰: 機\n'));
+    writeFileSync(T(a, 'brand/lessons.local.md'), `${read(T(a, 'brand/lessons.local.md'))}- [固定] 字幕大一點\n`);
+    await start(a, ['save']);
+    const main = (f: string) => git(hub, 'show', `main:${f}`), before = main('品牌/用字.yaml'), top1 = git(hub, 'rev-parse', 'main');
+    for (const minutes of [1, 30]) {
+      const b = fromSnapshot(hub, shot, minutes), r = await start(b, ['open'], { input: { hook_event_name: 'SessionStart', source: 'startup' } });
+      expect(r.out, `${minutes} 分鐘前的快照`).toContain('品牌：月光麵包');
+      expect(read(T(b, 'brand/glossary.local.yaml')).trim()).toBe(before);
+      expect(read(T(b, 'brand/lessons.local.md'))).toContain('字幕大一點');
+      expect((await start(b, ['save'])).out).toContain('沒有新的東西要存');
+      expect(git(hub, 'rev-parse', 'main')).toBe(top1);
+    }
+  });
+
+  it.concurrent('兩個對話都改用字：一條一條合，不會同一欄寫兩次；別的對話改的品牌也拿進來', async () => {
+    const hub = newStudent(), a = session(hub), file = 'brand/glossary.local.yaml';
+    await start(a); withYaml(a);
+    brand(a); put(T(a, file), words('月光麵包, 舊名', '  嘰: 機\n  疊盤: 碟盤\n')); await start(a, ['save']);
+    const b = session(hub);
+    await start(b); withYaml(b);
+    put(T(a, file), words('月光麵包, 可頌', '  嘰: 機\n  疊盤: 碟盤\n  剎車: 煞車\n')); put(T(a, 'packs/moon/pack.yaml'), 'pack:\n  name: 月光\n'); await start(a, ['save']);
+    put(T(b, file), words('月光麵包, 舊名, 吐司', '  嘰: 機\n  疊盤: 疊盤\n'));
+    expect((await start(b, ['save'])).out).toContain('兩邊的都留著');
+    const saved = git(hub, 'show', 'main:品牌/用字.yaml');
+    expect(parse(saved)).toEqual({ terms: ['月光麵包', '可頌', '吐司'], corrections: { 嘰: '機', 疊盤: '疊盤', 剎車: '煞車' } });
+    expect(saved).toContain('# 我的用字');
+    expect(read(T(b, file)).trim()).toBe(saved);
+    expect(read(T(b, 'packs/moon/pack.yaml'))).toContain('月光');
+    expect((await start(b, ['save'])).out).toContain('沒有新的東西要存');
+  });
+
+  it.concurrent('用字檔以前被接壞過：開工時自己修好，字一個都不少', async () => {
+    const hub = newStudent(), a = session(hub), file = 'brand/glossary.local.yaml';
+    await start(a); withYaml(a);
+    const shot = join(top, `shot-${++n}`);
+    cpSync(T(a), shot, { recursive: true });
+    brand(a); put(T(a, file), '# 我的用字\nterms: [月光麵包, 可頌]\nterms: []\ncorrections: {}\nterms: [月光麵包]\ncorrections:\n  嘰: 機\n'); await start(a, ['save']);
+    const b = fromSnapshot(hub, shot, 30);
+    await start(b);
+    expect(parse(read(T(b, file)))).toEqual({ terms: ['月光麵包', '可頌'], corrections: { 嘰: '機' } });
+    expect((await start(b, ['save'])).out).toContain('存好了：用字');
+    expect(parse(git(hub, 'show', 'main:品牌/用字.yaml'))).toEqual({ terms: ['月光麵包', '可頌'], corrections: { 嘰: '機' } });
   });
 
   it.concurrent('存不進去：叫 Claude 告訴使用者怎麼處理，一次對話只提醒一次；修好就自己存進去', async () => {
