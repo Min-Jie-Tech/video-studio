@@ -68,7 +68,7 @@ export function createStage(d: Omit<StageView, 'scale'>, look: StageLook) {
     c.fillStyle = fade(P.night, 0.4); c.beginPath(); c.ellipse(0, q + d0 * 1.7, q * 0.86, d0 * 1.1, 0, 0, 7); c.fill();
     c.fillStyle = side; c.beginPath(); c.roundRect(-q, -q + d0, s, s, s * 0.17); c.fill();
     c.fillStyle = top; c.beginPath(); c.roundRect(-q, -q, s, s, s * 0.17); c.fill();
-    if (art) { c.save(); c.scale(s / 290, s / 290); c.globalAlpha *= mix(0.32, 1, o.dull ? 1 : lit); drawArt(c, art, P); c.restore(); }
+    if (art) { c.save(); c.scale(s / 290, s / 290); c.globalAlpha *= mix(0.32, 1, o.dull ? 1 : lit); drawArt(c, art, P, look.family); c.restore(); }
     c.restore();
   };
   /** 打勾、打叉的小圓章 */
@@ -165,7 +165,7 @@ export function createStage(d: Omit<StageView, 'scale'>, look: StageLook) {
         if (f <= q.at) continue;
         const k = back((f - q.at) / 9); c.save(); c.translate(q.p[0], q.p[1]); c.fillStyle = fade(P.night, 0.24); c.beginPath(); c.ellipse(0, 1, q.a === 'peak' ? 70 : 25, 6, 0, 0, 7); c.fill();
         if (q.a === 'peak') { c.scale(1, k); for (const [x, w, h, col] of [[-36, 42, 62, P.mid], [38, 40, 68, P.mid], [0, 54, 102, P.teal]] as const) { c.fillStyle = col; c.beginPath(); c.moveTo(x - w, 0); c.lineTo(x, -h); c.lineTo(x + w, 0); c.fill(); c.fillStyle = P.paper; c.beginPath(); c.moveTo(x - w * 0.36, -h * 0.64); c.lineTo(x, -h); c.lineTo(x + w * 0.36, -h * 0.64); c.lineTo(x + w * 0.12, -h * 0.55); c.lineTo(x, -h * 0.66); c.lineTo(x - w * 0.14, -h * 0.54); c.fill(); } }
-        else { c.scale(q.s * mix(1.35, 1, cl(k)), q.s * k); c.translate(0, -100); drawArt(c, q.a, P); }
+        else { c.scale(q.s * mix(1.35, 1, cl(k)), q.s * k); c.translate(0, -100); drawArt(c, q.a, P, look.family); }
         c.restore();
       }
       };
@@ -189,7 +189,7 @@ export function createStage(d: Omit<StageView, 'scale'>, look: StageLook) {
       c.save(); c.translate(X, Y); c.scale(k, k); c.fillStyle = fade(P.night, 0.35); c.beginPath(); c.arc(0, 14, R + 12, 0, 7); c.fill();
       c.save(); c.beginPath(); c.arc(0, 0, R, 0, 7); c.clip(); const g = c.createLinearGradient(0, -R, 0, R); g.addColorStop(0, P.mid); g.addColorStop(1, P.lite); c.fillStyle = g; c.fillRect(-R, -R, 2 * R, 2 * R);
       for (let i = 0; i < 7; i++) { c.fillStyle = fade(P.teal, 0.42); c.fillRect(-R + i * 56, 34 + ((i * 37) % 5) * 12, 50, 120); } c.fillStyle = P.deep; c.fillRect(-R, 118, 2 * R, 90);
-      c.save(); c.translate(0, 120); c.scale(mix(1.25, 1, cl(sw)) * 1.12, 1.12 * sw); c.translate(0, -100); drawArt(c, cur.art!, P); c.restore(); c.restore();
+      c.save(); c.translate(0, 120); c.scale(mix(1.25, 1, cl(sw)) * 1.12, 1.12 * sw); c.translate(0, -100); drawArt(c, cur.art!, P, look.family); c.restore(); c.restore();
       c.strokeStyle = P.sun; c.lineWidth = 11; c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke(); c.restore();
       if (cur !== lens[0]) burst(c, X, Y, R * 0.98, (f - cur.at) / 12);
       if (cur.text) { c.save(); c.globalAlpha = cl((f - lens[0]!.at - 4) / 5); label(c, cur.text, X, Y + R + 42, 48, 380, P.paper); c.restore(); }

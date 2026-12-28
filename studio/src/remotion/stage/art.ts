@@ -5,14 +5,15 @@ export type Ink = CanvasRenderingContext2D;
 /** 色票：night 最深、base 品牌深色、deep／teal／mid／lite 由深到淺、sun 強調色、side 強調色的側面、paper 白、alert 警示 */
 export type Tones = Record<'night' | 'base' | 'deep' | 'teal' | 'mid' | 'lite' | 'sun' | 'side' | 'paper' | 'grey' | 'alert' | 'leaf', string>;
 
-export function drawArt(c: Ink, id: StageArt, p: Tones) {
+/** family：字幕字型的 family 名稱（插圖裡的字用） */
+export function drawArt(c: Ink, id: StageArt, p: Tones, family: string) {
   const r = (x: number, y: number, w: number, h: number, f: string, q = 0) => { c.fillStyle = f; c.beginPath(); if (q) c.roundRect(x, y, w, h, q); else c.rect(x, y, w, h); c.fill(); };
   const o = (x: number, y: number, q: number, f: string) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, q, 0, 7); c.fill(); };
   const g = (f: string, ...n: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < n.length; i += 2) c.lineTo(n[i]!, n[i + 1]!); c.closePath(); c.fill(); };
   const l = (s: string, w: number, ...n: number[]) => { c.strokeStyle = s; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < n.length; i += 2) c.lineTo(n[i]!, n[i + 1]!); c.stroke(); };
   const ring = (x: number, y: number, q: number, s: string, w: number, a = 0, b = 7) => { c.strokeStyle = s; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, q, a, b); c.stroke(); };
   const head = (x: number, y: number, k: number, body: string) => { o(x, y, 26 * k, p.paper); c.fillStyle = body; c.beginPath(); c.roundRect(x - 44 * k, y + 32 * k, 88 * k, 100 - y - 32 * k, [44 * k, 44 * k, 6, 6]); c.fill(); };
-  const say = (t: string, x: number, y: number, s: number, f: string) => { c.fillStyle = f; c.font = `900 ${s}px "Studio Sans","Noto Sans TC","PingFang TC",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y); c.textAlign = 'start'; };
+  const say = (t: string, x: number, y: number, s: number, f: string) => { c.fillStyle = f; c.font = `900 ${s}px "Noto Sans TC","PingFang TC","${family}",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y); c.textAlign = 'start'; };
   const draw: Record<StageArt, () => void> = {
     house: () => { r(-66, -14, 132, 114, p.paper); g(p.base, -92, -8, 0, -92, 92, -8); r(44, -84, 20, 44, p.base); r(-48, 14, 42, 42, p.side); l(p.paper, 5, -27, 14, -27, 56); l(p.paper, 5, -48, 35, -6, 35); r(12, 26, 38, 74, p.mid, 4); o(42, 66, 4, p.paper); },
     office: () => { r(-58, -86, 116, 186, p.teal, 4); r(-58, -86, 34, 186, p.mid, 4); r(-66, -96, 132, 14, p.base, 3); for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) r(-44 + x * 34, -68 + y * 28, 22, 17, (x * 2 + y) % 4 === 1 ? p.lite : p.paper); r(-20, 72, 40, 28, p.base, 3); },

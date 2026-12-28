@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { ACT_IDS, ACTS, behindLayout, countGhosts, countSettle, fitsFx, fxCues, guessRun, guessTone, isBright, isWordFx, lostFx, oneRow, pageBox, placeBehind, planFx, settleShots, shadeFaces, stepNumber, TRAIL, turnAt } from '../src/model/capfx.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ACT_IDS, ACTS, behindLayout, countGhosts, countSettle, fitsFx, fxCues, guessRun, guessTone, HAND_FONT, isBright, isWordFx, lostFx, oneRow, pageBox, placeBehind, planFx, settleShots, shadeFaces, stepNumber, TONE_FONTS, TONE_IDS, TRAIL, turnAt } from '../src/model/capfx.ts';
 import { buildCaptionPages, type CaptionPage, type CaptionWord } from '../src/model/captions.ts';
 import { applyOp } from '../src/model/dispatch.ts';
 import { MARGIN } from '../src/model/picture-keys.ts';
 import { appendMedia } from '../src/model/ops.ts';
 import { createProject } from '../src/model/project.ts';
+import { STAGE_ART_IDS } from '../src/model/stage.ts';
 import { buildTranscript } from '../src/model/transcript.ts';
+import { drawCaptions } from '../src/remotion/capfx/engine.ts';
+import { drawArt, type Tones } from '../src/remotion/stage/art.ts';
 
 /** 「還 倒灌 上來」→ 一頁字幕；每個字 0.2 秒 */
 function page(id: string, start: number, text: string, acts: Record<string, Partial<CaptionWord>> = {}): CaptionPage {
@@ -352,5 +355,41 @@ describe('字的特效', () => {
     expect(lostFx([p], [flat]).join()).toContain('「強酸通管劑」旁邊有動畫或標籤');
     expect(lostFx([p], [p])).toEqual([]);
     expect(plan([page('P1', 0, '一直 燒錢', { 燒錢: { act: 'burn' } })], { directed: true, plain: [[0, 90]] }).issues.join()).toContain('「燒錢」旁邊有動畫或標籤');
+  });
+});
+
+describe('字型', () => {
+  /** 假的畫布：只記下用過哪些字型 */
+  const canvas = (fonts: Set<string>) => {
+    const state: Record<string, unknown> = {};
+    const any: unknown = new Proxy(() => any, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : any), apply: () => any });
+    return new Proxy(state, {
+      get: (o, k) => (k === 'measureText' ? (t: string) => ({ width: t.length * 50, actualBoundingBoxAscent: 40, actualBoundingBoxDescent: 10 }) : k === 'canvas' ? { width: 1080, height: 1920 } : k in o ? o[k as string] : any),
+      set: (o, k, v) => {
+        if (k === 'font') fonts.add(String(v));
+        o[k as string] = v;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it('每種調性都接得到自己載入的字型：雲端電腦沒有蘋方、宋體，不能掉到系統隨便挑的字', () => {
+    vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} roundRect() {} quadraticCurveTo() {} bezierCurveTo() {} addPath() {} ellipse() {} });
+    for (const tone of TONE_IDS) {
+      const bundled = ['Caption', ...[...(TONE_FONTS[tone] ?? []), HAND_FONT].map((f) => f.family)];
+      const fonts = new Set<string>();
+      const p = plan([page('P1', 0, '我們 一起 看 重點', { 重點: { highlight: true, act: 'mark' } }), page('P2', 60, '今天 就 說到 這裡')], { tone, directed: true });
+      const scene = { width: 1080, height: 1920, tone, colors: { ink: '#192D5F', paper: '#FFFFFF', accent: '#6BC5CE', alert: '#FF4D5E' }, size: 88, y: 1267, maxWidth: 900, safe: { top: 285, bottom: 1600, left: 60 }, chipTop: 300, family: 'Caption' };
+      for (const f of [20, 40, 70, 90]) drawCaptions(canvas(fonts), scene, { pages: p.pages, chips: [], behind: [] }, f, 30);
+      expect(fonts.size, tone).toBeGreaterThan(0);
+      for (const font of fonts) expect(bundled.some((b) => font.includes(`"${b}"`)), `${tone}：${font}`).toBe(true);
+    }
+  });
+  it('插圖裡的字也是', () => {
+    const fonts = new Set<string>();
+    const tones = new Proxy({}, { get: () => '#000000' }) as Tones;
+    for (const id of STAGE_ART_IDS) drawArt(canvas(fonts), id, tones, 'Caption');
+    expect(fonts.size).toBeGreaterThan(0);
+    for (const font of fonts) expect(font).toContain('"Caption"');
   });
 });

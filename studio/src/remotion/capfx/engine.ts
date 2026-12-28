@@ -197,10 +197,11 @@ function begin(ctx: Ctx, s: FxScene, t: number) {
   now = t;
   OWN = s.own;
   const latin = s.latin ? `"${s.latin}",` : '';
-  // 前面是專案附的開源字型；沒有裝就用這台電腦的字型（macOS 內建）
+  // 前面是專案附的開源字型；沒有裝就用這台電腦的字型（macOS 內建）。
+  // 黑體最後一定要接字幕字型：雲端電腦沒有思源黑體、蘋方，不接就會變成系統隨便挑的字，沒有任何錯誤訊息
   FONT = {
     black: `${latin}"${s.family}","Noto Sans TC","PingFang TC",sans-serif`,
-    sans: `${latin}"Studio Sans","Noto Sans TC","PingFang TC",sans-serif`,
+    sans: `${latin}"Noto Sans TC","PingFang TC","${s.family}",sans-serif`,
     round: `${latin}"Studio Round","Yuanti TC","Noto Sans TC",sans-serif`,
     serif: '"Studio Serif","Songti TC","Noto Serif TC",serif',
     hand: '"Studio Hand","HanziPen TC","Hannotate TC","Noto Sans TC",cursive',

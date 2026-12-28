@@ -33,7 +33,8 @@ HOP = 0.01
 ANYWHERE = ("嗯", "呃", "欸", "那個", "就是說", "然後")
 # 前面有停頓（一句話的開頭）才可能是贅字
 AFTER_PAUSE = ("那", "再來", "來", "好", "所以說")
-# 句子中間也可能是（「拍照，來恭喜他們」），但「我們來參加」是動詞：量好邊界，剪不剪看語意
+# 句子中間也可能是（「拍照，來恭喜他們」），但「我們來參加」是動詞：量好邊界，剪不剪看語意。
+# 後面有停頓、或在一句的最後（「隔天就會再來」「收藏起來」）是正常的詞尾，不是贅字
 MID = ("來",)
 # 黏成一個詞的「那」：後面接這些才拆，「那個、那些、那邊、那麼、那是」不拆
 GLUED = re.compile(r"^那(?=我|你|妳|您|他|她|它|咱|這|大家|今天|現在|接下來|如果|其實|當然)")
@@ -141,6 +142,8 @@ def candidates(words: list[dict]) -> list[tuple[int, int, str, bool]]:
                 text += bare(words[j]["text"])
                 j += 1
             if text == f and j < len(words):
+                if not paused and f in MID and (words[j]["start"] - words[j - 1]["end"] >= 0.1 or words[j].get("head", False)):
+                    continue
                 hit = (i, j, f, paused)
                 break
         if hit:
@@ -383,12 +386,16 @@ def measure(words: list[dict], db: np.ndarray, listener) -> list[dict]:
             if cut is not None:
                 span = [w["end"] - w["start"] for w in words[i:j]]
                 t = words[i]["start"] = round(min(onset, cut - 0.03), 3)
-                room = cut - t
+                room, was = cut - t, words[j]["start"]
                 for w, d in zip(words[i:j], span):  # 贅字有兩個字以上（再來）：照原本的比例分
                     w["start"] = round(t, 3)
                     t += d / max(sum(span), 1e-6) * room
                     w["end"] = round(min(t, cut), 3)
                 words[j - 1]["end"] = words[j]["start"] = cut
+                # 贅字後面有停頓（「然後……門口」）：停頓留在字和字中間，算進下一個字就剪不掉了
+                pause = quiet_runs(db, cut, was, line, 0.15)
+                if pause:
+                    words[j]["start"] = round(max(cut, pause[-1][1] - 0.03), 3)
                 words[j]["end"] = max(words[j]["end"], round(cut + 0.05, 3))
                 if j + 1 < len(words):
                     words[j + 1]["start"] = max(words[j + 1]["start"], words[j]["end"])

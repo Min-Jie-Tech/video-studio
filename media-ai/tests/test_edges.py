@@ -57,6 +57,14 @@ def test_candidates_head_and_mid():
     assert [(t, h) for _, _, t, h in candidates(ws)] == [("來", False), ("那", True)]
 
 
+def test_word_ending_in_lai_is_not_a_filler():
+    """「隔天就會再來。」「收藏起來」：後面有停頓、或是一句的最後，就不是多講的「來」"""
+    ws = [word("會", 0, 0.2, head=True), word("再", 0.2, 0.4), word("來", 0.4, 0.7), word("這", 1.5, 1.7), word("起", 1.7, 1.9), word("來", 1.9, 2.1), word("我們", 2.1, 2.4, head=True)]
+    assert candidates(ws) == []
+    ws = [word("拍照", 0, 0.4, head=True), word("來", 0.4, 0.6), word("恭喜", 0.6, 1.0)]
+    assert [(t, h) for _, _, t, h in candidates(ws)] == [("來", False)]
+
+
 def test_pick_earliest_clean_point():
     t = np.arange(1.0, 1.6, 0.04)
     db = np.full(300, -15.0)
@@ -96,6 +104,25 @@ def test_measure_marks_and_keeps_order():
     assert abs(ws[1]["end"] - 1.3) < 0.06 and ws[1]["end"] == ws[2]["start"]
     assert all(a["end"] <= b["start"] + 1e-9 and b["start"] < b["end"] for a, b in zip(ws, ws[1:]))
     assert HOP == 0.01
+
+
+def test_pause_after_filler_is_not_given_to_the_next_word():
+    """「那……他們」：停頓要留在兩個字中間，不然去停頓時剪不到"""
+
+    class Slow(Fake):
+        """那 1.1–1.4，停到 2.0 才說「他們」：1.4 到 2.0 哪裡開始聽都是乾淨的"""
+
+        def score(self, text, t):
+            if text.startswith("那"):
+                return np.where(t < 1.38, -1.0, -12.0)
+            return np.where((t >= 1.38) & (t < 2.1), -1.0, -9.0) if text.startswith("他") else np.where(t >= 2.1, -1.0, -10.0)
+
+    db = loudness(tone((0.2, 0.8), (1.1, 1.4), (2.0, 3.0)))
+    ws = [word("了", 0.5, 0.8, head=True), word("那", 1.1, 1.42), word("他們", 1.98, 2.4), word("現在", 2.4, 3.0)]
+    found = measure(ws, db, Slow())
+    assert found[0]["ok"] and 1.35 < ws[1]["end"] < 1.6
+    assert 1.94 < ws[2]["start"] < 2.02 and ws[2]["end"] == 2.4
+    assert ws[2]["start"] - ws[1]["end"] > 0.35
 
 
 def test_phone_answers_give_the_same_cut():
