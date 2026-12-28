@@ -1,0 +1,47 @@
+#!/bin/bash
+# 把雲端電腦（Claude Code 的雲端，Ubuntu）準備好：裝套件、字型、聽寫模型。可以重跑，做過的會跳過。
+#   studio/bin/cloud-setup
+# 只從雲端預設連得到的地方下載：npm、PyPI、GitHub。Mac 用 /getting-started，不用這支。
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+cd "$(dirname "$0")/../.." || exit 1
+[ "$(uname -s)" = Linux ] || { echo "這支是給雲端（Linux）用的；Mac 請用 /getting-started"; exit 1; }
+
+logs=$(mktemp -d); jobs_list=(); failed=0
+step() { # 名稱、指令…：放背景跑，輸出存起來，失敗才印
+  local name=$1; shift
+  ( "$@" >"$logs/$name" 2>&1 ) & jobs_list+=("$!:$name")
+}
+collect() {
+  local j
+  for j in ${jobs_list[@]+"${jobs_list[@]}"}; do
+    if wait "${j%%:*}"; then echo "✓ ${j#*:}"; else echo "✗ ${j#*:}"; tail -n 15 "$logs/${j#*:}" | sed 's/^/    /'; failed=1; fi
+  done
+  jobs_list=()
+}
+
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+  as_root=""; [ "$(id -u)" = 0 ] || as_root=sudo
+  $as_root apt-get update -qq >/dev/null 2>&1; $as_root apt-get install -y -qq ffmpeg >/dev/null 2>&1 && echo "✓ ffmpeg" || { echo "✗ ffmpeg 裝不起來"; failed=1; }
+fi
+
+font() { # 檔名、google/fonts 裡的位置
+  local to="studio/remotion-public/fonts/$1"
+  [ -s "$to" ] || { curl -fsSL --retry 3 -o "$to.part" "https://raw.githubusercontent.com/google/fonts/main/ofl/$2" && mv "$to.part" "$to"; }
+}
+fonts() { font StudioRound.ttf huninn/Huninn-Regular.ttf && font StudioSerif.ttf 'notoseriftc/NotoSerifTC%5Bwght%5D.ttf' && font StudioHand.ttf iansui/Iansui-Regular.ttf; }
+# 比內容、不比檔案時間：重新下載專案後時間都是新的，會白白重裝
+packages() {
+  local now; now=$(sha256sum < studio/package-lock.json)
+  [ "$(cat studio/node_modules/.lock-sha 2>/dev/null)" = "$now" ] && return
+  (cd studio && npm ci --no-audit --no-fund) && echo "$now" > studio/node_modules/.lock-sha
+}
+speech() { uv sync --frozen --project media-ai && cd media-ai && uv run --frozen python -c 'from media_ai.speech import cpu_model_dir; print(cpu_model_dir())'; }
+
+step 剪片工具 packages
+step 字型 fonts
+step 品檢工具 uv sync --project kit
+step 聽寫模型 speech
+collect
+rm -rf "$logs"
+[ "$failed" = 0 ] && echo "雲端準備好了" || { echo "有東西沒裝好，看上面的 ✗"; exit 1; }

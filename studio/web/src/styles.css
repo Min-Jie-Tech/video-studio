@@ -1994,6 +1994,99 @@ button.big small {
 .choice-list + label {
   margin-top: 12px;
 }
+/* 自己的字型 */
+.font-drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+.font-drop.over {
+  border-color: var(--accent);
+  background: var(--panel-3);
+}
+.font-drop small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.font-choose {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.font-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.font-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.font-card.on {
+  border-color: var(--accent);
+}
+.font-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.font-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.font-head small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.font-sample {
+  margin: 6px 0 8px;
+  overflow: hidden;
+  font-size: 26px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.font-sample small {
+  margin-left: 10px;
+  font-size: 18px;
+}
+.font-facts {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.font-facts .warn,
+.font-block {
+  color: var(--warn, #ffb454);
+}
+.font-block {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.font-brand {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.font-brand .field {
+  margin: 6px 0;
+}
+.font-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
 .overlap-list {
   display: grid;
   gap: 4px;
@@ -3002,6 +3095,69 @@ button.full {
 .vlink {
   color: var(--accent);
   margin-right: 6px;
+}
+/* 影片頁：成效（FB、IG） */
+.vstats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.vstats th {
+  font-weight: 400;
+  color: var(--muted);
+  text-align: left;
+}
+.vstats td,
+.vstats thead th {
+  text-align: right;
+}
+.vstats th,
+.vstats td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vstats .vlink {
+  margin: 0;
+}
+.vcurve {
+  margin: 0;
+}
+.vcurve figcaption {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.vcurve figcaption span + span {
+  color: var(--text);
+}
+.vcurve svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+.vcurve text {
+  font-size: 9px;
+  fill: var(--muted);
+}
+.vcurve .grid {
+  stroke: var(--line);
+}
+.vcurve .mark {
+  stroke: var(--muted);
+  stroke-dasharray: 2 3;
+}
+.vcurve polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.vcurve circle {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 2;
 }
 /* 側欄每一塊（標題＋內容）包在一起，窄螢幕排成格子時標題才不會和內容分開 */
 .vblock {

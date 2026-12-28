@@ -5,10 +5,11 @@ import { useContext } from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { animFrame } from '../model/anim.ts';
 import type { CaptionTrack, CaptionWord } from '../model/captions.ts';
+import { ownPad, ownStack } from '../model/ownfont.ts';
 import { advance, captionSpan, fitSize, growRoom, latinGap } from '../model/textmetrics.ts';
 import type { Emphasis, TextStyleSpec } from '../model/textstyle.ts';
 import { fontStack, type CaptionLook } from './props.ts';
-import { InkOnly, Layered, StyledRun, TopLayer } from './Styled.tsx';
+import { ExtraSpace, InkOnly, Layered, StyledRun, TopLayer } from './Styled.tsx';
 import { captionSpec } from './styles.ts';
 
 /** 前後的字也是強調字：螢光筆底、底線接成一整條 */
@@ -86,7 +87,7 @@ const WordText: React.FC<{ word: CaptionWord; spec: TextStyleSpec; size: number;
       // 講到這個字時放大彈一下，之後保持大一點
       const s = frame >= word.start ? spring({ frame: frame - word.start, fps, config: { damping: 9, stiffness: 240, mass: 0.5 } }) : 0;
       // 放大後左右各多出 12% 字寬，用 margin 讓出空間，不會壓到旁邊的字
-      const grow = 0.12 * s * advance(text) * size;
+      const grow = 0.12 * s * (text === word.text && word.w ? word.w : advance(text)) * size;
       return (
         <span style={{ display: 'inline-block', transform: `scale(${1 + 0.24 * s})`, transformOrigin: '50% 85%', margin: `0 ${grow}px` }}>
           <StyledRun text={text} spec={spec} size={size} fill={hl} />
@@ -133,7 +134,7 @@ const Word: React.FC<{
     const active = frame >= word.start && frame < until;
     const pop = spring({ frame: frame - word.start, fps, config: { damping: 14, stiffness: 260, mass: 0.5 } });
     // 最多放大到兩邊的字距用完為止，不會壓到旁邊的字；長的詞放大得少，所以再往上抬一點
-    const room = growRoom(word.text, spec);
+    const room = growRoom(word.text, spec, word.w);
     const scale = active ? Math.min(room, interpolate(pop, [0, 1], [1, Math.min(1.12, room)])) : 1;
     const lift = active ? pop * size * 0.06 : 0;
     return (
@@ -154,7 +155,7 @@ const Word: React.FC<{
   }
   const s = spring({ frame: local, fps, config: { damping: 11, stiffness: 220, mass: 0.6 } });
   // 彈過頭時也不能大到壓到旁邊的字
-  const scale = Math.min(interpolate(s, [0, 1], [0.55, 1]), growRoom(word.text, spec));
+  const scale = Math.min(interpolate(s, [0, 1], [0.55, 1]), growRoom(word.text, spec, word.w));
   const y = interpolate(s, [0, 1], [size * 0.28, 0]);
   const opacity = interpolate(local, [0, 2], [0, 1], { extrapolateRight: 'clamp' });
   return (
@@ -214,7 +215,7 @@ export const Captions: React.FC<{ track: CaptionTrack; look: CaptionLook }> = ({
         opacity,
         display: 'flex',
         justifyContent: 'center',
-        fontFamily: fontStack(look),
+        fontFamily: ownStack(track.own, 'main', fontStack(look)),
         fontWeight: look.fontWeight,
         fontSize: size,
         lineHeight: 1.25,
@@ -231,8 +232,9 @@ export const Captions: React.FC<{ track: CaptionTrack; look: CaptionLook }> = ({
           const nextGap = nx && latinGap(w.text, nx.text);
           const join = { left: Boolean(w.highlight && prev?.highlight && !gap), right: Boolean(w.highlight && nx?.highlight && !nextGap) };
           const before = page.words.slice(0, i).reduce((n, x) => n + [...x.text].length, 0);
-          return (
-            <span key={w.id} style={{ marginLeft: gap ? `${gap}em` : 0, ...(typeof ink === 'number' && i % 2 !== ink && { visibility: 'hidden' }) }}>
+          const role = w.highlight ? 'key' : 'main';
+          const word = (
+            <span key={w.id} style={{ ...(track.own?.key && w.highlight && { fontFamily: ownStack(track.own, 'key', fontStack(look)) }), marginLeft: gap ? `${gap}em` : 0, ...(typeof ink === 'number' && i % 2 !== ink && { visibility: 'hidden' }) }}>
               <Word
                 word={w}
                 next={page.words[i + 1]}
@@ -245,6 +247,11 @@ export const Captions: React.FC<{ track: CaptionTrack; look: CaptionLook }> = ({
               />
             </span>
           );
+          return track.own ? (
+            <ExtraSpace.Provider key={w.id} value={ownPad(track.own, role)}>
+              {word}
+            </ExtraSpace.Provider>
+          ) : word;
           })}
         </Layered>
       </div>

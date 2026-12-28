@@ -3,10 +3,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { ACT_IDS, ACTS, TONE_IDS, TONES } from '../model/capfx.ts';
+import { ACT_IDS, ACTS, isWordFx, TONE_IDS, TONES } from '../model/capfx.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_OUT } from '../model/anim.ts';
 import { BEAT_KINDS } from '../model/beats.ts';
 import { ENDING_ACT_IDS } from '../model/ending.ts';
+import { FONT_ROLES } from '../model/ownfont.ts';
 import { EMPHASIS } from '../model/textstyle.ts';
 import { api, q } from './client.ts';
 
@@ -164,14 +165,23 @@ tool('transcript_search', '在逐字稿中搜尋字詞', { project, query: z.str
 
 tool(
   'find_fillers',
-  '列出贅詞候選（預設用 brand/style.yaml 的清單）。只是候選，要判斷語意再決定是否剪',
+  '列出贅詞候選。真人錄音轉錄時會聽出句子開頭、中間的贅字並量好邊界，再加上 brand/style.yaml 的清單。只是候選，要判斷語意再決定是否剪',
   { project, fillers: z.array(z.string()).optional() },
   async (a) => {
-    const hits = await api<{ ref: string; text: string; context: string }[]>(
+    const hits = await api<{ ref: string; text: string; context: string; where?: 'head' | 'mid' | 'rough' }[]>(
       'GET',
       `/api/projects/${enc(a.project)}/fillers${q({ list: a.fillers?.join(',') })}`,
     );
-    return hits.length ? hits.map((h) => `${h.ref}｜${h.context}`).join('\n') : '沒有找到贅詞候選';
+    const groups = [
+      ['head', '句子開頭的贅字（邊界量過，剪了聽不出來；沒有意思就剪，是動詞才留）'],
+      ['mid', '句子中間可能多講的字（同一句前面已經講過「來」、又接一個動詞的就剪，例如「來拍照來恭喜」剪後面那個；第一次講的留著）'],
+      [undefined, '清單比對到的（看語意；邊界沒量過）'],
+      ['rough', '和後面的字黏太緊，剪了會有殘音，留著'],
+    ] as const;
+    return groups.flatMap(([where, title]) => {
+      const list = hits.filter((h) => h.where === where);
+      return list.length ? [`${title}：`, ...list.map((h) => `${h.ref}｜${h.context}`)] : [];
+    }).join('\n') || '沒有找到贅詞候選';
   },
 );
 
@@ -198,9 +208,9 @@ tool(
 
 tool(
   'remove_silence',
-  '剪掉超過門檻的停頓（預設值在 project_summary 的節奏設定）',
-  { project, max_gap_ms: z.number().optional(), pad_head_ms: z.number().optional(), pad_tail_ms: z.number().optional(), media: z.string().optional() },
-  (a) => op(a.project, 'remove_silence', { maxGapMs: a.max_gap_ms, padHeadMs: a.pad_head_ms, padTailMs: a.pad_tail_ms, media: a.media }),
+  '剪掉超過門檻的停頓（預設值在 project_summary 的節奏設定）；前後都停了一下、單獨一聲的語助詞（嗯、哦）會一起剪，要留就給 keep_sounds: true',
+  { project, max_gap_ms: z.number().optional(), pad_head_ms: z.number().optional(), pad_tail_ms: z.number().optional(), media: z.string().optional(), keep_sounds: z.boolean().optional() },
+  (a) => op(a.project, 'remove_silence', { maxGapMs: a.max_gap_ms, padHeadMs: a.pad_head_ms, padTailMs: a.pad_tail_ms, media: a.media, ...(a.keep_sounds && { alone: false }) }),
 );
 
 tool(
@@ -309,7 +319,8 @@ tool(
   '字幕設定與逐字修改（一次送多筆）。word 可用 W00012、W00012-W00014 或 S003。' +
     'text：改字（範圍時第一個字換成新文字、其餘隱藏，用來修正被拆開的錯字；null 清除）；' +
     'highlight：強調色（每頁最多 1 個）；hidden：不顯示；break：before 強制換頁／join 不換頁／auto 還原。' +
-    'style smart（隨內容變化）：先用 captions_get 讀完整支，再用 direct 一次指定全部演法。大約七成的頁平講不用寫；重點至少隔 2.5 秒、大效果隔 8 秒、同一種不連續用。演法：' +
+    'style smart（隨內容變化）：先用 captions_get 讀完整支，再用 direct 一次指定全部演法。大約七成的頁平講不用寫；重點至少隔 2.5 秒、大效果隔 8 秒、同一種不連續用；' +
+    `字的特效（${ACT_IDS.filter(isWordFx).map((a) => ACTS[a].name).join('、')}）一支片最多 3 次，留給最重要的那幾句。演法：` +
     ACT_IDS.map((a) => `${a} ${ACTS[a].name}（${ACTS[a].hint}）`).join('；'),
   {
     project,
@@ -357,6 +368,55 @@ tool(
       anim: a.anim,
       edits: a.edits,
     }),
+);
+
+/** 開頭大字、字卡、爆字的特效 */
+const wordFx = z
+  .enum(ACT_IDS.filter(isWordFx) as [string, ...string[]])
+  .describe(`字的特效，和字幕的特效合起來一支片最多 3 次，開頭大字最值得用：${ACT_IDS.filter(isWordFx).map((a) => `${a} ${ACTS[a].name}（${ACTS[a].hint}）`).join('；')}。null＝拿掉`);
+
+tool(
+  'fonts',
+  '使用者自己的字型，用在字幕、開頭大字、字卡、爆字（使用者說「用這個字體檔上字幕」「我們品牌固定用這款字」時）。list：現在用哪些、品牌固定用哪些、匯入過哪些、缺哪些字；' +
+    'import：匯入本機字體檔（合集有好幾款時會先回清單，把選項給使用者挑，再帶 face）；use：只有這支片的主字幕 main、重點字 key、大字 title（開頭大字、字卡、爆字；沒給就跟重點字、主字幕一樣）、手寫字 hand、英文數字 latin 用哪一款（null＝跟品牌的，builtin＝內建）；' +
+    'brand：品牌的固定字型，參數同 use（null＝用內建），之後套這個品牌的片都固定用這幾款；使用者說「品牌要固定用」才做。follow：品牌的固定字型後來改過，這支片換成現在的；' +
+    'license：使用者在對話裡明確說「有權用在商業影片」才設 true，不要自己判斷；save：把這支片現在的字型定為品牌的固定字型（使用者說要才做）。' +
+    '品牌有固定字型時，使用者沒有要求就不要在單支片換掉。' +
+    '缺的字會用思源黑體補，缺很多就建議換一款。換完要跑一次疊字檢查',
+  {
+    project,
+    action: z.enum(['list', 'import', 'use', 'brand', 'follow', 'license', 'save']),
+    path: z.string().optional().describe('import：字體檔的本機路徑'),
+    face: z.number().int().min(0).optional().describe('import：合集裡的第幾款（0 起算）'),
+    font: z.string().optional().describe('license：字型 ID（f-…）'),
+    ok: z.boolean().optional().describe('license：true＝使用者確認有權用在商業影片'),
+    main: z.string().nullable().optional(),
+    key: z.string().nullable().optional(),
+    title: z.string().nullable().optional(),
+    hand: z.string().nullable().optional(),
+    latin: z.string().nullable().optional(),
+  },
+  async (a) => {
+    const at = `/api/projects/${enc(a.project)}/fonts`;
+    if (a.action === 'import') {
+      if (!a.path) throw new Error('import 要給 path');
+      const r = await api<{ font?: { id: string; name: string }; choose?: { face: number; name: string }[] }>('POST', '/api/fonts/import', { path: a.path, face: a.face, project: a.project });
+      if (r.choose) return `這個檔案裡有 ${r.choose.length} 款，請使用者挑一款，再帶 face 匯入：\n${r.choose.map((c) => `- face ${c.face}：${c.name}`).join('\n')}`;
+      return `已匯入 ${r.font!.id} ${r.font!.name}\n${await api<string>('GET', `${at}.txt`)}`;
+    }
+    if (a.action === 'use' || a.action === 'brand' || a.action === 'follow') {
+      const fonts = Object.fromEntries(FONT_ROLES.flatMap((k) => (a[k] === undefined ? [] : [[k, a[k]]])));
+      if (a.action !== 'follow' && !Object.keys(fonts).length) throw new Error(`${a.action} 要給 ${FONT_ROLES.join('、')} 其中一個`);
+      const r = await api<{ summary: string }>('POST', a.action === 'use' ? at : `${at}/brand`, a.action === 'follow' ? { follow: true } : { fonts, by: 'claude' });
+      return `${r.summary}\n${await api<string>('GET', `${at}.txt`)}`;
+    }
+    if (a.action === 'license') {
+      if (!a.font || a.ok === undefined) throw new Error('license 要給 font 和 ok');
+      return (await api<{ summary: string }>('POST', `/api/fonts/${enc(a.font)}/license`, { ok: a.ok, by: 'claude', note: '使用者在對話裡確認' })).summary;
+    }
+    if (a.action === 'save') return (await api<{ summary: string }>('POST', `${at}/save`, {})).summary;
+    return api<string>('GET', `${at}.txt`);
+  },
 );
 
 tool('text_styles', '花字樣式與文字動畫清單（字卡 style／anim、字幕 text_style／emphasis／anim、爆字 style 可以用的值）', { project: project.optional() }, (a) =>
@@ -482,24 +542,25 @@ tool(
   'effects_edit',
   '畫面特效。jump_zoom：跳剪交替推近開關；add_pops：新增爆字（word 用 W00033-W00036 或 S003，text 可自訂，zoom 預設同時推近鏡頭）；' +
     'remove_pops：移除爆字（X1）；clip_zoom：手動指定片段縮放 1–2（null 還原成自動）；grade：調色（LUT、亮度、對比、飽和度）；' +
-    'add_focus：區域放大（螢幕錄影講到某個按鈕、選單時用：講這幾個字時平滑推近到 x、y，講完拉回；先用 preview_frame 看畫面決定位置）',
+    'add_focus：區域放大（螢幕錄影講到某個按鈕、選單時用：講這幾個字時平滑推近到 x、y，講完拉回；先用 preview_frame 看畫面決定位置）。push: true 是「慢慢推近」：整支片最重要的那一句（1 句，最多 2 句）給整句 S012，鏡頭從 1.02 倍慢慢靠近臉到 1.1 倍，位置不用給',
   {
     project,
     jump_zoom: z.boolean().optional(),
-    add_pops: z.array(z.object({ word: z.string(), text: z.string().optional(), zoom: z.boolean().optional(), style: z.string().optional().describe('花字樣式 ID') })).optional(),
+    add_pops: z.array(z.object({ word: z.string(), text: z.string().optional(), zoom: z.boolean().optional(), style: z.string().optional().describe('花字樣式 ID'), fx: wordFx.optional() })).optional(),
     update_pops: z
-      .array(z.object({ pop: z.string(), text: z.string().nullable().optional(), zoom: z.boolean().optional(), style: z.string().nullable().optional() }))
+      .array(z.object({ pop: z.string(), text: z.string().nullable().optional(), zoom: z.boolean().optional(), style: z.string().nullable().optional(), fx: wordFx.nullable().optional() }))
       .optional()
-      .describe('修改爆字（X1）：文字、推近、花字樣式（null 還原）'),
+      .describe('修改爆字（X1）：文字、推近、花字樣式、特效（null 還原）'),
     remove_pops: z.array(z.string()).optional(),
     clip_zoom: z.array(z.object({ clip: z.string(), zoom: z.number().nullable() })).optional(),
     add_focus: z
       .array(
         z.object({
           word: z.string().describe('講到哪幾個字時放大，例如 W00040-W00052'),
-          x: z.number().describe('放大區域中心（畫面寬度比例 0–1；框式版型時是框裡畫面的比例）'),
-          y: z.number().describe('放大區域中心（畫面高度比例 0–1）'),
-          zoom: z.number().optional().describe('倍率 1.1–4，預設 2'),
+          push: z.boolean().optional().describe('慢慢推近臉（整句一直靠近，不是推過去停住）'),
+          x: z.number().optional().describe('放大區域中心（push 不用給，會自己對準臉；畫面寬度比例 0–1；框式版型時是框裡畫面的比例）'),
+          y: z.number().optional().describe('放大區域中心（畫面高度比例 0–1）'),
+          zoom: z.number().optional().describe('倍率 1.1–4，預設 2；push 是 1.04–1.3，預設 1.1'),
           ease_ms: z.number().optional().describe('推近、拉回各幾毫秒，預設 400'),
         }),
       )
@@ -531,7 +592,7 @@ tool(
       updatePops: a.update_pops,
       removePops: a.remove_pops,
       clipZoom: a.clip_zoom,
-      addFocus: a.add_focus?.map((f) => ({ word: f.word, x: f.x, y: f.y, zoom: f.zoom, easeMs: f.ease_ms })),
+      addFocus: a.add_focus?.map((f) => ({ word: f.word, x: f.x, y: f.y, zoom: f.zoom, easeMs: f.ease_ms, push: f.push })),
       removeFocus: a.remove_focus,
       addTransitions: a.add_transitions,
       removeTransitions: a.remove_transitions,
@@ -598,6 +659,7 @@ const itemFields = {
     .nullable()
     .optional()
     .describe('文字動畫：in 進場、out 出場、loop 停留時循環；null＝範本預設'),
+  fx: wordFx.nullable().optional(),
   box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).nullable().optional().describe('畫面比例，例如右上子母畫面 {x:0.5,y:0.1,w:0.42,h:0.3}'),
   mask: z.enum(['none', 'rounded', 'circle']).optional(),
   blend: z.enum(['normal', 'screen', 'multiply', 'overlay', 'lighten']).optional().describe('光斑等黑底疊層用 screen'),

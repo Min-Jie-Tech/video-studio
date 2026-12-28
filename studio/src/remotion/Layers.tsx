@@ -1,51 +1,41 @@
 // 多軌道圖層：影像與文字項目（依軌道順序疊放）、音軌混音（淡入淡出、BGM 說話時自動壓低）。
 import type React from 'react';
+import { useContext } from 'react';
 import { Lottie, type LottieAnimationData } from '@remotion/lottie';
 import { Audio, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
-import { type AnimSpec, animFrame } from '../model/anim.ts';
-import { blockSpan, fitSize } from '../model/textmetrics.ts';
-import type { TextStyleSpec } from '../model/textstyle.ts';
-import { fontStack, type AudioLayer, type CaptionLook, type TextLook, type VisualLayer } from './props.ts';
-import { plainLength, StyledBlock } from './Styled.tsx';
-import { TEMPLATE_ANIM, templateSpec } from './styles.ts';
+import { ACTS, cardTurn } from '../model/capfx.ts';
+import type { OwnFonts } from '../model/ownfont.ts';
+import type { AudioLayer, CaptionLook, TextLook, VisualLayer } from './props.ts';
+import { CardFx } from './CardFx.tsx';
+import { ExtraSpace, plainLength, StyledBlock, Still } from './Styled.tsx';
+import { cardPlace, trailOf } from './capfx/pose.ts';
 
 export const dbToGain = (db: number) => 10 ** (db / 20);
 
 const MASK_RADIUS: Record<string, string> = { none: '0', rounded: '6%', circle: '50%' };
 
+/** 照片：放著不動看起來像當機，慢慢放大一點點 */
+const Photo: React.FC<{ src: string; drift: number; frames: number; contain: boolean }> = ({ src, drift, frames, contain }) => {
+  const scale = 1 + drift * Math.min(1, useCurrentFrame() / Math.max(1, frames - 1));
+  return <Img src={src} style={{ position: 'relative', width: '100%', height: '100%', objectFit: contain ? 'contain' : 'cover', ...(drift && { transform: `scale(${scale})` }) }} />;
+};
+/** 橫的素材放進直式：後面墊自己的模糊放大 */
+const Backdrop: React.FC<{ src: string; image: boolean; trimBefore: number }> = ({ src, image, trimBefore }) => {
+  const style: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(40px) brightness(0.6)', transform: 'scale(1.15)' };
+  return image ? <Img src={src} style={style} /> : <OffthreadVideo src={src} trimBefore={trimBefore} muted style={style} />;
+};
+
 // ── 文字範本 ────────────────────────────────────────────────
 
 
-const TextCard: React.FC<{
-  id: string;
-  text: string;
-  template: keyof TextLook;
-  duration: number;
-  look: TextLook;
-  caption: CaptionLook;
-  pos?: { x: number; y: number };
-  scale?: number;
-  /** 自動排版移開後的中心高度 */
-  autoY?: number;
-  /** 花字樣式；沒有就用範本原本的樣子 */
-  spec?: TextStyleSpec;
-  anim?: AnimSpec;
-}> = ({ id, text, template, duration, look, caption, pos, scale: sizeScale = 1, autoY, spec: given, anim }) => {
+const TextCard: React.FC<{ layer: Extract<VisualLayer, { kind: 'text' }>; look: TextLook; caption: CaptionLook; own?: OwnFonts | undefined }> = ({ layer: l, look, caption, own }) => {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-  const t = look[template];
-  const spec = given ?? templateSpec(template, look, caption);
-  // 常駐標題：左右對稱置中（和字幕一樣），其他範本在安全區內
-  const headline = template === 'headline';
-  const margin = Math.max(caption.safeLeft, caption.safeRight) * width;
-  const left = headline ? margin : caption.safeLeft * width;
-  const right = headline ? margin : caption.safeRight * width;
-  const available = (width - left - right) * (template === 'label' ? 0.7 : headline ? 0.96 : 0.9);
-  const want = t.size * sizeScale;
-  // 太長就縮小：字寬加上底框留白、描邊
-  const size = fitSize(want, available, () => blockSpan(text, spec));
-  // 只指定部分動畫（例如只改循環）時，其他沿用範本預設
-  const f = animFrame({ ...TEMPLATE_ANIM[template], ...anim }, frame, duration, fps);
+  const still = useContext(Still);
+  const video = useVideoConfig();
+  const { fps, width, height } = video;
+  const { pos, text, fx } = l;
+  const duration = l.end - l.start;
+  const { f, size, spec, lineHeight, font, extra, left, right, shot } = cardPlace(l, frame, video, look, caption, own);
   const transform = [
     `translate(${pos ? `calc(-50% + ${f.tx * size}px)` : `${f.tx * size}px`}, calc(-50% + ${f.ty * size}px))`,
     `rotate(${(spec.tilt ?? 0) + f.rotate}deg)`,
@@ -58,59 +48,60 @@ const TextCard: React.FC<{
         position: 'absolute',
         left,
         right,
-        top: (autoY ?? t.y) * height,
+        top: (l.y ?? look[l.template].y) * height,
         display: 'flex',
-        justifyContent: template === 'label' ? 'flex-start' : 'center',
+        justifyContent: l.template === 'label' ? 'flex-start' : 'center',
       };
-  return (
+  // 疊字檢查：有特效的畫停住的樣子；已經碎掉、燒掉的就沒有了
+  if (still && fx && ACTS[fx].fx.ends === 'gone' && frame / fps >= cardTurn(fx, text, duration / fps).at) return null;
+  const card = (
     // 編輯台用 data-item 找到畫面上的字卡（點選、拖曳）
     <div
-      data-item={id}
+      data-item={l.id}
       style={{
         ...row,
         transform,
         opacity: f.opacity,
         filter: f.blur > 0.002 ? `blur(${(f.blur * size).toFixed(1)}px)` : undefined,
-        fontFamily: fontStack(caption),
+        fontFamily: font,
         fontWeight: caption.fontWeight,
         fontSize: size,
         whiteSpace: 'pre',
         textAlign: 'center',
       }}
     >
-      <StyledBlock
-        text={text}
-        spec={spec}
-        size={size}
-        lineHeight={headline ? 1.2 : 1.15}
-        reveal={f.reveal < 1 ? Math.floor(plainLength(text) * f.reveal + 0.999) : undefined}
-      />
+      <ExtraSpace.Provider value={extra}>
+        <StyledBlock
+          text={text}
+          spec={spec}
+          size={size}
+          lineHeight={lineHeight}
+          reveal={f.reveal < 1 ? Math.floor(plainLength(text) * f.reveal + 0.999) : undefined}
+        />
+      </ExtraSpace.Provider>
     </div>
+  );
+  if (!shot || still) return card;
+  return (
+    <>
+      {/* 字由畫布畫；這裡只留位置給編輯台點選、拖曳 */}
+      {frame < duration && <div style={{ opacity: 0 }}>{card}</div>}
+      <CardFx {...shot} look={caption} own={own} />
+    </>
   );
 };
 
 // ── 影像與文字 ──────────────────────────────────────────────
 
-export const VisualLayers: React.FC<{ layers: VisualLayer[]; look: TextLook; caption: CaptionLook }> = ({ layers, look, caption }) => (
+export const VisualLayers: React.FC<{ layers: VisualLayer[]; look: TextLook; caption: CaptionLook; own?: OwnFonts | undefined }> = ({ layers, look, caption, own }) => (
   <>
     {layers.map((l) => {
       const duration = l.end - l.start;
       if (l.kind === 'text') {
         return (
-          <Sequence key={l.id} from={l.start} durationInFrames={duration} name={`文字 ${l.id}`}>
-            <TextCard
-              id={l.id}
-              text={l.text}
-              template={l.template}
-              duration={duration}
-              look={look}
-              caption={caption}
-              pos={l.pos}
-              scale={l.scale}
-              autoY={l.y}
-              spec={l.styleSpec}
-              anim={l.anim}
-            />
+          // 碎片、火星在字收掉之後再飛幾格
+          <Sequence key={l.id} from={l.start} durationInFrames={duration + trailOf(l.fx)} name={`文字 ${l.id}`}>
+            <TextCard layer={l} look={look} caption={caption} own={own} />
           </Sequence>
         );
       }
@@ -142,15 +133,16 @@ export const VisualLayers: React.FC<{ layers: VisualLayer[]; look: TextLook; cap
               boxShadow: l.box && (!l.blend || l.blend === 'normal') ? '0 12px 40px rgba(0,0,0,0.45)' : undefined,
             }}
           >
+            {l.backdrop && <Backdrop src={l.src} image={l.image} trimBefore={l.trimBefore} />}
             {l.image ? (
-              <Img src={l.src} style={media} />
+              <Photo src={l.src} drift={l.drift ?? 0} frames={duration} contain={Boolean(l.backdrop)} />
             ) : (
               <OffthreadVideo
                 src={l.src}
                 trimBefore={l.trimBefore}
                 muted={l.gainDb === undefined}
                 volume={l.gainDb === undefined ? 0 : dbToGain(l.gainDb)}
-                style={media}
+                style={l.backdrop ? { ...media, position: 'relative', objectFit: 'contain' } : media}
               />
             )}
           </div>

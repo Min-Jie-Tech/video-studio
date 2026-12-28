@@ -1,4 +1,5 @@
 // 畫面特效：跳剪交替推近、爆字。和字幕一樣由時間軸推導，修改以片段或字 ID 記錄。純函式。
+import { ACTS, cardNeeds, type WordFxAct } from './capfx.ts';
 import { buildFocus } from './focus.ts';
 import { captionSettings, displayText, timelineWords } from './captions.ts';
 import { layout } from './ops.ts';
@@ -97,6 +98,8 @@ export interface PopEvent {
   to: string;
   /** 花字樣式 ID */
   style?: string;
+  /** 字的特效 */
+  fx?: WordFxAct;
 }
 
 /** 爆字事件：只取時間軸上還保留的字；全部被剪掉的爆字不會出現 */
@@ -118,12 +121,14 @@ export function buildPops(p: Project, transcripts: readonly Transcript[], rules:
     const kept = placed.filter((w) => ids.has(w.id)).toSorted((x, y) => x.start - y.start);
     if (!kept.length) continue;
     const start = Math.max(0, kept[0]!.start + (pop.shift ?? 0));
-    const end = Math.min(total, Math.max(start + minFrames, kept.at(-1)!.end + hold + (pop.shift ?? 0)));
+    // 有特效的多停一下：先看清楚字，再演完
+    const least = pop.fx ? Math.max(minFrames, Math.ceil((cardNeeds(pop.fx) + 0.4) * p.fps)) : minFrames;
+    const end = Math.min(total, Math.max(start + least, kept.at(-1)!.end + hold + (pop.shift ?? 0)));
     // 預設文字和字幕一致：用改過的字、略過字幕裡隱藏的字
     const visible = kept.filter((w) => !edits[w.id]?.hidden);
     const text = pop.text ?? joinWords(visible.map((w) => displayText(edits[w.id]?.text ?? w.raw)));
     if (!text) continue;
-    events.push({ id: pop.id, start, end, text, zoom: pop.zoom, from: pop.from, to: pop.to, ...(pop.style && { style: pop.style }) });
+    events.push({ id: pop.id, start, end, text, zoom: pop.zoom, from: pop.from, to: pop.to, ...(pop.style && { style: pop.style }), ...(pop.fx && { fx: pop.fx }) });
   }
   return events.toSorted((x, y) => x.start - y.start);
 }
@@ -148,13 +153,13 @@ export function effectLines(p: Project, transcripts: readonly Transcript[], rule
   const focus = buildFocus(p, transcripts);
   if ((es.focus ?? []).length) {
     lines.push(`區域放大：${es.focus!.length} 個${focus.length < es.focus!.length ? `（${es.focus!.length - focus.length} 個的字已被剪掉，不會出現）` : ''}`);
-    for (const f of focus) lines.push(`  ${f.id} [${fmtTime(f.start / p.fps)}–${fmtTime(f.end / p.fps)}] ${f.zoom}× 到 (${f.x}, ${f.y})  (${f.from === f.to ? f.from : `${f.from}–${f.to}`})`);
+    for (const f of focus) lines.push(`  ${f.id} [${fmtTime(f.start / p.fps)}–${fmtTime(f.end / p.fps)}] ${f.push ? `慢慢推近 ${f.push.open}→` : ''}${f.zoom}× 到 (${f.x}, ${f.y})  (${f.from === f.to ? f.from : `${f.from}–${f.to}`})`);
   }
   if (es.beats?.length) lines.push(`卡點特效：${es.beats.length} 個（細節用 beats 查詢）`);
   const events = buildPops(p, transcripts, rules);
   lines.push(`爆字：${es.pops.length} 個${events.length < es.pops.length ? `（${es.pops.length - events.length} 個的字已被剪掉，不會出現）` : ''}`);
   for (const e of events) {
-    lines.push(`  ${e.id} [${fmtTime(e.start / p.fps)}–${fmtTime(e.end / p.fps)}] ${e.text}${e.zoom ? '＋推近' : ''}${e.style ? `｜花字 ${e.style}` : ''}  (${e.from === e.to ? e.from : `${e.from}–${e.to}`})`);
+    lines.push(`  ${e.id} [${fmtTime(e.start / p.fps)}–${fmtTime(e.end / p.fps)}] ${e.text}${e.zoom ? '＋推近' : ''}${e.style ? `｜花字 ${e.style}` : ''}${e.fx ? `｜特效 ${ACTS[e.fx].name}` : ''}  (${e.from === e.to ? e.from : `${e.from}–${e.to}`})`);
   }
   return lines;
 }

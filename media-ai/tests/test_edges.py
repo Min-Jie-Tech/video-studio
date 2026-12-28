@@ -1,0 +1,190 @@
+"""edges.py 不用模型的部分：python -m pytest，或直接 python tests/test_edges.py"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from media_ai.edges import CpuListener, HOP, RATE, Answers, candidates, loudness, measure, pick, pull_out_pauses, split_glued, trim_heads, valley
+
+
+def word(text, start, end, **more):
+    return {"text": text, "start": start, "end": end, **more}
+
+
+def tone(*spans, total=4.0):
+    """這幾段有聲音，其他是很小的雜訊"""
+    rng = np.random.default_rng(1)
+    x = rng.normal(0, 0.002, int(total * RATE)).astype(np.float32)
+    for a, b in spans:
+        x[int(a * RATE) : int(b * RATE)] += rng.normal(0, 0.2, int(b * RATE) - int(a * RATE)).astype(np.float32)
+    return x
+
+
+def test_split_glued_only_filler():
+    ws = [word("那我們", 1.0, 1.6), word("那個", 2.0, 2.3), word("那麼", 2.3, 2.6)]
+    split_glued(ws)
+    assert [w["text"] for w in ws] == ["那", "我們", "那個", "那麼"]
+    assert ws[0]["end"] == ws[1]["start"] == 1.2
+
+
+def test_pause_inside_word_goes_back_between_words():
+    db = loudness(tone((0.5, 1.0), (1.6, 2.4)))
+    ws = [word("了", 0.7, 1.0), word("那", 1.0, 1.8), word("他們", 1.8, 2.4)]
+    assert pull_out_pauses(ws, db) == 1
+    assert abs(ws[1]["start"] - 1.6) < 0.03 and ws[0]["end"] <= 1.05
+
+
+def test_word_that_is_almost_all_pause():
+    db = loudness(tone((0.5, 1.03), (1.45, 2.4)))
+    ws = [word("的", 0.7, 1.0), word("統", 1.0, 1.5), word("包", 1.5, 1.9)]
+    pull_out_pauses(ws, db)
+    assert abs(ws[1]["start"] - 1.45) < 0.03
+    assert ws[0]["end"] <= ws[1]["start"] < ws[1]["end"] <= ws[2]["start"] < ws[2]["end"]
+
+
+def test_short_word_after_pause_starts_at_its_sound():
+    db = loudness(tone((0.5, 1.0), (1.4, 2.4)))
+    ws = [word("我們的", 0.5, 1.0), word("老", 1.25, 1.48), word("闆", 1.48, 1.7)]
+    assert trim_heads(ws, db) == 1
+    assert 1.34 < ws[1]["start"] < 1.4 and ws[1]["end"] == 1.48 and ws[2]["start"] == 1.48
+    assert trim_heads(ws, db) == 0
+
+
+def test_candidates_head_and_mid():
+    ws = [word("我們", 0, 0.3, head=True), word("來", 0.3, 0.5), word("參加", 0.5, 0.9), word("那", 1.4, 1.6), word("他們", 1.6, 2.0), word("那", 2.0, 2.1), word("天", 2.1, 2.3)]
+    assert [(t, h) for _, _, t, h in candidates(ws)] == [("來", False), ("那", True)]
+
+
+def test_pick_earliest_clean_point():
+    t = np.arange(1.0, 1.6, 0.04)
+    db = np.full(300, -15.0)
+    have = np.where(t < 1.2, -1.0, -12.0)
+    gone = np.where(t < 1.2, -5.0, -1.0)
+    late = np.where(t < 1.4, -9.0, -0.5)
+    assert abs(pick(t, have, gone, late, db) - 1.2) < 0.05
+    assert pick(t, have, have - 1, late, db) is None
+
+
+class Fake:
+    """假的模型：1.30 秒以前開始聽就有「那」，1.45 秒以後「他」被切掉"""
+
+    step, pick, stages = 0.04, staticmethod(pick), ((3.0, 200), (4.0, 300))
+
+    def hear(self, times, seconds, frames):
+        return times
+
+    def hopeless(self, stage, *scores):
+        return False
+
+    def rate(self, texts, t):
+        return [self.score(x, t) for x in texts]
+
+    def score(self, text, t):
+        if text.startswith("那"):
+            return np.where(t < 1.28, -1.0, -12.0)
+        return np.where((t >= 1.28) & (t < 1.45), -1.0, -9.0) if text.startswith("他") else np.where(t >= 1.45, -1.0, -10.0)
+
+
+def test_measure_marks_and_keeps_order():
+    db = loudness(tone((0.2, 0.8), (1.1, 2.4)))
+    ws = [word("了", 0.5, 0.8, head=True), word("那", 0.8, 1.35), word("他們", 1.35, 1.7), word("現在", 1.7, 2.2)]
+    pull_out_pauses(ws, db)
+    found = measure(ws, db, Fake())
+    assert [f["ok"] for f in found] == [True] and ws[1]["filler"] == "head"
+    assert abs(ws[1]["end"] - 1.3) < 0.06 and ws[1]["end"] == ws[2]["start"]
+    assert all(a["end"] <= b["start"] + 1e-9 and b["start"] < b["end"] for a, b in zip(ws, ws[1:]))
+    assert HOP == 0.01
+
+
+def test_phone_answers_give_the_same_cut():
+    """手機當耳朵：第一次只列出要問什麼，答完再算，結果和直接聽一樣"""
+    db = loudness(tone((0.2, 0.8), (1.1, 2.4)))
+
+    def fresh():
+        ws = [word("了", 0.5, 0.8, head=True), word("那", 0.8, 1.35), word("他們", 1.35, 1.7), word("現在", 1.7, 2.2)]
+        pull_out_pauses(ws, db)
+        return ws
+
+    want, got = fresh(), fresh()
+    measure(want, db, Fake())
+    first = Answers({})
+    measure(got, db, first)
+    assert len(first.asks) == 1 and "那他们现在" in first.asks[0]["texts"]
+    answers = {q["id"]: {t: list(Fake().score(t.replace("们", "們").replace("现", "現"), np.array(q["times"]))) for t in q["texts"]} for q in json.loads(json.dumps(first.asks))}
+    got, again = fresh(), Answers(answers)
+    measure(got, db, again)
+    assert not again.asks and [w["text"] for w in got] == [w["text"] for w in want]
+    # 手機每 0.08 秒聽一次、切在最安靜的地方：這裡整段一樣大聲，落在「那」結束到「他」開始之間就對
+    assert 1.26 <= got[1]["end"] <= 1.46 and got[1]["filler"] == "head"
+
+
+def test_phone_listens_alone_only_when_together_fails():
+    """一起聽量不出來：同一題改成單獨聽；單獨聽過的不再問一次"""
+    db = loudness(tone((0.2, 0.8), (1.1, 2.4)))
+
+    def ask(answers):
+        ws = [word("了", 0.5, 0.8, head=True), word("那", 0.8, 1.35), word("他們", 1.35, 1.7), word("現在", 1.7, 2.2)]
+        pull_out_pauses(ws, db)
+        ear = Answers(answers)
+        return measure(ws, db, ear), ear.asks
+
+    _, (first,) = ask({})
+    assert first["together"] and first["gone"] == ["他們現在", "他们现在"] and first["win"] == 2.4
+    unsure = {first["id"]: {t: [-5.0] * len(first["times"]) for t in first["texts"]}}
+    _, (second,) = ask(unsure)
+    # 一起聽只贏一點點，也不採用
+    weak = {first["id"]: {t: [-1.0 if t in first["gone"] else -4.0] * len(first["times"]) for t in first["texts"]}}
+    assert ask(weak)[1] == [second] and second["win"] == 1.5
+    assert not second["together"] and second["seconds"] == 3 and second["times"] == first["times"] and second["id"] != first["id"]
+    good = {t: list(Fake().score(t.replace("们", "們"), np.array(second["times"]))) for t in second["texts"]}
+    found, left = ask({**unsure, second["id"]: good})
+    assert not left and found[0]["ok"]
+    assert ask({second["id"]: good}) == (found, [])
+    # 單獨聽有一點點像、但不夠確定：再聽長一點；完全不像：不再問
+    close = {t: [-4.0 if t in second["gone"] else -5.0] * len(second["times"]) for t in second["texts"]}
+    _, (third,) = ask({**unsure, second["id"]: close})
+    assert third["seconds"] == 4 and not third["together"]
+    never = {t: [-9.0 if t in second["gone"] else -5.0] * len(second["times"]) for t in second["texts"]}
+    found, left = ask({**unsure, second["id"]: never})
+    assert not left and not found[0]["ok"]
+
+
+def test_valley_cuts_at_the_quietest_point():
+    t = np.arange(1.0, 1.6, 0.08)
+    db = np.full(300, -15.0)
+    db[127] = -30  # 兩個字中間
+    db[150] = -40  # 下一個字裡面更安靜的地方，不能切
+    gone = np.where((t > 1.15) & (t < 1.4), -1.0, -9.0)
+    assert valley(t, np.where(t < 1.2, -1.0, -10.0), gone, np.where(t < 1.4, -9.0, -1.0), db) == 1.27
+
+
+def test_cloud_listens_to_fewer_points_and_cuts_the_same():
+    """雲端先隔幾個聽、再補邊界附近：切在同一點，重聽的次數少很多"""
+
+    class Sparse(CpuListener):
+        def __init__(self):
+            self.heard = 0
+
+        def encode(self, times, seconds, frames):
+            self.heard += len(times)
+            return times
+
+        def score(self, text, times):
+            return {"有": np.where(times < 1.3, -1.0, -9.0), "剛好": np.where((times >= 1.3) & (times < 1.6), -1.0, -9.0), "晚了": np.where(times >= 1.6, -1.0, -9.0)}[text]
+
+    times, db = np.arange(1.0, 2.2, 0.04), np.full(400, -15.0)
+    ear = Sparse()
+    sparse = ear.rate(["有", "剛好", "晚了"], ear.hear(times, 3.0, 200))
+    full = [ear.score(t, times) for t in ("有", "剛好", "晚了")]
+    assert abs(pick(times, *sparse, db) - pick(times, *full, db)) < 1e-9
+    assert ear.heard <= len(times) * 0.6
+    assert CpuListener.hopeless(None, full[0], full[0] - 5, full[2])
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("過", name)

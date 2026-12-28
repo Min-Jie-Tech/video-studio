@@ -13,7 +13,7 @@
 | `review_cut.py` | 通用審片（`/rough-cut` 用，任何品牌）：`review_cut.py <專案 id>` 量剪輯專案最新的輸出、抽圖、寫 `qa/timeline.md`，照 `brand/quality.yaml` 的 `general`（DESIGN.md 14.14） |
 | `review_sheets.py` | 審片抽圖（階段 8），標竿片的抽圖在 `kit/reference/` |
 | `render-html.mjs` | HTML 動畫算成影片（背景、痛點動畫）；`cdp.mjs` 是共用的 headless Chrome 工具。2026-11-27 起預設開 4 個瀏覽器分段平行截圖（約快 2.5 倍），頁面的 `render(t)` 一定要只看 t 決定畫面；要改回單一瀏覽器設 `RENDER_JOBS=1` |
-| `new_brand.py` | 把使用者的品牌（名稱、logo、主色、LINE）做成風格包，設成這台電腦的預設（`/getting-started` 用，DESIGN.md 14.13） |
+| `new_brand.py` | 把使用者的品牌（名稱、logo、主色、LINE）做成風格包，設成這台電腦的預設（`/getting-started` 用，DESIGN.md 14.13）。`--no-default` 只做品牌、不動預設（手機建立品牌用）；`--tone` 給產業，決定字幕特效的質感；`--logo-text` 沒有 logo 時用品牌名稱做一個；沒給 `--accent` 會自動配，改主色時跟著換 |
 | `frames-html.mjs` | 不算整支片、只抽幾個秒數的畫面看（`node kit/frames-html.mjs <頁面.html> <輸出資料夾> 1 5 12.5`），頁面出錯會印出來；改動畫時先用它看關鍵格再算整支（2026-12-18 加） |
 | `talk-sfx.mjs` | 真人片自動配音效：`node kit/talk-sfx.mjs <單集> <studio 成片專案>` 讀 `talk.json` 的音效事件表，交給 studio 的 `sfx_auto`（`cues`）；預設只列計畫，`--apply` 才放上去 |
 | `tests/` | kit 工具的自動測試：`uv run --project kit python -m unittest discover -s kit/tests`（品牌檢查、tokens、清理）；`render-talk.mjs` 的事件表測試在 `studio/test/kit-talk.test.ts` |
@@ -219,6 +219,39 @@ scene:
 
 沒寫就照品牌名固定挑一種：同一個品牌每次一樣，不同品牌不一樣。
 
+## 照片運鏡（口播插照片，2026-12-27 起）
+
+口播講到合照、現場時插照片，用這個算成影片再放進 studio。講到誰只亮誰、同一張照片不會連續用一樣的構圖、盡量不拍到路人（規則和門檻在 DESIGN.md 14.22）。
+
+```bash
+node kit/render-photo.mjs look <照片>            # 照片裡有誰（編號、臉、畫面裡的字）
+node kit/render-photo.mjs <分鏡.yaml> --frames   # 先看一張總表，檢查構圖
+node kit/render-photo.mjs <分鏡.yaml> [段落…]    # 算影片，旁邊留一份 .photo.json（取景、路人、名牌位置）
+```
+
+分鏡放在 `projects/<id>/scenes/photos.yaml`：
+
+```yaml
+project: <專案 id>
+people:
+  group.jpg: [小華, 小明, null]        # 照片裡的人由左到右；不認識的寫 null，當成路人
+shots:
+  - id: hua
+    photo: group.jpg
+    span: [W00037, W00043]             # 蓋住哪幾個字；沒有對應的話就寫 seconds: 3
+    beats: [{ at: W00037, light: 小華 }]   # 講到這個字時只亮誰；all 是全部亮
+  - id: all
+    photo: group.jpg
+    span: [W00048, W00055]
+    fit: whole                         # 整張都要看得到（合照）
+    beats: [{ at: W00050, snap: true, light: all }]   # snap：對焦框＋按快門
+  - { id: place, photo: venue.jpg, span: [W00060, W00066], show: [招牌上的字] }   # show：這個範圍一定要拍到
+```
+
+- 運鏡（`move`：push／pull／pan）、取景範圍（`window`）不寫就自動選。
+- 印出避不開路人的提醒時，交片要告訴使用者。
+- 名牌的位置讀 `.photo.json` 的 `labels`（頭頂中間），不要自己猜。
+
 ## 固定片尾（每個品牌一款，2026-12-25 起）
 
 設計、規則見 DESIGN.md 14.17。片尾由 studio 畫，寫在風格包的 `ending:`，這裡沒有要另外算的東西。
@@ -239,4 +272,5 @@ ending:
 - 選片尾：studio 的 `ending` 工具，`suggest`（用真的 logo 做三款）→ 使用者選 → `pick`。之後要改就再 `pick` 一次；手動改 `ending:` 會被品檢擋下來（指紋對不上）。
 - 單支片只能改留言關鍵字和小字：`project_settings` 的 `brand.cta`，或編輯台「風格」分頁的「片尾」。
 - `qa.py`、`review_cut.py` 會拿成品最後的畫面和品牌選定的那一款比。
+- 替手機上的品牌做專屬片尾（在 Claude Code，不用裝 studio）：說明 `.claude/skills/my-ending/`，寫法和檢查 `kit/ending/README.md`、`kit/render-ending.mjs`。
 - 專屬片尾（`act: own`）：`packs/<代號>/ending.js` 回傳 `{ draw(t) }`，照原本的影片搬進來時跑 `cd studio && npx tsx test/ending-own.ts <代號> <原本的影片> <輸出資料夾>` 一格一格比。

@@ -1,8 +1,11 @@
 // 時間軸資料模型。時間一律用專案影格（整數）；逐字稿用素材的秒數。
 import type { AnimIn, AnimSpec } from './anim.ts';
-import type { CaptionAct, ToneId } from './capfx.ts';
+import type { CaptionAct, ToneId, WordFxAct } from './capfx.ts';
+import type { FontPick } from './ownfont.ts';
 import type { Platform } from './safezone.ts';
 import type { Emphasis } from './textstyle.ts';
+
+import type { StageArt, StageKind } from './stage.ts';
 
 export type Author = 'you' | 'claude' | 'system';
 
@@ -140,6 +143,8 @@ export interface CaptionSettings {
   emphasis?: Emphasis;
   /** 每頁的進場動畫（static、bold、karaoke 用；word_pop 本身就逐字彈出） */
   anim?: AnimIn;
+  /** 自己匯入的字型：每個用途用哪一款（字型 ID；builtin＝用內建的）；沒寫就用風格包的 */
+  fonts?: FontPick;
   /** 隨內容變化：產業調性；沒有就用風格包的，風格包也沒有就從內容猜 */
   tone?: ToneId;
   /** Claude 已經整支看過並指定演法：沒指定的頁就是平講，不用規則補 */
@@ -159,6 +164,8 @@ export interface PopEffect {
   zoom: boolean;
   /** 花字樣式 ID；沒有就用 style.yaml 的爆字樣式 */
   style?: string;
+  /** 字的特效（碎裂、燒掉…） */
+  fx?: WordFxAct;
   /** 整個往前（負）或往後移幾格（對齊拍點用） */
   shift?: number;
 }
@@ -198,6 +205,8 @@ export interface EffectSettings {
   vignette?: number;
   /** 區域放大（螢幕錄影常用） */
   focus?: FocusZoom[];
+  /** 示意動畫：講到具體的東西時，換成插圖演給觀眾看（src/model/stage.ts） */
+  stages?: StageScene[];
   /** 卡點：跟著背景音樂的拍子推近、閃白、震動 */
   beats?: BeatEffect[];
 }
@@ -214,6 +223,17 @@ export interface BeatEffect {
   amount?: number;
 }
 
+/** 一段示意動畫：from–to 是蓋住哪幾個字，items 是講到哪個字時出現什麼 */
+export interface StageScene {
+  id: string;
+  from: string;
+  to: string;
+  kind: StageKind;
+  items: { word: string; art?: StageArt; text?: string; place?: string; ok?: boolean }[];
+  /** 漲跌：往下掉 */
+  down?: boolean;
+}
+
 /** 區域放大：講到這幾個字時，畫面平滑推近到某個區域，講完拉回。以字 ID 錨定，剪輯後跟著走。 */
 export interface FocusZoom {
   id: string;
@@ -226,6 +246,8 @@ export interface FocusZoom {
   zoom: number;
   /** 推近、拉回各花多久（毫秒，預設 400） */
   easeMs?: number;
+  /** 慢慢推近：整段一直往 x、y 靠近（最重要的那一句用），不是推過去停住；x、y 是臉，推的時候臉留在原地 */
+  push?: true;
 }
 
 // ── 多軌道（M2.5）：其他軌道的項目都掛在內容上，主軌怎麼剪都會跟著走 ──
@@ -279,11 +301,17 @@ export interface TrackItem {
   style?: string;
   /** 文字動畫：進場、出場、停留時的循環動作；沒有就用範本預設 */
   anim?: AnimSpec;
+  /** 字的特效（碎裂、燒掉…）：開頭大字、字卡 */
+  fx?: WordFxAct;
   box?: Box;
   mask?: 'none' | 'rounded' | 'circle';
   opacity?: number;
   /** 疊層混合模式：光斑這類黑底素材用 screen */
   blend?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+  /** 比例和框不同時完整顯示，後面墊自己的模糊放大（橫的照片放進直式） */
+  backdrop?: 'blur';
+  /** 照片慢慢放大多少（0.06 = 6%）：不動的照片看起來像當機 */
+  drift?: number;
   gainDb?: number;
   fadeInMs?: number;
   fadeOutMs?: number;
@@ -344,6 +372,8 @@ export interface Word {
   start: number;
   end: number;
   p?: number;
+  /** 可能是贅字，而且邊界量過（media_ai.edges）：head 在一句話的開頭、mid 在句子中間；rough 是量不出乾淨的邊界，剪了會聽到殘音 */
+  filler?: 'head' | 'mid' | 'rough';
 }
 
 export interface Sentence {

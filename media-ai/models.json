@@ -1,0 +1,35 @@
+{
+  "mlx-community/whisper-large-v3-turbo": {
+    "name": "whisper-large-v3-turbo-int8",
+    "from": "https://huggingface.co/mlx-community/whisper-large-v3-turbo（OpenAI Whisper large-v3-turbo，用 tools/make_speech_model.py 轉的）",
+    "license": "MIT",
+    "base": "https://github.com/Min-Jie-Tech/video-studio/releases/download/speech-model-1/",
+    "files": [
+      {
+        "name": "config.json",
+        "sha256": "1873990f0bcd0f6499e4f6212dae873ce3d8827312b622a2a2f345e15a634806",
+        "size": 2231
+      },
+      {
+        "name": "model.bin",
+        "sha256": "acbc49d25fc3a6d43131f1f7f507843778372365309a09a15b4d64f39b779863",
+        "size": 820316291
+      },
+      {
+        "name": "preprocessor_config.json",
+        "sha256": "53d8d1ed0dfe748c722d79636afcbaf766289d7bf0d19c6144b01ae913729907",
+        "size": 98
+      },
+      {
+        "name": "tokenizer.json",
+        "sha256": "e7c6df182b88d6398afdd1e80a26155bc10e0351e2983cfb8310279a19ed0fe9",
+        "size": 3930561
+      },
+      {
+        "name": "vocabulary.json",
+        "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+        "size": 1068114
+      }
+    ]
+  }
+}

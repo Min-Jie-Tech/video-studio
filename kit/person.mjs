@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { segmentBin } from './segment/build.mjs';
 
 const run = promisify(execFile), KIT = dirname(fileURLToPath(import.meta.url)), ROOT = join(KIT, '..');
 const pad = (i) => String(i).padStart(5, '0');
@@ -34,11 +35,6 @@ export function savedPerson(props, first, count, work) {
   const meta = JSON.parse(readFileSync(info, 'utf8'));
   return meta.none ? { key } : existsSync(join(dir, 'all.done')) ? { key, bands: meta.bands } : null;
 }
-function binary() {
-  const src = join(KIT, 'segment', 'segment.swift'), bin = join(KIT, 'segment', '.bin', 'segment');
-  if (!existsSync(bin)) { mkdirSync(dirname(bin), { recursive: true }); execFileSync('swiftc', ['-O', src, '-o', bin], { stdio: 'inherit' }); }
-  return bin;
-}
 
 /**
  * 回傳 { dir（影格 JPG）, mask（遮罩 PNG）, count, w, h, bands, left, right } 或 null（這段主軌沒有人）。
@@ -60,7 +56,7 @@ export async function cutPerson({ api, props, first, count, work, need, log = ()
     for (let i = 1; i <= count; i++) if (!existsSync(join(inDir, `${pad(i)}.jpg`))) throw new Error(`主軌的影格少了第 ${i} 格，去不了背`);
     writeFileSync(join(dir, 'in.done'), '');
   }
-  const bin = binary();
+  const bin = segmentBin();
   // 一批影格：連號放進暫存資料夾 → 分割 → 清理 → 放回原本的編號
   const batch = async (ids, objects = true, keep = true) => {
     const tmp = mkdtempSync(join(tmpdir(), 'person-'));
@@ -103,7 +99,7 @@ export async function cutPerson({ api, props, first, count, work, need, log = ()
  * 回傳 { box: [x0, y0, x1, y1]（人的範圍，畫面比例）, cut（人被左右邊切到） }；沒有人回傳 null，不寫檔。
  */
 export async function cutStill(png, out, w, h) {
-  const bin = binary(), tmp = mkdtempSync(join(tmpdir(), 'still-'));
+  const bin = segmentBin(), tmp = mkdtempSync(join(tmpdir(), 'still-'));
   try {
     const [a, b, o] = ['in', 'mask', 'out'].map((x) => join(tmp, x)); mkdirSync(a);
     await run('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '2', join(a, '00001.jpg')]);

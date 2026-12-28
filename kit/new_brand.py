@@ -3,7 +3,7 @@
 用法（在專案根目錄）：
   做自己的品牌：
     uv run --project kit python kit/new_brand.py create <英文代號> --name 品牌名 --main '#E4572E' \\
-      [--accent '#FFC145'] [--logo 透明背景.png] [--logo-dark 深色版.png] [--logo-light 白色版.png] \\
+      [--accent '#FFC145'] [--logo 透明背景.png] [--logo-dark 深色版.png] [--logo-light 白色版.png] [--logo-text] \\
       [--line @帳號] [--slogan 一句話] [--force]
   用專案裡現成的風格包（例如 OneClick 同事）：
     uv run --project kit python kit/new_brand.py use oneclick-bright
@@ -22,9 +22,10 @@ import re
 import sys
 
 import yaml
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TONES = ('tech', 'edu', 'craft', 'realty', 'food', 'beauty', 'medical', 'promo')   # studio/src/model/capfx.ts 的 TONE_IDS
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 
@@ -116,10 +117,31 @@ def paint(im, color):
     return out
 
 
+def text_logo(name):
+    """沒有 logo：用品牌名稱做一個文字的（太長分兩行）"""
+    lines, words = [name], name.split()
+    if text_width(name) > 8:
+        cuts = [(' '.join(words[:i]), ' '.join(words[i:])) for i in range(1, len(words))] or [(name[:i], name[i:]) for i in range(1, len(name))]
+        lines = min(cuts, key=lambda c: abs(text_width(c[0]) - text_width(c[1])))
+    font = ImageFont.truetype(os.path.join(ROOT, 'studio', 'remotion-public', 'fonts', 'NotoSansTC-Black.ttf'), 300)
+    im = Image.new('L', (6000, 1200))
+    d = ImageDraw.Draw(im)
+    for n, text in enumerate(lines):
+        d.text((im.width / 2, 260 + n * 350), text, font=font, fill=255, anchor='mm')
+    im = im.crop(im.getbbox())
+    out = Image.new('RGBA', im.size, BLACK + (0,))
+    out.putalpha(im)
+    return out
+
+
 def make_logos(args, navy, dest):
     """存成 dark.png（放亮色背景）、light.png（放影片上）。回傳 (dark, light, 寬高比, 說明)"""
     notes, dark, light = [], None, None
-    if args.logo:
+    if args.logo_text:
+        im = text_logo(args.name.strip())
+        dark, light = paint(im, rgb(navy)), paint(im, WHITE)
+        notes.append('沒有 logo：先用品牌名稱做了一個文字的，有 logo 再換')
+    elif args.logo:
         im, transparent = load_logo(args.logo)
         if transparent:
             bright = tone(im) > 0.6
@@ -149,11 +171,22 @@ def make_logos(args, navy, dest):
     return out[0], out[1], light.width / light.height, list(dict.fromkeys(notes))
 
 
-def build_pack(name, colors, dark, light, ratio, line=None, slogan=None):
+def tag_styles(colors):
+    """字卡的底色：重點色放在主色上看不清楚的品牌，底色改用深色（重點色和深色的對比一定夠）"""
+    if contrast(rgb(colors['sky']), rgb(colors['teal'])) >= 3.2:
+        return {}
+    box = {'radius': 0.22, 'pad_x': 0.4, 'pad_y': 0.14}
+    return {'text_styles': {
+        'oc_tag': {'name': '品牌標籤', 'fill': '#FFFFFF', 'box': {'color': '@navy', **box}, 'highlight': '@sky', 'shadow': True},
+        'oc_sky_tag': {'name': '淺色標籤', 'fill': '@navy', 'box': {'color': '@sky', **box}, 'highlight': '@ink'},
+    }}
+
+
+def build_pack(name, colors, dark, light, ratio, line=None, slogan=None, tone=None, logo_text=False, accent_auto=False):
     line = ('@' + line.lstrip('@')) if line else None
     logo = {'light': light, 'dark': dark, 'icon_light': light, 'icon_dark': dark}
     return {
-        'pack': {'name': name, 'description': f'{name} 的品牌色、角落 logo、結尾卡（kit/new_brand.py 產生，可以直接改）'},
+        'pack': {'name': name, 'description': f'{name} 的品牌色、角落 logo、結尾卡（kit/new_brand.py 產生，可以直接改）', **({'logo_text': True} if logo_text else {}), **({'accent_auto': True} if accent_auto else {})},
         'brand_kit': {
             'name': name,
             'colors': colors,
@@ -168,13 +201,38 @@ def build_pack(name, colors, dark, light, ratio, line=None, slogan=None):
                 'background': '@frost', 'color': '@navy', 'accent': '@teal',
             },
         },
-        'captions': {'style': 'smart', 'text_style': 'oc_caption', 'stroke': {'color': '@navy'}, 'highlight': {'color': '@sky', 'emphasis': 'marker'}},
+        'captions': {'style': 'smart', **({'fx': {'tone': tone}} if tone else {}), 'text_style': 'oc_caption', 'stroke': {'color': '@navy'}, 'highlight': {'color': '@sky', 'emphasis': 'marker'}},
+        **tag_styles(colors),
         'framed': {   # 框式版型：字在亮色背景上，改用深色字
             'captions': {'text_style': 'oc_light'},
             'text_templates': {'headline': {'text_style': 'oc_title_light'}, 'title': {'text_style': 'oc_title_light'}},
         },
         'project': {'brand': {'watermark': bool(light), 'outro': True}, 'frame_background': 'brand'},
     }
+
+
+# 這幾項由這次的選項決定有沒有：沒做出來就是不要，不從舊的帶過來
+OPTIONAL = {('pack', 'logo_text'), ('pack', 'accent_auto'), ('captions', 'fx', 'tone'), ('text_styles', 'oc_tag'), ('text_styles', 'oc_sky_tag')}
+KEPT_NAME = {'ending': '固定片尾', 'fonts': '品牌固定字型', 'audio': '音效', 'scene': '示意動畫', 'cover': '首圖', 'identity': '品牌識別',
+             'brand_kit': '色票', 'captions': '字幕', 'text_styles': '文字樣式', 'project': '專案設定', 'pack': '風格包資料'}
+
+
+def keep_added(old, new, path=()):
+    """舊的風格包裡，這支工具不會產生的設定全部留著（直接補進 new）；兩邊都有的用新的。回傳留了哪幾項"""
+    kept = []
+    for k, v in old.items():
+        here = (*path, k)
+        if here in OPTIONAL:
+            continue
+        if k not in new:
+            # 整塊都是可有可無的（例如只有 fx.tone），拿掉那幾項之後是空的就不用留
+            v = {a: b for a, b in v.items() if (*here, a) not in OPTIONAL} if isinstance(v, dict) else v
+            if v != {}:
+                new[k] = v
+                kept.append(k if not path else path[0])
+        elif isinstance(v, dict) and isinstance(new[k], dict):
+            kept += keep_added(v, new[k], here)
+    return list(dict.fromkeys(kept))
 
 
 def text_width(s):
@@ -200,15 +258,18 @@ def main():
     c.add_argument('--logo', help='去背 PNG；深色版、白色版自動做')
     c.add_argument('--logo-dark', help='放在亮色背景上的版本')
     c.add_argument('--logo-light', help='放在影片上的白色版本')
+    c.add_argument('--logo-text', action='store_true', help='沒有 logo：用品牌名稱做一個文字的')
     c.add_argument('--line', help='LINE 官方帳號 ID')
     c.add_argument('--slogan', help='結尾卡上的一句話')
+    c.add_argument('--tone', choices=TONES, help='產業，決定字幕特效的質感和推薦的片尾')
+    c.add_argument('--no-default', action='store_true', help='只做品牌，不設成這台電腦的預設（手機建立的用這個）')
     c.add_argument('--force', action='store_true', help='同代號的風格包已經存在時蓋掉')
     u = sub.add_parser('use', help='用現成的風格包')
     u.add_argument('id')
     args = ap.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', args.id):
         sys.exit(f'代號只能用小寫英文、數字、-：{args.id}')
-    pack_file = os.path.join(ROOT, 'packs', args.id, 'pack.yaml')
+    pack_file = os.path.join(os.environ.get('STUDIO_PACKS_DIR') or os.path.join(ROOT, 'packs'), args.id, 'pack.yaml')
     if args.cmd == 'use':
         if not os.path.exists(pack_file):
             sys.exit(f'沒有風格包 packs/{args.id}')
@@ -224,18 +285,27 @@ def main():
         dark, light, ratio, more = make_logos(args, colors['navy'], os.path.join(ROOT, 'brand', 'logo', 'local', args.id))
     except (ValueError, OSError) as e:
         sys.exit(str(e))
-    pack = build_pack(args.name, colors, dark, light, ratio, args.line, args.slogan)
+    pack = build_pack(args.name, colors, dark, light, ratio, args.line, args.slogan, args.tone, args.logo_text, not args.accent)
     outro = pack['brand_kit']['outro']
     if text_width(outro['title']) > 11.5:
         more.append(f'結尾按鈕的字「{outro["title"]}」太長，會超出畫面：改短 pack.yaml 的 outro.title')
     if text_width(outro['subtitle']) > 16:
         more.append('結尾那句話太長（16 個字以內），會超出畫面')
+    # 固定片尾、品牌固定字型、音效這些是之後才加的，重做色票不能弄丟
+    if os.path.exists(pack_file):
+        with open(pack_file, encoding='utf-8') as f:
+            kept = keep_added(yaml.safe_load(f) or {}, pack)
+        if kept:
+            more.append(f'沿用原本的設定：{"、".join(KEPT_NAME.get(k, k) for k in kept)}')
+        if 'ending' in kept:
+            more.append('沿用的片尾還是原本那句話和 LINE，顏色會跟著換：用 studio 的 ending 工具重新選定一次')
     os.makedirs(os.path.dirname(pack_file), exist_ok=True)
     with open(pack_file, 'w', encoding='utf-8') as f:
         f.write(f'# {args.name} 的風格包（kit/new_brand.py 產生）。色票名稱沿用 brand/style.yaml：teal 主色、navy 深色、sky 強調色。\n')
         yaml.safe_dump(pack, f, allow_unicode=True, sort_keys=False)
-    set_default(args.id)
-    print(f'做好了：packs/{args.id}/pack.yaml，已設成這台電腦的預設')
+    if not args.no_default:
+        set_default(args.id)
+    print(f"做好了：packs/{args.id}/pack.yaml{'' if args.no_default else '，已設成這台電腦的預設'}")
     print(f"主色 {colors['teal']}、深色 {colors['navy']}、強調色 {colors['sky']}")
     for n in notes + more:
         print(f'⚠ {n}')

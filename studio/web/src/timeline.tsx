@@ -1,6 +1,6 @@
 // 多列時間軸：上方總覽列＋尺規，每條軌道一列（標頭有隱藏、靜音、獨奏、鎖定）；可以放大到逐格編輯。
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ACTS } from '../../src/model/capfx.ts';
+import { ACT_IDS, ACTS, cardNeeds, isWordFx } from '../../src/model/capfx.ts';
 import { clipFrames } from '../../src/model/ops.ts';
 import { type SnapKind, snapMove, type SnapPoint, snapResize } from '../../src/model/snap.ts';
 import type { Project, TextTemplate, TrackRole } from '../../src/model/types.ts';
@@ -698,6 +698,18 @@ export function ItemInspector({
             text={item.text ?? ''}
             onChange={(anim) => onPatch({ anim })}
           />
+          <div className="field-row muted">字的特效（和字幕的合起來，一支片最多 3 次）</div>
+          <div className="chips acts">
+            <button className={item.fx ? '' : 'on'} onClick={() => onPatch({ fx: null })}>
+              沒有
+            </button>
+            {ACT_IDS.filter(isWordFx).map((a) => (
+              <button key={a} className={item.fx === a ? 'on' : ''} title={ACTS[a].hint} onClick={() => onPatch({ fx: a })}>
+                {ACTS[a].name}
+              </button>
+            ))}
+          </div>
+          {item.fx && seconds < cardNeeds(item.fx) && <p className="warn">只停 {seconds.toFixed(1)} 秒，{ACTS[item.fx].name}來不及演：至少停 {cardNeeds(item.fx)} 秒</p>}
         </>
       )}
       {track.kind === 'video' && (

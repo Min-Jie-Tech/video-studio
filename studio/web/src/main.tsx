@@ -734,6 +734,7 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
             styleSpec={shortProps?.captions?.styleSpec}
             emphasisDefault={shortProps?.captions?.emphasis ?? 'color'}
             fx={shortProps?.captions?.fx}
+            sample={(shortProps?.captions?.pages ?? []).map((g) => g.words.map((w) => w.text).join('')).find((t) => [...t].length >= 4) ?? ''}
             selected={selectedWords.map((w) => w.id)}
             hasSelection={hasSelection}
             onAct={(a) => void captionAct(a)}
@@ -754,6 +755,7 @@ function ProjectView({ id, switcher, onHome, onChange }: { id: string; switcher:
             onJumpZoom={(on) => void act(() => api.op(id, 'effects', { jumpZoom: on }))}
             onAddPop={addPop}
             onRemovePop={(popId) => void act(() => api.op(id, 'effects', { removePops: [popId] }))}
+            onPopFx={(popId, fx) => void act(() => api.op(id, 'effects', { updatePops: [{ pop: popId, fx }] }))}
             onPopStyle={(popId, style) => void act(() => api.op(id, 'effects', { updatePops: [{ pop: popId, style }] }))}
             bgm={(tracks?.tracks ?? [])
               .filter((t) => t.role === 'bgm')

@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch } from './cdp.mjs';
 import { lookFor, scenePage } from './render-scene.mjs';
+import { segmentBin } from './segment/build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(here, '..');
@@ -58,10 +59,9 @@ async function sceneStill(o, w, h) {
 }
 /** 出鏡的人：取一格、去背、加白邊 */
 function sticker(o) {
-  const dirs = ['in', 'mask'].map((x) => join(tmp, x)), jpg = join(dirs[0], '00001.jpg'), png = join(tmp, 'person.png'), bin = join(here, 'segment', '.bin', 'segment');
+  const dirs = ['in', 'mask'].map((x) => join(tmp, x)), jpg = join(dirs[0], '00001.jpg'), png = join(tmp, 'person.png'), bin = segmentBin();
   mkdirSync(dirs[0]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(o.t), '-i', join(ep, o.src), '-frames:v', '1', '-q:v', '1', jpg]);
-  if (!existsSync(bin)) { mkdirSync(dirname(bin), { recursive: true }); execFileSync('swiftc', ['-O', join(here, 'segment', 'segment.swift'), '-o', bin]); }
   execFileSync(bin, [...dirs, 'accurate', ...(o.objects === false ? [] : ['objects'])], { stdio: 'ignore' });
   return { png, ...JSON.parse(execFileSync('uv', ['run', '--project', join(ROOT, 'media-ai'), 'python', join(here, 'segment', 'sticker.py'), jpg, join(dirs[1], '00001.png'), png], { encoding: 'utf8' })) };
 }

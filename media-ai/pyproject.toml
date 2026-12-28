@@ -1,14 +1,23 @@
 [project]
 name = "media-ai"
 version = "0.1.0"
-description = "本機媒體 AI：轉錄（之後加入 TTS、追蹤、音訊分析）"
+description = "媒體 AI：轉錄、追蹤、文字辨識、節拍（Mac 和 Linux 都能跑）"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    "mlx-whisper>=0.4",
+    "faster-whisper>=1.2; sys_platform == 'linux'",
+    "mlx-whisper>=0.4; sys_platform == 'darwin'",
+    "numpy>=2",
     "opencc>=1.1.9",
-    "pyobjc-framework-quartz>=12.2.2",
-    "pyobjc-framework-vision>=12.2.2",
+    "opencv-python-headless>=4.10; sys_platform == 'linux'",
+    "pyobjc-framework-quartz>=12.2.2; sys_platform == 'darwin'",
+    "pyobjc-framework-vision>=12.2.2; sys_platform == 'darwin'",
+    "scipy>=1.14",
+    "rapidocr-onnxruntime>=1.4; sys_platform == 'linux'",
 ]
 
 [tool.uv]
 package = false
+# mlx-whisper 只有轉檔工具用到 torch，剪片用不到；不裝可以少下載 200 MB 到 3 GB（Linux 版會連顯示卡的程式一起裝）
+# opencv 只要沒有視窗的那一種（雲端電腦沒有螢幕，另一種會打不開）
+override-dependencies = ["torch; sys_platform == 'never'", "opencv-python; sys_platform == 'never'"]
+environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]

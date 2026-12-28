@@ -4,9 +4,13 @@ import type { SafeZone } from '../../src/model/safezone.ts';
 import type { ShortProps } from '../../src/remotion/props.ts';
 import type { EpisodeDetail, EpisodeSummary, Platform as PublishPlatform } from '../../src/server/episodes.ts';
 import type { AutoPlatform } from '../../src/server/publish.ts';
+import type { InsightsView, PostStats } from '../../src/model/insights.ts';
+import type { FontsView, FontView } from '../../src/server/fonts.ts';
+import type { FontPick } from '../../src/model/ownfont.ts';
 import type { PublishPreview } from '../../src/server/publish-jobs.ts';
 
-export type { EpisodeDetail, EpisodeSummary, AutoPlatform, PublishPlatform, PublishPreview };
+export type { FontsView };
+export type { EpisodeDetail, EpisodeSummary, AutoPlatform, InsightsView, PostStats, PublishPlatform, PublishPreview };
 
 export interface JobView {
   id: string;
@@ -212,6 +216,21 @@ export const api = {
     request<MusicInfo>('GET', `${p(id)}/music-info?item=${encodeURIComponent(item)}${length ? `&length=${length}` : ''}`),
   updateLicense: (asset: string, license: { source: string; type: string; commercial: boolean }) =>
     request<unknown>('POST', '/api/library/update', { id: asset, license }),
+  // 自己的字型
+  fonts: (id: string) => request<FontsView>('GET', `${p(id)}/fonts`),
+  uploadFont: async (file: File, project: string, face?: number) => {
+    const q = new URLSearchParams({ name: file.name, project, ...(face !== undefined && { face: String(face) }) });
+    const res = await fetch(`/api/fonts/upload?${q}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-studio': 'desk' }, body: file });
+    const data = (await res.json().catch(() => ({}))) as ({ font: FontView } | { choose: { face: number; name: string }[] }) & { error?: string };
+    if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+    return data;
+  },
+  fontLicense: (font: string, ok: boolean) => request<{ summary: string }>('POST', `/api/fonts/${font}/license`, { ok, by: 'you' }),
+  removeFont: (font: string) => request<{ summary: string }>('POST', `/api/fonts/${font}/remove`),
+  useFonts: (id: string, fonts: { [R in keyof FontPick]: string | null } | null) => request<{ summary: string }>('POST', `${p(id)}/fonts`, { fonts, by: 'you' }),
+  saveFonts: (id: string) => request<{ summary: string }>('POST', `${p(id)}/fonts/save`, { by: 'you' }),
+  brandFonts: (id: string, fonts: { [R in keyof FontPick]: string | null }) => request<{ summary: string }>('POST', `${p(id)}/fonts/brand`, { fonts }),
+  followBrandFonts: (id: string) => request<{ summary: string }>('POST', `${p(id)}/fonts/brand`, { follow: true }),
   packs: () => request<PackInfo[]>('GET', '/api/packs'),
   brandKit: (id?: string) => request<BrandKitInfo | null>('GET', `/api/brand-kit${id ? `?project=${encodeURIComponent(id)}` : ''}`),
   ending: (id: string) => request<EndingInfo | null>('GET', `${p(id)}/ending`),
@@ -230,5 +249,8 @@ export const api = {
   publishPreview: (id: string) => request<PublishPreview>('GET', `/api/episodes/${encodeURIComponent(id)}/publish`),
   startPublish: (id: string, body: { platforms: AutoPlatform[]; draft?: boolean }) =>
     request<PublishPreview>('POST', `/api/episodes/${encodeURIComponent(id)}/publish`, body),
+  // 成效（FB、IG）：看存好的、跟 Meta 要最新的
+  insights: (id: string) => request<InsightsView>('GET', `/api/episodes/${encodeURIComponent(id)}/insights`),
+  refreshInsights: (id: string) => request<InsightsView>('POST', `/api/episodes/${encodeURIComponent(id)}/insights`, {}),
   mediaUrl: (id: string, media: string) => `/media/${encodeURIComponent(id)}/${encodeURIComponent(media)}`,
 };

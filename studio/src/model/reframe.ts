@@ -111,6 +111,20 @@ export function cropXExpr(keys: ReframeKeys, opts: { start: number; duration: nu
 }
 
 /**
+ * 離 want 最近、又碰不到這些範圍的高度（畫面比例；half 是自己的半高）。原本就碰不到回傳 want，全部放不下回傳 undefined。
+ * worse：同樣放得下時，哪個高度比較不好（例如會蓋到臉）
+ */
+export function clearY(boxes: readonly (readonly number[])[], want: number, half: number, top: number, bottom: number, worse: (y: number) => number = () => 0): number | undefined {
+  const GAP = 0.012;
+  const hits = (y: number) => boxes.some((b) => y + half + GAP > b[1]! + 1e-6 && y - half - GAP < b[1]! + b[3]! - 1e-6);
+  if (!hits(want)) return want;
+  const spots = boxes.flatMap((b) => [b[1]! - half - GAP, b[1]! + b[3]! + half + GAP]).filter((y) => y - half >= top - 1e-6 && y + half <= bottom + 1e-6 && !hits(y));
+  if (!spots.length) return undefined;
+  const best = spots.reduce((a, b) => (worse(b) + Math.abs(b - want) < worse(a) + Math.abs(a - want) ? b : a));
+  return Math.round(best * 1e4) / 1e4;
+}
+
+/**
  * 字幕避開人臉：某一頁字幕期間，若人臉（換算到輸出畫面）壓到字幕帶，就把這頁移到別的高度。
  * faceBoxes 是這頁期間出現過的人臉（輸出畫面座標 0–1）。回傳新的 y，或 undefined（不用移）。
  */

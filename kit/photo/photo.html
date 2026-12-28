@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><meta name="size" content="1080x1920">
+<!-- 照片的插入畫面（kit/render-photo.mjs 產生資料、算成影片）：慢慢推近、只打亮講到的人、對焦框＋按快門。畫面只看 t 決定。 -->
+<style>*{margin:0}body{width:1080px;height:1920px;overflow:hidden;background:#111}canvas{display:block}</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.querySelector('#data').textContent), X = 1080, Y = 1920, FPS = 30;
+const c = document.querySelector('#c').getContext('2d');
+const cl = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - (1 - cl(x)) ** 3, io = (x) => { x = cl(x); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k;
+const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+let ready;
+async function setup() {
+  const im = await load(D.photo), W = im.naturalWidth, H = im.naturalHeight;
+  const cut = await Promise.all(D.masks.map(async (m) => { const s = sheet(W, H); s.drawImage(await load(m), 0, 0, W, H); s.globalCompositeOperation = 'source-in'; s.drawImage(im, 0, 0); return s.canvas; }));
+  const bg = sheet(X, Y), k = Math.max(X / W, Y / H) * 1.5;
+  bg.filter = 'blur(46px) brightness(.62) saturate(1.05)'; bg.drawImage(im, X / 2 - (W * k) / 2, Y / 2 - (H * k) * 0.42, W * k, H * k);
+  return { im, W, H, cut, bg: bg.canvas, layer: sheet(X, Y) };
+}
+/** 每個人現在多亮、其他地方多暗（0–1）：換人用 0.25 秒，按快門是一瞬間 */
+function lights(f) {
+  let dark = 0, lit = D.masks.map(() => 0);
+  for (const b of D.beats) {
+    if (!b.light) continue;
+    const k = out((f - b.t * FPS) / (b.snap ? 3 : 8)), on = b.light === 'all' ? null : b.light;
+    dark = mix(dark, on ? 1 : 0, k); lit = lit.map((v, i) => mix(v, !on || on.includes(i) ? 1 : 0, k));
+  }
+  return { dark, lit };
+}
+window.render = async (t) => {
+  const { im, W, H, cut, bg, layer } = await (ready ??= setup()), f = t * FPS, ratio = W / H;
+  // 照片在畫面的位置：[左, 上, 寬]（px）
+  const at = (w) => (w.whole ? [D.whole.x, D.whole.y, D.whole.w] : [(-w.x / w.w) * X, (-w.y / w.w) * (X / ratio), X / w.w]);
+  const a = at(D.from), b = at(D.to), p = D.move === 'still' ? 1 : io(0.06 + 0.94 * t / D.seconds);
+  // 平移、推近用倍率內插，速度看起來才平均
+  let w = a[2] * (b[2] / a[2]) ** p, q = Math.abs(b[2] - a[2]) < 0.01 ? p : (w - a[2]) / (b[2] - a[2]), x = mix(a[0], b[0], q), y = mix(a[1], b[1], q);
+  const z = mix(D.move === 'still' ? 1.05 : 1.03, 1, out(f / 9)); // 進場縮一下就停住
+  x = X / 2 + (x - X / 2) * z; y = Y * 0.32 + (y - Y * 0.32) * z; w *= z;
+  const h = w / ratio, { dark, lit } = lights(f), g = layer;
+  c.filter = `brightness(${1 - 0.45 * dark})`; c.drawImage(bg, 0, 0); c.filter = 'none';
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, X, Y); g.imageSmoothingQuality = 'high';
+  g.filter = dark ? `brightness(${1 - D.dim * dark})` : 'none'; g.drawImage(im, x, y, w, h); g.filter = 'none';
+  if (dark) cut.forEach((m, i) => { if (lit[i] > 0.004) { g.globalAlpha = lit[i]; g.drawImage(m, x, y, w, h); g.globalAlpha = 1; } });
+  if (D.from.whole && h < Y) { // 上下淡掉，接到模糊的底
+    const m = g.createLinearGradient(0, y, 0, y + h), e = Math.min(0.09, 130 / h);
+    [[0, 0], [e, 1], [1 - e, 1], [1, 0]].forEach(([s, v]) => m.addColorStop(s, `rgba(0,0,0,${v})`));
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = m; g.fillRect(0, 0, X, Y);
+  }
+  c.drawImage(g.canvas, 0, 0);
+  const snap = D.beats.find((s) => s.snap && f < s.t * FPS + 12);
+  if (!snap) return;
+  const d = f - snap.t * FPS, v = d < 2 ? io((d + 34) / 8) : 0, r = D.frame, j = 1 + 0.05 * (1 - io((d + 28) / 20));
+  if (v) { // 對焦框
+    c.save(); c.globalAlpha = v; c.strokeStyle = '#fff'; c.lineWidth = 8; c.translate(r[0] + r[2] / 2, r[1] + r[3] / 2); c.scale(j, j);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = (sx * r[2]) / 2, py = (sy * r[3]) / 2; c.beginPath(); c.moveTo(px - sx * 86, py); c.lineTo(px, py); c.lineTo(px, py - sy * 86); c.stroke(); }
+    c.restore();
+  }
+  if (d > -0.5) { c.fillStyle = `rgba(255,255,255,${0.9 * (1 - cl(d / 11)) ** 2})`; c.fillRect(0, 0, X, Y); }
+};
+</script>

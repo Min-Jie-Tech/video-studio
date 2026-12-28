@@ -1,6 +1,6 @@
 // 字幕「隨內容變化」（style: smart）：內容決定一個詞怎麼演（演法），產業調性決定用什麼質感演（畫圖在 remotion/capfx/engine.ts）。
 // 這裡決定每一頁：哪個詞是重點、怎麼演、排成幾行。順序：使用者改過的 → Claude 指定的 → 規則備援 → 平講。純函式。
-import { type CaptionPage, type CaptionWord, splitPhrase, textWidth } from './captions.ts';
+import { awkwardAfter, breakableAfter, type CaptionPage, type CaptionWord, splitPhrase, textWidth } from './captions.ts';
 
 export interface ActInfo {
   name: string;
@@ -12,8 +12,10 @@ export interface ActInfo {
   weight: 0 | 1 | 2;
   /** 自己一行 */
   own?: boolean;
-  /** 搭配的音效：素材庫用途、音量（dB）；at end＝講完那一刻 */
-  sfx?: { role: string; gainDb: number; at?: 'end' }[];
+  /** 搭配的音效：素材庫用途、音量（dB）；at end＝講完那一刻、turn＝特效開始變的那一刻 */
+  sfx?: { role: string; gainDb: number; at?: 'end' | 'turn' }[];
+  /** 字的特效（碎裂、燒掉…，remotion/capfx/wordfx.ts）：gone 講完才開始、最後字會不見；stay 先看清楚再變、變完停住；now 一出現就演。takes 演完要幾秒，core 換頁前至少要演幾秒 */
+  fx?: { ends: 'gone' | 'stay' | 'now'; takes: number; core: number };
 }
 
 export const ACTS = {
@@ -39,11 +41,52 @@ export const ACTS = {
   cta: { name: '留言', hint: '要觀眾留言的關鍵字：示範打字送出', size: 1.05, weight: 1, own: true, sfx: [{ role: 'type', gainDb: -8 }, { role: 'notify', gainDb: -9, at: 'end' }] },
   name: { name: '人名', hint: '自我介紹、頻道名稱，從旁邊滑進來', size: 1.9, weight: 1, sfx: [{ role: 'whoosh', gainDb: -9 }] },
   behind: { name: '人後大字', hint: '四個字以內的關鍵數字、金句，放在人後面（一支片最多兩次；畫面要有人）', size: 2.2, weight: 2, own: true, sfx: [{ role: 'impact', gainDb: -7 }] },
+  shatter: { name: '碎裂', hint: '崩盤、破局、爆掉：敲兩下裂開，講完炸成碎片，字會不見', size: 2.2, weight: 2, own: true, fx: { ends: 'gone', takes: 1.15, core: 0.42 }, sfx: [{ role: 'impact', gainDb: -6, at: 'turn' }] },
+  fracture: { name: '裂痕', hint: '破口、風險、信任有裂痕：敲一下裂開，字留著', size: 2.1, weight: 2, own: true, fx: { ends: 'stay', takes: 0.5, core: 0.3 }, sfx: [{ role: 'impact', gainDb: -9, at: 'turn' }] },
+  impact: { name: '砸裂', hint: '最重的一句結論：字砸下來，後面的畫面裂開', size: 2.2, weight: 2, own: true, fx: { ends: 'now', takes: 0.8, core: 0.4 }, sfx: [{ role: 'impact', gainDb: -5 }] },
+  slice: { name: '切開', hint: '砍半、對折、斷掉、分開：斜斜一刀錯開，字留著', size: 2.1, weight: 2, own: true, fx: { ends: 'stay', takes: 0.4, core: 0.25 }, sfx: [{ role: 'swipe', gainDb: -5, at: 'turn' }] },
+  burn: { name: '燒掉', hint: '燒錢、過勞、火燒屁股：講完從下面燒上來，字會不見', size: 2.1, weight: 2, own: true, fx: { ends: 'gone', takes: 1.35, core: 0.6 }, sfx: [{ role: 'whoosh', gainDb: -9, at: 'turn' }] },
+  dust: { name: '化成沙', hint: '消失、沒了、白費：講完被風吹散，字會不見', size: 2.1, weight: 2, own: true, fx: { ends: 'gone', takes: 1.4, core: 0.55 }, sfx: [{ role: 'whoosh', gainDb: -11, at: 'turn' }] },
+  freeze: { name: '結冰', hint: '凍漲、卡住、冷場、冷到不行：從下面凍上來，字留著', size: 2.1, weight: 2, own: true, fx: { ends: 'stay', takes: 0.7, core: 0.45 }, sfx: [{ role: 'whoosh', gainDb: -12, at: 'turn' }] },
+  glitch: { name: '故障', hint: '當機、出錯、系統掛了：畫面撕裂、紅藍錯位', size: 2, weight: 2, own: true, fx: { ends: 'now', takes: 0.5, core: 0.4 }, sfx: [{ role: 'glitch', gainDb: -8 }] },
+  metal: { name: '液態金屬', hint: '頂級、高規格、最強：水銀流過來變成字，表面一直在流', size: 2.2, weight: 2, own: true, fx: { ends: 'now', takes: 0.75, core: 0.8 }, sfx: [{ role: 'whoosh', gainDb: -10 }] },
 } as const satisfies Record<string, ActInfo>;
 
 export type CaptionAct = keyof typeof ACTS;
 export const ACT_IDS = Object.keys(ACTS) as [CaptionAct, ...CaptionAct[]];
 const info = (a: CaptionAct): ActInfo => ACTS[a];
+/** 字的特效：演法的一種，畫法在 remotion/capfx/wordfx.ts */
+export type WordFxAct = { [K in CaptionAct]: (typeof ACTS)[K] extends { fx: object } ? K : never }[CaptionAct];
+export const isWordFx = (a: CaptionAct): a is WordFxAct => info(a).fx !== undefined;
+/** 最多演多快 */
+const MAX_RUSH = 1.9;
+/** 字還沒變之前至少看多久（秒） */
+const READ = { least: 0.4, good: 0.6 };
+/**
+ * 特效什麼時候開始變（這個詞開始講之後幾秒）、要加快幾倍；dur 講這個詞花幾秒、left 離這一頁結束還有幾秒。
+ * 會不見的：講完再留一下才開始；時間不夠就演快一點，再不夠才提早開始。
+ */
+export function turnAt(act: WordFxAct, dur: number, left: number): { at: number; rush: number } {
+  const { ends, takes, core } = info(act).fx!;
+  if (ends === 'now') return { at: 0, rush: 1 };
+  if (ends === 'stay') return { at: Math.max(0.3, Math.min(dur, left - takes - 0.3)), rush: 1 };
+  const at = Math.max(READ.least, Math.min(dur + 0.2, Math.max(READ.good, left - takes), left - core));
+  return { at, rush: Math.min(MAX_RUSH, Math.max(1, takes / Math.max(0.1, left - at))) };
+}
+/** 字卡、爆字：一出現就全部看得到，先留時間讀（一個字 0.1 秒），再開始變；會不見的在收掉的時候演完，字多停得短就演快一點 */
+export function cardTurn(act: WordFxAct, text: string, left: number): { at: number; rush: number } {
+  const { ends, takes, core } = info(act).fx!;
+  const read = Math.min(1.2, Math.max(READ.good, [...text.replace(/[【】\s]/g, '')].length * 0.1));
+  if (ends !== 'gone') return turnAt(act, read, left);
+  const at = Math.max(READ.least, Math.min(left - core, Math.max(read, left - takes)));
+  return { at, rush: Math.min(MAX_RUSH, Math.max(1, takes / Math.max(0.1, left - at))) };
+}
+/** 字卡、爆字放特效時，至少要停多久才看得到（秒） */
+export const cardNeeds = (act: WordFxAct) => Math.round((info(act).fx!.core + READ.good) * 10) / 10;
+/** 這個詞停在畫面上的時間，夠不夠把特效演完 */
+export const fitsFx = (act: CaptionAct, left: number) => !isWordFx(act) || left >= info(act).fx!.core + (info(act).fx!.ends === 'now' ? 0 : READ.least);
+/** 換頁之後，碎片、火星、沙子在下一頁字幕後面再飛幾格；要比 picture-keys.ts 的 MARGIN 少，不然只重算有變的片段時會漏畫 */
+export const TRAIL = 14;
 
 export const TONES = {
   craft: { name: '工程・職人', hint: '膠帶、噴漆、警示斜紋、螺帽', words: /水電|管線|裝潢|施工|工程|師傅|修繕|防水|漏水|馬桶|排水|油漆|木作|鐵工|冷氣|配電/g },
@@ -89,11 +132,11 @@ export const TONE_FONTS: Partial<Record<ToneId, { family: string; file: string; 
 export const HAND_FONT = { family: 'Studio Hand', file: 'StudioHand.ttf', weight: '700', name: '手寫' };
 
 /** 有外加裝飾的詞要多留上下空間（字級的幾倍） */
-const ROOM: Partial<Record<CaptionAct, number>> = { stamp: 1.95, mark: 1.5, alert: 1.65, crack: 1.35, grow: 1.7, term: 1.75, count: 1.62, quote: 2.85, cta: 2, list: 1.3, bubble: 1.5, relief: 1.4, ask: 1.35, versus: 1.3 };
+const ROOM: Partial<Record<CaptionAct, number>> = { stamp: 1.95, mark: 1.5, alert: 1.65, crack: 1.35, grow: 1.7, term: 1.75, count: 1.62, quote: 2.85, cta: 2, list: 1.3, bubble: 1.5, relief: 1.4, ask: 1.35, versus: 1.3, shatter: 1.42, fracture: 1.42, impact: 1.4, slice: 1.42, burn: 1.35, dust: 1.35, freeze: 1.62, glitch: 1.35, metal: 1.4 };
 /** 有底框的演法：左右要留間距；促銷的爆炸框要更多上下空間 */
 export const PLATED: ReadonlySet<CaptionAct> = new Set(['mark', 'alert', 'count', 'stamp']);
 /** 左右多出來的寬度（字級的幾倍） */
-export const SIDE: Partial<Record<CaptionAct, readonly [number, number]>> = { quote: [0.55, 0.55], cta: [1.75, 2.15], list: [1.1, 0], ask: [0, 0.35], relief: [0, 0.3], mark: [0.34, 0.34], mood: [0.7, 0], alert: [0.46, 0.28], count: [0.24, 0.24], stamp: [0.35, 0.35], term: [0.3, 0.3] };
+export const SIDE: Partial<Record<CaptionAct, readonly [number, number]>> = { quote: [0.55, 0.55], cta: [1.75, 2.15], list: [1.1, 0], ask: [0, 0.35], relief: [0, 0.3], mark: [0.34, 0.34], mood: [0.7, 0], alert: [0.46, 0.28], count: [0.24, 0.24], stamp: [0.35, 0.35], term: [0.3, 0.3], fracture: [0.12, 0.12], slice: [0.16, 0.16], glitch: [0.2, 0.2], metal: [0.06, 0.06] };
 /** 重點詞的字比較大、描邊比較厚的調性，一行要更高 */
 const TALL: Partial<Record<ToneId, number>> = { food: 1.24, promo: 1.2, edu: 1.08 };
 /** 一行多高（px）；base 是平講的字級 */
@@ -114,6 +157,8 @@ export type FxToken = {
   /** 每個字元開始講的時間（和 start 差幾格） */
   beats: number[];
   size: number;
+  /** 自己匯入的字型：這個詞多寬（em）；沒有就用估的 */
+  w?: number;
 };
 export type FxPage = {
   id: string;
@@ -126,11 +171,14 @@ export type FxPage = {
   maxHeight?: number;
   /** 對比：上一頁的甲，縮小變淡留在上面 */
   carry?: FxToken[][];
+  /** 這一頁有打光、有飛出去的碎屑時，臉在哪裡（畫面比例 [左, 上, 寬, 高]）：光不照到臉，碎屑不蓋到臉 */
+  faces?: number[][];
 };
 /** 條列徽章：start 出現、land 縮到左上角、end 消失 */
 export type FxChip = { id: string; n: string; title?: string; start: number; land: number; end: number };
 /** 放在人後面的大字；mask 是去背遮罩（一格一張 PNG），還沒做好就當一般大字演 */
-export type FxBehind = { token: FxToken; end: number; y: number; mask?: { base: string; first: number; count: number } };
+/** em：自己匯入的字型，每一塊多寬 */
+export type FxBehind = { token: FxToken; end: number; y: number; em?: number[]; mask?: { base: string; first: number; count: number } };
 
 /**
  * 審片檢查用：只畫這一頁的其中一行（carry＝對比時留下來的上一頁），或只看字本身：
@@ -149,7 +197,11 @@ export type FxLimits = {
   rows: 1 | 2;
   /** 一行最多幾個平講字寬 */
   capacity: number;
+  /** 自己匯入的字型：一段字多寬（em，中文＝1 是思源黑體） */
+  wide?: (text: string, role: 'main' | 'key' | 'hand') => number;
 };
+/** 這個演法用哪一款字：引述、語氣用手寫，平講用主字幕，其他是重點字 */
+export const fontRole = (act: CaptionAct): 'main' | 'key' | 'hand' => (act === 'mood' || act === 'quote' ? 'hand' : act === 'calm' ? 'main' : 'key');
 export const DEFAULT_LIMITS: FxLimits = { minGap: 2.5, bigGap: 8, autoShare: 0.35, rows: 2, capacity: 9.4 };
 
 // ── 規則備援：從字面判斷。寧可漏掉也不要判斷錯，沒把握的都當平講 ──
@@ -167,6 +219,13 @@ const RULES: readonly Rule[] = [
   { act: 'flood', re: /(倒灌|淹水|積水)/, group: 1, rank: 6 },
   { act: 'bubble', re: /(冒泡|起泡)/, group: 1, rank: 6 },
   { act: 'crack', re: /(咬壞|裂開|破裂|爆管|破洞|碎掉|斷掉|壞光)/, group: 1, rank: 6 },
+  // 字的特效：只認很明確的說法；「不會結冰」「避免當機」這種不算
+  { act: 'shatter', re: /(?<!不|沒|別|不會|沒有|避免|防止)(崩盤|崩潰|粉碎|瓦解)/, group: 1, rank: 6 },
+  { act: 'burn', re: /(?<!不|沒|別|不會|沒有|避免|防止)(燒掉|燒光|燒錢)/, group: 1, rank: 6 },
+  { act: 'slice', re: /(?<!不|沒|別|不會|沒有|避免|防止)(砍半|腰斬|砍一半|砍掉一半)/, group: 1, rank: 6 },
+  { act: 'dust', re: /(?<!不|沒|別|不會|沒有|避免|防止)(白費|化為烏有|泡湯)/, group: 1, rank: 6 },
+  { act: 'freeze', re: /(?<!不|沒|別|不會|沒有|避免|防止)(結冰|凍漲|凍結)/, group: 1, rank: 6 },
+  { act: 'glitch', re: /(?<!不|沒|別|不會|沒有|避免|防止)(當機|閃退)/, group: 1, rank: 6 },
   { act: 'relief', re: /(安心|放心|搞定|就好了|解決了)[！!]?$/, group: 0, rank: 5 },
   { act: 'quote', re: /[「『](.{3,12})[」』]/, group: 1, rank: 5 },
   { act: 'big', re: /([一二三四五六七八九十兩]+[萬億倍成])(?!為)/, group: 1, rank: 4 },
@@ -175,9 +234,13 @@ const RULES: readonly Rule[] = [
 ];
 /** 大效果太密時，改用同一個意思、比較輕的演法 */
 const LIGHTER: Partial<Record<CaptionAct, CaptionAct>> = { stamp: 'alert', flood: 'big', bubble: 'big', crack: 'big', grow: 'big', behind: 'big' };
+const lighter = (a: CaptionAct): CaptionAct => (isWordFx(a) ? 'big' : (LIGHTER[a] ?? a));
+/** 字的特效一支片最多幾次（多了就不特別了）；規則自動加的最多兩次 */
+export const MAX_WORD_FX = 3;
+const AUTO_WORD_FX = 2;
 
 type Run = { from: number; to: number; act: CaptionAct };
-type Draft = { page: CaptionPage; runs: Run[]; explicit: boolean; auto: boolean };
+type Draft = { page: CaptionPage; runs: Run[]; explicit: boolean; auto: boolean; plain?: boolean };
 
 const ascii = /[A-Za-z0-9]$/;
 const asciiStart = /^[A-Za-z0-9]/;
@@ -248,7 +311,8 @@ function autoFill(drafts: Draft[], limits: FxLimits, fps: number) {
   for (const { d, g, t } of cands) {
     if (budget <= 0) break;
     let act: CaptionAct = g.act;
-    if (info(act).weight === 2 && taken.some((x) => info(x.act).weight === 2 && Math.abs(x.t - t) < limits.bigGap)) act = LIGHTER[act] ?? act;
+    if (info(act).weight === 2 && taken.some((x) => info(x.act).weight === 2 && Math.abs(x.t - t) < limits.bigGap)) act = lighter(act);
+    if (isWordFx(act) && (taken.filter((x) => isWordFx(x.act)).length >= AUTO_WORD_FX || !fitsFx(act, d.page.end / fps - t))) act = lighter(act);
     // 徽章、留言是資訊，不因為太密就拿掉
     const must = act === 'step' || act === 'cta';
     if (!must && taken.some((x) => info(x.act).weight > 0 && Math.abs(x.t - t) < limits.minGap)) continue;
@@ -283,12 +347,23 @@ function token(words: readonly CaptionWord[], act: CaptionAct, size: number): Fx
   }
   return { id: words[0]!.id, text, act, start: words[0]!.start, end: words.at(-1)!.end, beats, size };
 }
-const units = (k: FxToken) => textWidth(k.text) * k.size;
+const units = (k: FxToken) => (k.w ?? textWidth(k.text)) * k.size;
 const rowUnits = (r: readonly FxToken[]) => r.reduce((n, k) => n + units(k) + (info(k.act).weight ? 0.4 : 0), 0);
 
 /** 連著講的兩個大詞（冒泡、倒灌）排同一行，不要疊成兩行大字擋住畫面；有自己版面的（徽章、對話框、留言框）不行 */
 const ALONE: ReadonlySet<CaptionAct> = new Set(['calm', 'step', 'cta', 'quote', 'list', 'behind', 'versus', 'stamp']);
 const twins = (a: CaptionAct | undefined, b: CaptionAct) => a !== undefined && info(a).own === true && info(b).own === true && !ALONE.has(a) && !ALONE.has(b);
+
+/** 位置只夠兩行的時候（示意動畫的矮牆）：重點詞和旁邊的字排在同一行，太長就從中間、不拆開詞的地方分兩行 */
+export function plainRows(words: readonly CaptionWord[], runs: readonly Run[], limits: FxLimits): FxToken[][] {
+  const one = (a: number, b: number) => layoutRows(words.slice(a, b), runs.filter((r) => r.from >= a && r.to <= b).map((r) => ({ ...r, from: r.from - a, to: r.to - a })), { ...limits, rows: 1 })[0]!;
+  const all = one(0, words.length);
+  if (rowUnits(all) <= limits.capacity * 1.12) return [all];
+  const ok = breakableAfter(words.map((w) => w.text)), bad = awkwardAfter(words.map((w) => w.text));
+  const cuts = words.flatMap((_, i) => (i > 0 && ok[i - 1] && !runs.some((r) => i > r.from && i < r.to) ? [{ i, n: Math.max(rowUnits(one(0, i)), rowUnits(one(i, words.length))) + (bad[i - 1] ? 2 : 0) }] : []));
+  const best = cuts.sort((a, b) => a.n - b.n)[0];
+  return best ? [one(0, best.i), one(best.i, words.length)] : [all];
+}
 
 /** 一頁的字排成幾行：重點詞自己一行、配角的字小一點放上面；沒有重點就一行，太長依意思分兩行 */
 export function layoutRows(words: readonly CaptionWord[], runs: readonly Run[], limits: FxLimits): FxToken[][] {
@@ -300,29 +375,36 @@ export function layoutRows(words: readonly CaptionWord[], runs: readonly Run[], 
     i = r.to;
   }
   if (i < words.length) cells.push({ ws: words.slice(i), act: 'calm' });
-  if (limits.rows === 1) return [cells.map((c) => token(c.ws, c.act, c.act === 'calm' ? 1 : Math.min(1.25, info(c.act).size)))];
+  // 自己匯入的字型：每個詞帶著量好的寬度
+  const { wide } = limits;
+  const span = (ws: readonly CaptionWord[], act: CaptionAct) => (wide ? wide(joined(ws).text, fontRole(act)) : textWidth(joined(ws).text));
+  const make = (ws: readonly CaptionWord[], act: CaptionAct, size: number): FxToken => {
+    const k = token(ws, act, size);
+    return wide ? { ...k, w: wide(k.text, fontRole(act)) } : k;
+  };
+  if (limits.rows === 1) return [cells.map((c) => make(c.ws, c.act, c.act === 'calm' ? 1 : Math.min(1.25, info(c.act).size)))];
 
-  const total = cells.reduce((n, c) => n + textWidth(joined(c.ws).text) * info(c.act).size, 0);
+  const total = cells.reduce((n, c) => n + span(c.ws, c.act) * info(c.act).size, 0);
   const inline = total + 0.6 <= limits.capacity;
   const rows: FxToken[][] = [];
   let open = false;
   const calmRows = (ws: readonly CaptionWord[], size: number) =>
-    (textWidth(joined(ws).text) * size <= limits.capacity ? [[...ws]] : splitPhrase(ws, Math.max(4, textWidth(joined(ws).text) / 2 + 1.2), true)).map((r) => [token(r, 'calm', size)]);
+    (span(ws, 'calm') * size <= limits.capacity ? [[...ws]] : splitPhrase(ws, Math.max(4, span(ws, 'calm') / 2 + 1.2), true, wide && ((t) => wide(t, 'main')))).map((r) => [make(r, 'calm', size)]);
   cells.forEach((c, n) => {
     const a = info(c.act);
     if (c.act === 'calm') {
       const prev = cells[n - 1];
-      const w = textWidth(joined(c.ws).text);
+      const w = span(c.ws, 'calm');
       const last = rows.at(-1);
-      if (open && inline) last!.push(token(c.ws, 'calm', 1));
-      else if (last && prev && info(prev.act).own && w <= 2.5 && !['step', 'cta', 'quote', 'list'].includes(prev.act) && rowUnits(last) + w * 0.72 <= limits.capacity) last.push(token(c.ws, 'calm', 0.72));
+      if (open && inline) last!.push(make(c.ws, 'calm', 1));
+      else if (last && prev && info(prev.act).own && w <= 2.5 && !['step', 'cta', 'quote', 'list'].includes(prev.act) && rowUnits(last) + w * 0.72 <= limits.capacity) last.push(make(c.ws, 'calm', 0.72));
       else {
         rows.push(...calmRows(c.ws, runs.length ? 0.95 : 1));
         open = true;
       }
       return;
     }
-    const k = token(c.ws, c.act, a.size);
+    const k = make(c.ws, c.act, a.size);
     if (!a.own && inline && open) rows.at(-1)!.push(k);
     else if (twins(cells[n - 1]?.act, c.act) && limits.capacity >= 0.7 * rowUnits([...rows.at(-1)!, k])) {
       const row = [...rows.at(-1)!, k];
@@ -354,6 +436,8 @@ export interface PlanOptions {
   directed?: boolean;
   /** 左上角被別的東西佔住的時間（字卡、全螢幕插入畫面、結尾）：條列徽章讓開 */
   busy?: readonly (readonly [number, number])[];
+  /** 畫面已經在演的時間（示意動畫）：字幕只換顏色，不搶戲、也不會長高蓋到人 */
+  plain?: readonly (readonly [number, number])[];
   /** 每個詞的音量（和整支比，標準差）：講得重的重點詞大一點 */
   loud?: Readonly<Record<string, number>>;
   /** 人後大字的高度（畫面比例） */
@@ -379,8 +463,16 @@ export function planFx(pages: readonly CaptionPage[], opts: PlanOptions): FxPlan
     auto: false,
   }));
   if (!opts.directed) autoFill(drafts, limits, fps);
+  const lost: string[] = [];
+  for (const d of drafts) {
+    const mid = (d.page.start + d.page.end) / 2;
+    if (!opts.plain?.some(([a, b]) => mid >= a && mid < b)) continue;
+    d.plain = true;
+    for (const r of d.runs) if (isWordFx(r.act)) lost.push(cramped(d.page.id, joined(d.page.words.slice(r.from, r.to)).text, r.act));
+    d.runs = d.runs.map((r) => (r.act === 'term' ? r : { ...r, act: 'mark' as const }));
+  }
 
-  const plan: FxPlan = { pages: [], chips: [], behind: [], issues: rhythmIssues(drafts, limits, fps), acts: {} };
+  const plan: FxPlan = { pages: [], chips: [], behind: [], issues: [...rhythmIssues(drafts, limits, fps), ...lost], acts: {} };
   const loudness = (k: FxToken, ws: readonly CaptionWord[]) => {
     if (!opts.loud || !info(k.act).weight) return k;
     const v = ws.filter((w) => w.start >= k.start && w.start < k.end).map((w) => opts.loud![w.id] ?? 0);
@@ -417,9 +509,9 @@ export function planFx(pages: readonly CaptionPage[], opts: PlanOptions): FxPlan
     let start = step ? (words[0]?.start ?? page.start) : page.start;
     if (back) {
       const k = token(words.slice(back.from, back.to), 'behind', info('behind').size);
-      plan.behind.push({ token: loudness(k, words), end: next && next.page.start - page.end < fps * 0.5 && textWidth(k.text) <= 3 ? next.page.end : page.end, y: opts.behindY ?? 0.335 });
+      plan.behind.push({ token: loudness(k, words), end: next && next.page.start - page.end < fps * 0.5 && textWidth(k.text) <= 3 ? next.page.end : page.end, y: opts.behindY ?? 0.335, ...(limits.wide && { em: behindParts(k.text).map((s) => limits.wide!(s, 'key')) }) });
     }
-    const rows = layoutRows(words, runs, limits).map((r) => r.map((k) => loudness(k, words)));
+    const rows = (d.plain ? plainRows(words, runs, limits) : layoutRows(words, runs, limits)).map((r) => r.map((k) => loudness(k, words)));
     // 累加清單：連續幾頁都是清單就疊在一起，講一個出一個
     const isList = runs.some((r) => r.act === 'list');
     const last = plan.pages.at(-1);
@@ -459,6 +551,13 @@ function rhythmIssues(drafts: readonly Draft[], limits: FxLimits, fps: number): 
   });
   if (drafts.length >= 8 && hits.length / drafts.length > 0.45) out.push(`${drafts.length} 頁裡 ${hits.length} 頁有重點，太多了（三成左右最好）`);
   for (const h of hits) if (h.n > 2) out.push(`${h.id} 一頁有 ${h.n} 個重點，最多留一兩個`);
+  const fancy = hits.filter((h) => isWordFx(h.act));
+  if (fancy.length > MAX_WORD_FX) out.push(`字的特效用了 ${fancy.length} 次（${fancy.map((h) => `${h.id} ${info(h.act).name}`).join('、')}），一支片最多 ${MAX_WORD_FX} 次，留最重要的`);
+  for (const { d } of hits)
+    for (const r of d.runs) {
+      const left = (d.page.end - d.page.words[r.from]!.start) / fps;
+      if (!fitsFx(r.act, left)) out.push(`${d.page.id}「${joined(d.page.words.slice(r.from, r.to)).text}」只停 ${left.toFixed(1)} 秒，${info(r.act).name}來不及演：讓這一頁多放幾個字、停久一點，或換別的演法`);
+    }
   const back = hits.filter((h) => h.act === 'behind').length;
   if (back > 2) out.push(`人後大字用了 ${back} 次，一支片最多 2 次`);
   return out;
@@ -474,66 +573,53 @@ export function pageBox(page: Pick<FxPage, 'rows' | 'carry' | 'maxHeight'>, t: {
 
 /** 臉旁邊留的空（畫面比例） */
 const FACE_GAP = 0.008;
-/** 一頁最多縮到幾倍 */
-const MIN_SHRINK = 0.62;
-/**
- * 字幕避開人臉：faces 是這一頁期間出現過的臉（x、y、寬、高，畫面比例），h 是這一頁的高度。
- * 先放到臉下面；臉下面的空間不夠就整頁縮小；真的塞不下才放到臉上面。不用動回傳 null。
- */
-export function placeByFace(faces: readonly (readonly number[])[], want: number, h: number, top: number, bottom: number): { y: number; shrink?: number } | null {
-  const on = faces.filter((f) => f[0]! + f[2]! > 0.05 && f[0]! < 0.95);
-  const cy = fitY(want, h, top, bottom);
-  if (!on.some((f) => f[1]! < cy + h / 2 && f[1]! + f[3]! > cy - h / 2)) return null;
-  const chin = Math.max(...on.map((f) => f[1]! + f[3]!)) + FACE_GAP;
-  const below = bottom - chin;
-  if (below >= h) return { y: Math.max(want, chin + h / 2) };
-  if (below >= h * MIN_SHRINK) return { y: chin + below / 2, shrink: below / h };
-  // 臉的框不含額頭以上的頭髮、帽子
-  const head = Math.min(...on.map((f) => f[1]! - f[3]! * 0.45)) - FACE_GAP;
-  const above = head - top;
-  if (above >= h * MIN_SHRINK) return { y: Math.min(want, head - Math.min(h, above) / 2), ...(above < h && { shrink: above / h }) };
-  return below > 0 ? { y: chin + below / 2, shrink: MIN_SHRINK } : null;
-}
-
+/** 放不下時整頁縮到幾倍，最多縮到最後一個 */
+const SHRINKS = [1, 0.92, 0.85, 0.78, 0.72, 0.67, 0.62, 0.56];
+/** 縮到比這個小，平常的字也開始看不清楚，代價加重 */
+const SMALL = 0.75;
+/** 一頁的高度裡，筆畫和底實際佔多少：上下留的空白碰到臉沒關係 */
+const INK = 0.82;
+/** 臉的框最下面這一段（臉高的幾倍）是下巴：重點字放大時可以碰到一點，再往上就是嘴，不行 */
+const CHIN = 0.12;
+/** 字的特效至少要多大（平講字的幾倍）才看得出來，再小就改成重點詞 */
+const FX_LEAST = 1.5;
+const cramped = (id: string, text: string, act: CaptionAct) => `${id}「${text}」旁邊有動畫或標籤，字放不大，${info(act).name}看不出來，先用重點詞：改放在只有人的畫面上`;
+/** 位置不夠、特效被換成重點詞的頁：列給 Claude 改 */
+export const lostFx = (before: readonly FxPage[], after: readonly FxPage[]): string[] =>
+  before.flatMap((g, i) => {
+    const now = new Set(after[i]?.rows.flat().filter((k) => isWordFx(k.act)).map((k) => k.id));
+    return g.rows.flat().filter((k) => isWordFx(k.act) && !now.has(k.id)).map((k) => cramped(g.id, k.text, k.act));
+  });
 /** 兩行改排成一行：重點詞縮小到放得下為止（字太長時整行最多再縮到 0.72 倍）；有自己版面的演法不行，回傳 null */
 export function oneRow(page: FxPage, size: number, tone: ToneId, capacity: number, maxH: number): FxPage | null {
   const all = page.rows.flat();
   if (page.rows.length < 2 || page.carry || all.some((k) => k.act !== 'calm' && ALONE.has(k.act))) return null;
   for (let z = 1; z >= 0.4; z -= 0.05) {
-    const row = all.map((k) => ({ ...k, size: k.act === 'calm' ? 1 : Math.max(1.1, k.size * z) }));
+    const row = all.map((k) => {
+      const s = k.act === 'calm' ? 1 : Math.max(1.1, k.size * z);
+      return { ...k, size: s, ...(isWordFx(k.act) && s < FX_LEAST && { act: 'mark' as const }) };
+    });
     if (pageBox({ rows: [row] }, { size, tone }, Infinity).w <= (capacity * size) / (z > 0.45 ? 1 : 0.72) && rowHeight(row, size, tone) <= maxH) return { ...page, rows: [row] };
   }
   return null;
+}
+
+/** 連續兩行都是平講的字就併成一行，高度省下來，重點字和平常字都不用縮那麼多；沒有可以併的回傳 null */
+export function joinCalm(page: FxPage): FxPage | null {
+  if (page.carry) return null;
+  const calm = (r: readonly FxToken[] | undefined) => Boolean(r?.every((k) => k.act === 'calm'));
+  const rows: FxToken[][] = [];
+  for (const r of page.rows) {
+    if (calm(r) && calm(rows.at(-1))) rows[rows.length - 1] = [...rows.at(-1)!, ...r];
+    else rows.push(r);
+  }
+  return rows.length < page.rows.length ? { ...page, rows } : null;
 }
 
 /** 這樣排的話，最大的那個詞在畫面上實際多大（字級的幾倍）：整行太寬、整頁太高都會再縮小 */
 function keySize(g: FxPage, t: { size: number; tone: ToneId }, maxWidth: number, shrink = 1): number {
   const wide = pageBox({ rows: g.rows }, t, Infinity).w;
   return Math.max(...g.rows.flat().map((k) => k.size)) * Math.min(1, maxWidth / wide) * shrink;
-}
-
-/** 一頁字幕避開人臉：臉下面放得下就放下面；放不下就改一行或整頁縮小，選重點詞比較大的那個 */
-export function avoidFaces(page: FxPage, faces: readonly (readonly number[])[], o: { want: number; H: number; top: number; bottom: number; size: number; tone: ToneId; maxHeight?: number; maxWidth: number }): FxPage {
-  const place = (g: FxPage) => {
-    const h = pageBox(g, o, o.maxWidth).h;
-    return { h, at: placeByFace(faces, o.want, h / o.H, o.top, o.bottom) };
-  };
-  let g = page;
-  let r = place(g);
-  if (!r.at) return page;
-  if (r.at.shrink || r.at.y < o.want - 0.1) {
-    const chin = Math.max(...faces.map((f) => f[1]! + f[3]!)) + FACE_GAP;
-    const flat = oneRow(g, o.size, o.tone, o.maxWidth / o.size, (o.bottom - chin) * o.H);
-    if (flat) {
-      const one = place(flat);
-      const up = (q: typeof r) => !q.at || q.at.y >= o.want - 0.1;
-      const size = (x: FxPage, q: typeof r) => keySize(x, o, o.maxWidth, q.at?.shrink);
-      if (!up(r) || (up(one) && size(flat, one) >= size(g, r))) [g, r] = [flat, one];
-    }
-  }
-  if (!r.at) return g;
-  const ahead = r.h - pageBox({ rows: g.rows }, o, o.maxWidth).h;
-  return { ...g, y: r.at.y, ...(r.at.shrink && { maxHeight: Math.round(r.h * r.at.shrink - ahead) }) };
 }
 
 /** 字幕那一帶每個取樣有多亮（0–1）→ 整支片要不要改用深色字。一支片只用一種，不會忽深忽淺 */
@@ -544,40 +630,128 @@ export function isBright(values: readonly number[]): boolean {
 
 /** 字幕和插入畫面裡的字至少隔這麼多（畫面比例）：標籤通常有底，要連底一起讓開 */
 const LABEL_GAP = { x: 0.025, y: 0.018 };
+
+/** 一頁字幕，加上排高度要知道的事：在哪個鏡頭、這段時間的臉、畫面裡本來就有的字 */
+export type ShotPage = { page: FxPage; shot: string; faces: readonly (readonly number[])[]; labels: readonly (readonly number[])[] };
+/** 依鏡頭分組，順序照第一次出現 */
+export function byShot<T extends { shot: string }>(items: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const x of items) groups.set(x.shot, [...(groups.get(x.shot) ?? []), x]);
+  return [...groups.values()];
+}
 /**
- * 一頁字幕避開臉，也避開插入畫面裡本來就有的字（labels：x、y、寬、高，畫面比例）。
- * 找離原本最近、兩樣都不碰的高度；沒有就改一行、再縮小；還是沒有，寧可壓到臉一點，也不能壓到字。真的沒地方就留在原處，讓品檢擋下來。
+ * 同一個鏡頭的字幕放同一個高度，換頁時字才不會上下跳。整個鏡頭一起找：每一頁都不碰臉、不碰畫面裡的字，字縮得最少、離原本的位置最近。
+ * 有重點字的頁份量加重，大字才不會被縮成跟平常一樣大。先排最長的鏡頭，其他鏡頭盡量用已經用過的高度（整支片最好只有一兩種）。
+ * 手動指定高度的頁照指定的放；同一個鏡頭的其他頁跟著它。
  */
-export function settlePage(page: FxPage, faces: readonly (readonly number[])[], labels: readonly (readonly number[])[], o: Parameters<typeof avoidFaces>[2] & { W: number }): FxPage {
-  const first = avoidFaces(page, faces, o);
-  if (!labels.length) return first;
-  const face = faces.filter((f) => f[0]! + f[2]! > 0.05 && f[0]! < 0.95);
-  /** 這一頁放在 y：壓到幾個字、壓到臉多少 */
-  const check = (g: FxPage, y: number) => {
-    const b = pageBox(g, o, o.maxWidth);
-    const [hw, hh] = [b.w / o.W / 2, b.h / o.H / 2];
-    const on = labels.some((l) => l[0]! < 0.5 + hw + LABEL_GAP.x && l[0]! + l[2]! > 0.5 - hw - LABEL_GAP.x && l[1]! < y + hh + LABEL_GAP.y && l[1]! + l[3]! > y - hh - LABEL_GAP.y);
-    return { on, face: Math.max(0, ...face.map((f) => Math.min(y + hh, f[1]! + f[3]!) - Math.max(y - hh, f[1]!))), hh };
-  };
-  const home = (g: FxPage) => g.y ?? fitY(o.want, pageBox(g, o, o.maxWidth).h / o.H, o.top, o.bottom);
-  if (!check(first, home(first)).on) return first;
-  const flat = oneRow(page, o.size, o.tone, o.maxWidth / o.size, Infinity);
-  const full = pageBox(page, o, o.maxWidth).h;
-  const tries: FxPage[] = [page, ...(flat ? [flat] : []), ...[0.85, 0.72, MIN_SHRINK].map((k) => ({ ...(flat ?? page), maxHeight: Math.round((flat ? pageBox(flat, o, o.maxWidth).h : full) * k) }))];
-  for (const allowed of [0, 1]) {
-    for (const g of tries) {
-      let best: { y: number; cost: number } | null = null;
-      const { hh } = check(g, 0.5);
-      for (let y = o.top + hh; y <= o.bottom - hh + 1e-6; y += 0.005) {
-        const c = check(g, y);
-        if (c.on || (!allowed && c.face > 0)) continue;
-        const cost = c.face * 20 + Math.abs(y - o.want);
-        if (!best || cost < best.cost) best = { y, cost };
-      }
-      if (best) return { ...g, y: Math.round(best.y * 1e4) / 1e4 };
-    }
+/** 有打光、有碎屑的頁記下臉在哪裡（一張臉一塊，這一頁時間裡臉會動，取整個範圍） */
+export function shadeFaces(page: FxPage, faces: readonly number[][]): FxPage {
+  if (!faces.length || !page.rows.flat().some((k) => k.act === 'relief' || (k.act in ACTS && isWordFx(k.act)))) return page;
+  return { ...page, faces: joinFaces(faces) };
+}
+/** 一段時間裡同一張臉走過的範圍 */
+export function joinFaces(faces: readonly (readonly number[])[]): number[][] {
+  const out: number[][] = [];
+  for (const f of faces) {
+    const hit = out.find((o) => Math.abs(o[0]! + o[2]! / 2 - f[0]! - f[2]! / 2) < Math.max(o[2]!, f[2]!) * 0.8);
+    if (!hit) { out.push([...f]); continue; }
+    const [x, y] = [Math.min(hit[0]!, f[0]!), Math.min(hit[1]!, f[1]!)], [r, b] = [Math.max(hit[0]! + hit[2]!, f[0]! + f[2]!), Math.max(hit[1]! + hit[3]!, f[1]! + f[3]!)];
+    hit.splice(0, 4, x, y, r - x, b - y);
   }
-  return first;
+  return out.map((o) => o.slice(0, 4).map((v) => Math.round(v * 1e4) / 1e4));
+}
+
+export function settleShots(items: readonly ShotPage[], o: { want: number; H: number; W: number; top: number; bottom: number; size: number; tone: ToneId; maxHeight?: number; maxWidth: number }): FxPage[] {
+  const out = items.map((x) => x.page);
+  const length = (g: readonly { long: number }[]) => g.reduce((n, x) => n + x.long, 0);
+  const groups = byShot(items.map((x, i) => ({ ...x, i, long: (x.page.end - x.page.start) * (x.page.rows.flat().some((k) => k.act !== 'calm') ? 2.5 : 1) }))).sort((a, b) => length(b) - length(a));
+  const used: number[] = [];
+  for (const group of groups) {
+    const fixed = group.flatMap((x) => (x.page.y === undefined ? [] : [x.page.y])).sort((a, b) => a - b);
+    const free = group.filter((x) => x.page.y === undefined);
+    if (fixed.length) used.push(...fixed.filter((y) => !used.includes(y)));
+    if (!free.length) continue;
+    const plans = free.map((x) => {
+      const flat = oneRow(x.page, o.size, o.tone, o.maxWidth / o.size, Infinity), full = keySize(x.page, o, o.maxWidth);
+      const make = (g: FxPage, shrink: number) => {
+        const b = pageBox(g, o, o.maxWidth), page = shrink < 1 ? { ...g, maxHeight: Math.round(b.h * shrink) } : g;
+        return { page, hw: b.w / o.W / 2, hh: (b.h * shrink) / o.H / 2, cost: Math.max(0, 1 - keySize(g, o, o.maxWidth, shrink) / full) + Math.max(0, SMALL - shrink) * 2 + (g === x.page ? 0 : 0.01) };
+      };
+      const joined = joinCalm(x.page);
+      const tries = [x.page, ...(joined ? [joined] : []), ...(flat ? [flat] : [])].flatMap((g) => SHRINKS.map((k) => make(g, k)));
+      const faces = x.faces.filter((f) => f[0]! + f[2]! > 0.05 && f[0]! < 0.95);
+      /** 這一頁放在 y 的話，哪種排法最好、代價多少 */
+      const at = (y: number) => {
+        let best = { page: x.page, cost: Infinity };
+        for (const t of tries) {
+          const [a, b] = [y - t.hh, y + t.hh];
+          const cover = (from: number, to: number) => Math.max(0, Math.min(b, to) - Math.max(a, from));
+          const ink = t.hh * INK;
+          const onFace = (from: number, to: number) => Math.max(0, Math.min(y + ink, to) - Math.max(y - ink, from));
+          const face = Math.max(0, ...faces.map((f) => {
+            const over = onFace(f[1]!, f[1]! + f[3]! + FACE_GAP);
+            return over * 12 + Math.max(0, over - f[3]! * CHIN) * 60 + onFace(f[1]! - f[3]! * 0.45, f[1]!) * 5;
+          }));
+          const label = x.labels.some((l) => l[0]! < 0.5 + t.hw + LABEL_GAP.x && l[0]! + l[2]! > 0.5 - t.hw - LABEL_GAP.x && cover(l[1]! - LABEL_GAP.y, l[1]! + l[3]! + LABEL_GAP.y) > 0);
+          const out = Math.max(0, o.top - a) + Math.max(0, b - o.bottom);
+          const cost = t.cost + face + (label ? 100 : 0) + (out > 0.0003 ? 5 + out * 50 : 0);
+          if (cost < best.cost - 1e-9) best = { page: t.page, cost };
+        }
+        return best;
+      };
+      return { ...x, at };
+    });
+    const want = fixed.length ? fixed[fixed.length >> 1]! : (used[0] ?? o.want), long = length(plans);
+    const total = (y: number) => plans.reduce((n, x) => n + x.at(y).cost * x.long, 0) / long;
+    const grid = Array.from({ length: Math.floor((o.bottom - o.top) / 0.005) + 1 }, (_, k) => Math.round((o.top + k * 0.005) * 1e4) / 1e4);
+    // 往下讓一點沒關係；跑到臉上面離觀眾看慣的位置太遠，下面真的放不下才去
+    const score = (y: number) => ({ y, cost: total(y) + Math.abs(y - want) * (y < want - 0.05 ? 4 : 1) });
+    const best = [want, ...grid].map(score).reduce((a, b) => (b.cost < a.cost - 1e-9 ? b : a));
+    // 用過的高度也放得下，就不要多一種
+    const again = used.map((y) => ({ y, cost: total(y) })).sort((a, b) => a.cost - b.cost)[0];
+    const y = again && again.cost <= total(best.y) + 0.06 ? again.y : best.y;
+    for (const x of plans) out[x.i] = { ...x.at(y).page, y };
+    if (!used.includes(y)) used.push(y);
+  }
+  return out;
+}
+
+/** 數字從小數到大：最久幾秒、每秒至少數幾個（數得夠快才會糊成殘影，不會停在某個假數字上） */
+const COUNT = { seconds: 0.3, perSecond: 36, ghosts: 16 };
+/** 停住的時間（秒）；底、框在這之後才上 */
+export function countSettle(text: string): number {
+  return Math.max(0, ...[...text.matchAll(/\d[\d,.]*/g)].map((m) => Math.min(COUNT.seconds, Number(m[0].replace(/\D/g, '')) / COUNT.perSecond)));
+}
+/**
+ * 數字滾動的一格：從 0 往上數到講的那個數，不會超過；像里程表一樣一位一位轉。
+ * 回傳每個數字字元要畫的殘影（這一格的時間裡每個瞬間轉到的位置，dy 是字級的幾倍，share 是佔這一格多少）；已經停住就回傳 null，照原本的字畫。
+ * 每一格都是好幾個位置疊在一起，暫停、截圖不會看到一個清楚的錯數字。
+ */
+export function countGhosts(text: string, t: number, frame = 1 / 30): Map<number, { digit: string; dy: number; share: number }[]> | null {
+  if (t >= countSettle(text)) return null;
+  const out = new Map<number, { digit: string; dy: number; share: number }[]>();
+  for (const m of text.matchAll(/\d[\d,.]*/g)) {
+    const at = [...m[0]].flatMap((ch, i) => (/\d/.test(ch) ? [m.index + i] : []));
+    const goal = Number(m[0].replace(/\D/g, ''));
+    const settle = Math.min(COUNT.seconds, goal / COUNT.perSecond);
+    if (t >= settle) continue;
+    at.forEach((i, n) => {
+      const unit = 10 ** (at.length - 1 - n);
+      const marks: { digit: string; dy: number; share: number }[] = [];
+      for (let k = 0; k < COUNT.ghosts; k++) {
+        const v = goal * Math.min(1, Math.max(0, t + (frame * (k + 0.5)) / COUNT.ghosts) / settle);
+        const whole = Math.floor(v / unit);
+        // 個位一直轉；前面的位數等後一位從 9 轉到 0 時才跟著轉
+        const turn = unit === 1 ? v - whole : Math.max(0, ((v % unit) / unit) * 10 - 9);
+        for (const q of turn > 0 ? [0, 1] : [0]) {
+          const d = whole + q;
+          if (d || unit === 1) marks.push({ digit: String(d % 10), dy: (q - turn) * 1.15, share: 1 / COUNT.ghosts });
+        }
+      }
+      out.set(i, marks);
+    });
+  }
+  return out;
 }
 
 /** 人後大字拆成幾塊：開頭的數字算一塊（一起滾） */
@@ -588,12 +762,12 @@ export function behindParts(text: string): string[] {
 /** 每一塊的字級、中心（px）；兩塊分在頭的兩邊，三塊以上平均鋪滿 */
 /** 左右留的空：平台的安全區是 60px（1080 寬） */
 const EDGE = 60 / 1080;
-export function behindLayout(text: string, W: number): { str: string; x: number; w: number; size: number }[] {
+export function behindLayout(text: string, W: number, em?: readonly number[]): { str: string; x: number; w: number; size: number }[] {
   const parts = behindParts(text);
-  const size = Math.min(0.435 * W, (W * (1 - EDGE * 2)) / (textWidth(text) * 1.04));
+  const size = Math.min(0.435 * W, (W * (1 - EDGE * 2)) / ((em ? em.reduce((a, b) => a + b, 0) : textWidth(text)) * 1.04));
   const boxes = parts.map((str, i) => {
     const s = parts.length === 2 && i ? size * 0.84 : size;
-    return { str, w: textWidth(str) * s, size: s };
+    return { str, w: (em?.[i] ?? textWidth(str)) * s, size: s };
   });
   if (parts.length === 2) return boxes.map((b, i) => ({ ...b, x: Math.min(W * (1 - EDGE) - b.w / 2, Math.max(W * EDGE + b.w / 2, W * (i ? 0.795 : 0.2))) }));
   let x = (W - boxes.reduce((n, b) => n + b.w, 0)) / 2;
@@ -607,8 +781,8 @@ export function behindLayout(text: string, W: number): { str: string; x: number;
  * bands 是人在畫面裡由上到下每一條的左右範圍（整段取最大，kit/segment/cutout.py 量的）；放不下回傳 null（改放字幕的位置）。
  * logo 是角落 logo 的範圍，不能碰到。
  */
-export function placeBehind(text: string, bands: readonly (readonly number[])[], W: number, H: number, top: number, bottom: number, column?: { from: number; width: number }, logo?: readonly [number, number, number, number]): number | null {
-  const parts = behindLayout(text, W);
+export function placeBehind(text: string, bands: readonly (readonly number[])[], W: number, H: number, top: number, bottom: number, column?: { from: number; width: number }, logo?: readonly [number, number, number, number], em?: readonly number[]): number | null {
+  const parts = behindLayout(text, W, em);
   const h = Math.max(...parts.map((p) => p.size)) / H;
   const covered = (p: (typeof parts)[number], y: number) => {
     const x0 = (p.x - p.w / 2) / W;
@@ -643,16 +817,17 @@ export function placeBehind(text: string, bands: readonly (readonly number[])[],
 /** 要配的音效（sfx_auto 用）：影格、用途、音量、掛在哪個字上（offset 是離那個字開頭幾格） */
 export function fxCues(plan: Pick<FxPlan, 'pages' | 'chips' | 'behind'>, fps: number): { frame: number; role: string; gainDb: number; label: string; word: string; offset: number }[] {
   const out: ReturnType<typeof fxCues> = [];
-  const add = (k: FxToken) => {
+  const add = (k: FxToken, end: number) => {
     for (const x of info(k.act).sfx ?? []) {
-      const offset = x.at === 'end' ? k.end - k.start : 0;
+      const turn = x.at === 'turn' && isWordFx(k.act) ? Math.round(turnAt(k.act, (k.end - k.start) / fps, (end - k.start) / fps).at * fps) : 0;
+      const offset = x.at === 'end' ? k.end - k.start : turn;
       out.push({ frame: k.start + offset, role: x.role, gainDb: x.gainDb, label: `${info(k.act).name}「${k.text}」`, word: k.id, offset });
     }
   };
   // 人後大字在兩邊都有（還沒去背時字幕這邊補位），只配一次
   const back = new Set(plan.behind.map((b) => b.token.id));
-  for (const p of plan.pages) p.rows.flat().filter((k) => !back.has(k.id)).forEach(add);
-  plan.behind.forEach((b) => add(b.token));
+  for (const p of plan.pages) p.rows.flat().filter((k) => !back.has(k.id)).forEach((k) => add(k, p.end));
+  plan.behind.forEach((b) => add(b.token, b.end));
   for (const c of plan.chips) {
     out.push({ frame: c.start, role: 'tap', gainDb: -5, label: `第 ${c.n} 點`, word: c.id, offset: 0 });
     out.push({ frame: c.land, role: 'swipe', gainDb: -13, label: `第 ${c.n} 點收到角落`, word: c.id, offset: c.land - c.start });

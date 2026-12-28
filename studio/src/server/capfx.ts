@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cutPerson, savedPerson } from '../../../kit/person.mjs';
 import { timedPcm } from '../media/ffmpeg.ts';
-import { DEFAULT_LIMITS, type FxColors, type FxPlan, guessTone, HAND_FONT, isBright, placeBehind, planFx, TONE_ALERT, TONE_FONTS, TONES, type ToneId } from '../model/capfx.ts';
+import { DEFAULT_LIMITS, type FxColors, type FxLimits, type FxPlan, guessTone, HAND_FONT, isBright, placeBehind, planFx, TONE_ALERT, TONE_FONTS, TONES, type ToneId } from '../model/capfx.ts';
 import type { CaptionPage, FxTrack } from '../model/captions.ts';
 import { captionSettings } from '../model/captions.ts';
 import type { SafeZone } from '../model/safezone.ts';
@@ -43,11 +43,15 @@ export interface FxInput {
   zone: SafeZone;
   /** 角落 logo 佔的範圍 [x, y, 寬, 高] */
   logo?: readonly [number, number, number, number];
+  /** 示意動畫的時間：左上角的條列徽章讓開，字幕特效改簡單的 */
+  staged?: readonly (readonly [number, number])[];
   captionY: number;
   track: Track;
   /** 網址開頭；編輯台是空的 */
   base: string;
   forPlayer: boolean;
+  /** 自己匯入的字型：一段字多寬 */
+  wide?: NonNullable<FxLimits['wide']>;
 }
 
 /** 這一支片的字幕演法：資料＋規則 → 每一頁怎麼排、怎麼演 */
@@ -73,14 +77,15 @@ export function buildFx(x: FxInput): { fx: FxTrack; plan: FxPlan } {
   const maxHeight = Math.min(cfg.maxHeight ?? Infinity, room);
   const margin = Math.max(zone.left, zone.right, zone.column?.width ?? 0);
   // 左上角被佔住的時候條列徽章要讓開：上面的字卡、全螢幕插入畫面
-  const busy = x.visuals
+  const busy = [...(x.staged ?? []), ...x.visuals
     .filter((v) => (v.kind === 'text' ? v.template !== 'subtitle' && (v.pos?.y ?? brand.textLook[v.template].y) < 0.34 : !v.box))
-    .map((v) => [v.start, v.end] as const);
+    .map((v) => [v.start, v.end] as const)];
   const plan = planFx(x.pages, {
     fps: p.fps,
-    limits: { rows: cfg.rows ?? (maxHeight < size * 2.6 ? 1 : 2), capacity: ((1 - 2 * margin) * p.width) / size },
+    limits: { rows: cfg.rows ?? (maxHeight < size * 2.6 ? 1 : 2), capacity: ((1 - 2 * margin) * p.width) / size, ...(x.wide && { wide: x.wide }) },
     ...(cs.directed && { directed: true }),
     busy,
+    ...(x.staged && { plain: x.staged }),
     loud: Object.assign({}, ...x.transcripts.map((t) => savedLoudness(p.id, t) ?? {})) as Record<string, number>,
   });
   const fonts = [...(TONE_FONTS[tone] ?? [])];
@@ -93,7 +98,7 @@ export function buildFx(x: FxInput): { fx: FxTrack; plan: FxPlan } {
     if (!canCut(p, frame)) return b;
     const got = savedPerson(x.track, b.token.start, b.end - b.token.start, personDir(p.id));
     if (!got) return b;
-    const y = got.bands ? placeBehind(b.token.text, got.bands, p.width, p.height, zone.top, 1 - zone.bottom, zone.column, x.logo) : null;
+    const y = got.bands ? placeBehind(b.token.text, got.bands, p.width, p.height, zone.top, 1 - zone.bottom, zone.column, x.logo, b.em) : null;
     if (y === null) {
       plan.issues.push(`「${b.token.text}」放在人後面會被擋住太多（或這段畫面沒有人、會壓到角落 logo），改成一般大字`);
       return b;

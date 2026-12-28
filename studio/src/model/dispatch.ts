@@ -14,8 +14,9 @@ import {
 } from './ops.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_NAMES, ANIM_OUT, type AnimIn, type AnimSpec } from './anim.ts';
 import { BEAT_KIND_NAMES, BEAT_KINDS, type BeatKind, nearestBeat, parseBeatRange, shiftAnchor } from './beats.ts';
-import { ACT_IDS, ACTS, type CaptionAct, TONE_IDS, TONES, type ToneId } from './capfx.ts';
+import { ACT_IDS, ACTS, type CaptionAct, isWordFx, TONE_IDS, TONES, type ToneId, type WordFxAct } from './capfx.ts';
 import { captionSettings } from './captions.ts';
+import { BUILTIN, FONT_ID, FONT_ROLE_NAMES, FONT_ROLES, type FontPick, type FontRole } from './ownfont.ts';
 import { EMPHASIS, EMPHASIS_NAMES, type Emphasis } from './textstyle.ts';
 import { buildPops, effectSettings } from './effects.ts';
 import { normalizeLayout } from './layout.ts';
@@ -34,7 +35,8 @@ import {
   updateItem,
   updateTrack,
 } from './tracks.ts';
-import { parseRefs, runToRange, silenceRanges } from './transcript.ts';
+import { aloneSounds, isWordKept, parseRefs, runToRange, silenceRanges } from './transcript.ts';
+import { parseStage, STAGE_KINDS } from './stage.ts';
 import type {
   Author,
   Box,
@@ -214,6 +216,21 @@ function captionsOp(p: Project, transcripts: readonly Transcript[], args: Args, 
       else cs.tone = v;
     }
   }
+  if (args.fonts !== undefined) {
+    const want = (args.fonts ?? Object.fromEntries(FONT_ROLES.map((r) => [r, null]))) as Record<string, unknown>;
+    if (typeof want !== 'object' || Object.keys(want).some((r) => !FONT_ROLES.includes(r as FontRole))) throw new OpError(`字型的用途只能是 ${FONT_ROLES.map((r) => `${r} ${FONT_ROLE_NAMES[r]}`).join('、')}`);
+    const now: FontPick = { ...cs.fonts };
+    for (const [role, id] of Object.entries(want) as [FontRole, unknown][]) {
+      if (id === null) delete now[role];
+      else if (typeof id === 'string' && (id === BUILTIN || FONT_ID.test(id))) now[role] = id;
+      else throw new OpError(`沒有這款字型：${String(id)}（先匯入字體檔，用字型 ID）`);
+    }
+    if (JSON.stringify(now) !== JSON.stringify(cs.fonts ?? {})) {
+      changes.push(`字型 ${FONT_ROLES.flatMap((r) => (now[r] ? [`${FONT_ROLE_NAMES[r]} ${now[r] === BUILTIN ? '內建' : now[r]}`] : [])).join('、') || '改回預設'}`);
+      if (Object.keys(now).length) cs.fonts = now;
+      else delete cs.fonts;
+    }
+  }
   if (args.phrasing !== undefined && Boolean(cs.phrasing) !== (args.phrasing === true)) {
     if (args.phrasing === true) cs.phrasing = true;
     else delete cs.phrasing;
@@ -323,12 +340,13 @@ function animArg(v: unknown): AnimSpec | undefined {
 /**
  * 畫面特效：
  * - jumpZoom：跳剪交替推近開關
- * - addPops：[{ word: 'W00033-W00036' 或 'S003', text?, zoom?, style? }] 新增爆字（預設同時推近；style 花字樣式）
- * - updatePops：[{ pop: 'X1', text?, zoom?, style? }] 修改爆字（text、style 給 null 還原）
+ * - addPops：[{ word: 'W00033-W00036' 或 'S003', text?, zoom?, style?, fx? }] 新增爆字（預設同時推近；style 花字樣式；fx 字的特效）
+ * - updatePops：[{ pop: 'X1', text?, zoom?, style?, fx? }] 修改爆字（text、style、fx 給 null 還原）
  * - removePops：['X1'] 移除爆字
  * - clipZoom：[{ clip, zoom }] 手動指定片段縮放（1–2，null 還原成自動）
- * - addFocus：[{ word, x, y, zoom, easeMs? }] 區域放大（講到這幾個字時推近到 x、y，講完拉回）
+ * - addFocus：[{ word, x, y, zoom, easeMs? }] 區域放大（講到這幾個字時推近到 x、y，講完拉回）；push: true 是整句慢慢推近臉（最重要的那一句，預設 1.02→1.1 倍）
  * - removeFocus：['Z1'] 移除區域放大
+ * - stages：[{ word: 'S012-S013', kind, items: [{ word, art?, text?, place?, ok? }], down? }] 示意動畫，整支片一次給完（空的就是拿掉）
  */
 function effectsOp(p: Project, transcripts: readonly Transcript[], args: Args, by: Author): OpResult {
   const next = structuredClone(p);
@@ -348,8 +366,9 @@ function effectsOp(p: Project, transcripts: readonly Transcript[], args: Args, b
     const id = `X${next.counters.effect}`;
     const text = typeof raw.text === 'string' && raw.text.trim() ? raw.text.trim() : undefined;
     const style = raw.style === undefined || raw.style === null ? undefined : styleId(raw.style);
-    es.pops.push({ id, from: t.words[run.from]!.id, to: t.words[run.to - 1]!.id, ...(text && { text }), zoom: raw.zoom !== false, ...(style && { style }) });
-    changes.push(`新增爆字 ${id}（${ref}${text ? `「${text}」` : ''}${style ? `，花字 ${style}` : ''}）`);
+    const fx = wordFxArg(raw.fx);
+    es.pops.push({ id, from: t.words[run.from]!.id, to: t.words[run.to - 1]!.id, ...(text && { text }), zoom: raw.zoom !== false, ...(style && { style }), ...(fx && { fx }) });
+    changes.push(`新增爆字 ${id}（${ref}${text ? `「${text}」` : ''}${style ? `，花字 ${style}` : ''}${fx ? `，特效 ${ACTS[fx].name}` : ''}）`);
   }
   for (const raw of objList(args, 'updatePops')) {
     const id = str(raw, 'pop');
@@ -360,6 +379,12 @@ function effectsOp(p: Project, transcripts: readonly Transcript[], args: Args, b
       if (raw.style === null) delete pop.style;
       else pop.style = styleId(raw.style);
       parts.push(`花字 ${pop.style ?? '預設'}`);
+    }
+    if (raw.fx !== undefined) {
+      const fx = wordFxArg(raw.fx);
+      if (fx) pop.fx = fx;
+      else delete pop.fx;
+      parts.push(`特效 ${fx ? ACTS[fx].name : '無'}`);
     }
     if (raw.text !== undefined) {
       const text = typeof raw.text === 'string' && raw.text.trim() ? raw.text.trim() : undefined;
@@ -384,14 +409,14 @@ function effectsOp(p: Project, transcripts: readonly Transcript[], args: Args, b
       if (typeof v !== 'number' || v < lo || v > hi) throw new OpError(`${k} 要在 ${lo} 到 ${hi} 之間`);
       return Math.round(v * 1000) / 1000;
     };
-    const zoom = num('zoom', 1.1, 4, 2);
+    const push = raw.push === true, zoom = push ? num('zoom', 1.04, 1.3, 1.1) : num('zoom', 1.1, 4, 2);
     const x = num('x', 0, 1);
     const y = num('y', 0, 1);
     const easeMs = raw.easeMs === undefined ? undefined : num('easeMs', 100, 2000);
     next.counters.effect = (next.counters.effect ?? 0) + 1;
     const id = `Z${next.counters.effect}`;
-    es.focus = [...(es.focus ?? []), { id, from: t.words[run.from]!.id, to: t.words[run.to - 1]!.id, x, y, zoom, ...(easeMs !== undefined && { easeMs }) }];
-    changes.push(`新增區域放大 ${id}（${ref}，${zoom}× 到 ${Math.round(x * 100)}%, ${Math.round(y * 100)}%）`);
+    es.focus = [...(es.focus ?? []), { id, from: t.words[run.from]!.id, to: t.words[run.to - 1]!.id, x, y, zoom, ...(easeMs !== undefined && !push && { easeMs }), ...(push && { push }) }];
+    changes.push(`新增${push ? '慢慢推近' : '區域放大'} ${id}（${ref}，${zoom}× 到 ${Math.round(x * 100)}%, ${Math.round(y * 100)}%）`);
   }
   for (const id of strList(args, 'removeFocus')) {
     const list = es.focus ?? [];
@@ -401,6 +426,14 @@ function effectsOp(p: Project, transcripts: readonly Transcript[], args: Args, b
     if (list.length) es.focus = list;
     else delete es.focus;
     changes.push(`移除區域放大 ${id}`);
+  }
+  if (args.stages !== undefined) {
+    const was = JSON.stringify((es.stages ?? []).map(({ id: _, ...s }) => s));
+    const list = objList(args, 'stages').map((raw) => { next.counters.effect = (next.counters.effect ?? 0) + 1; return parseStage(raw, transcripts, `G${next.counters.effect}`); });
+    if (JSON.stringify(list.map(({ id: _, ...s }) => s)) !== was) {
+      if (list.length) es.stages = list; else delete es.stages;
+      changes.push(list.length ? `示意動畫：${list.map((s) => STAGE_KINDS[s.kind].name).join('、')}` : '拿掉示意動畫');
+    }
   }
   for (const id of strList(args, 'removePops')) {
     const i = es.pops.findIndex((x) => x.id === id);
@@ -537,6 +570,13 @@ function tracksOp(p: Project, args: Args, by: Author): OpResult {
   return { project: next, summary: changed ? `軌道：${changes.join('；')}` : '沒有變更', changed };
 }
 
+/** 開頭大字、字卡、爆字的特效；null＝拿掉 */
+function wordFxArg(v: unknown): WordFxAct | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || !ACT_IDS.includes(v as CaptionAct) || !isWordFx(v as CaptionAct)) throw new OpError(`字的特效（fx）只能是 ${ACT_IDS.filter(isWordFx).map((a) => `${a} ${ACTS[a].name}`).join('、')}`);
+  return v as WordFxAct;
+}
+
 /** 把工具給的欄位（毫秒、錨點文字）轉成項目欄位（影格、錨點） */
 function itemFields(p: Project, transcripts: readonly Transcript[], raw: Args): ItemPatch {
   const ms = (k: string) => (typeof raw[k] === 'number' ? Math.round(((raw[k] as number) / 1000) * p.fps) : undefined);
@@ -587,6 +627,7 @@ function itemFields(p: Project, transcripts: readonly Transcript[], raw: Args): 
   }
   if (raw.style !== undefined) patch.style = raw.style === null ? undefined : styleId(raw.style);
   if (raw.anim !== undefined) patch.anim = animArg(raw.anim);
+  if (raw.fx !== undefined) patch.fx = wordFxArg(raw.fx);
   if (raw.box !== undefined) {
     if (raw.box === null) patch.box = undefined;
     else {
@@ -807,7 +848,10 @@ export function applyOp(p: Project, transcripts: readonly Transcript[], op: stri
         p,
         targets.map((t) => (q: Project) => {
           const m = q.media[t.media]!;
-          return subtractRanges(q, t.media, silenceRanges(t, q.fps, settings, m.durationFrames), by);
+          // 單獨一聲「嗯」「哦」和停頓一起剪
+          const alone = args.alone === false ? [] : aloneSounds(t).filter((x) => isWordKept(q, t, t.words.find((w) => w.id === x)!));
+          const r = subtractRanges(q, t.media, silenceRanges(t, q.fps, settings, m.durationFrames, alone), by);
+          return alone.length && r.changed ? { ...r, summary: `${r.summary}；單獨出現的語助詞一起剪了：${alone.map((x) => `${x}「${t.words.find((w) => w.id === x)!.text}」`).join('、')}（要留就用 cut 的 restore 加回來）` } : r;
         }),
       );
     }

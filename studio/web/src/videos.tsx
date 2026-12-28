@@ -1,8 +1,9 @@
 // 影片管理：每支片（episodes/ 的單集）的成片、首圖、文案、發布進度。
 // 製作在 Claude Code 用 /oneclick-video；這裡看成品、複製文案、下載、核准、記錄發到哪些平台。
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type PointerEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { isTutorial, PLATFORM_NAMES, shownPlatforms, STAGE_NAMES, STAGES } from '../../src/model/episode-stages.ts';
-import { api, type EpisodeDetail, type EpisodeSummary, type AutoPlatform, type PublishPlatform, type PublishPreview } from './api.ts';
+import { api, type EpisodeDetail, type EpisodeSummary, type AutoPlatform, type InsightsView, type PostStats, type PublishPlatform, type PublishPreview } from './api.ts';
+import { biggestDrop, left3 } from '../../src/model/insights.ts';
 import { Icon } from './ui.tsx';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -227,6 +228,8 @@ export function VideoView({ id, brand, onOpenProject }: { id: string; brand: Rea
               </small>
             </section>
 
+            <InsightsPanel ep={ep} />
+
             {ep.review && (
               <section className="vblock">
                 <h2>審片</h2>
@@ -276,6 +279,148 @@ export function VideoView({ id, brand, onOpenProject }: { id: string; brand: Rea
         </main>
       )}
     </div>
+  );
+}
+
+// ── 成效（FB、IG；服務端 insights.ts）────────────────────────────
+const ROWS: [string, (s: PostStats) => number | undefined, string, string?][] = [
+  ['3 秒內離開', left3, '%', '越低越好：開頭留不留得住人'],
+  ['平均看', (s) => s.avgWatch, ' 秒'],
+  ['觀看', (s) => s.views, ''],
+  ['看到的人', (s) => s.reach, ''],
+  ['讚', (s) => s.likes, ''],
+  ['留言', (s) => s.comments, ''],
+  ['分享', (s) => s.shares, ''],
+  ['收藏', (s) => s.saved, ''],
+  ['帶來追蹤', (s) => s.follows, ''],
+];
+const STATS_NAMES = { facebook: 'FB', instagram: 'IG' } as const;
+
+/** FB 觀看曲線：每一秒還有多少比例在看。滑過去看那一秒的數字 */
+function Curve({ points }: { points: [number, number][] }) {
+  const [on, setOn] = useState<number | null>(null);
+  const W = 260, H = 84, L = 30, R = 6, T = 8, B = 18;
+  const first = points[0]![0], last = points.at(-1)![0], top = Math.max(1, ...points.map((p) => p[1]));
+  const x = (s: number) => L + ((s - first) / (last - first)) * (W - L - R), y = (v: number) => T + (1 - v / top) * (H - T - B);
+  const hit = on === null ? undefined : points[on];
+  const move = (e: PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(), s = first + ((((e.clientX - box.left) / box.width) * W - L) / (W - L - R)) * (last - first);
+    setOn(points.reduce((best, p, i) => (Math.abs(p[0] - s) < Math.abs(points[best]![0] - s) ? i : best), 0));
+  };
+  return (
+    <figure className="vcurve">
+      <figcaption>
+        <span>FB 還在看的比例</span>
+        <span>{hit ? `第 ${hit[0]} 秒 ${Math.round(hit[1] * 100)}%` : ''}</span>
+      </figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} onPointerMove={move} onPointerLeave={() => setOn(null)} role="img" aria-label={`FB 還在看的比例：${points.filter((_, i) => i % 5 === 0).map(([s, v]) => `第 ${s} 秒 ${Math.round(v * 100)}%`).join('、')}`}>
+        {[0, 0.5, 1].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
+            <text x={L - 5} y={y(v) + 3} textAnchor="end">
+              {v * 100}%
+            </text>
+          </g>
+        ))}
+        {(last > 6 ? [3, last] : [last]).map((s) => (
+          <text key={s} x={x(s)} y={H - 5} textAnchor={s === last ? 'end' : 'middle'}>
+            {s} 秒
+          </text>
+        ))}
+        {first < 3 && last > 3 && <line x1={x(3)} x2={x(3)} y1={T} y2={H - B} className="mark" />}
+        <polyline points={points.map(([s, v]) => `${x(s)},${y(v)}`).join(' ')} />
+        {hit && <circle cx={x(hit[0])} cy={y(hit[1])} r={4} />}
+      </svg>
+    </figure>
+  );
+}
+
+/** 發過的片才出現；數據超過 6 小時，打開這頁就自動更新 */
+function InsightsPanel({ ep }: { ep: EpisodeDetail }) {
+  const [v, setV] = useState<InsightsView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      setV(await api.refreshInsights(ep.id));
+      setError(null);
+    } catch (e) {
+      setError(msg(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [ep.id]);
+  useEffect(() => {
+    api.insights(ep.id).then(
+      (x) => {
+        setV(x);
+        if (x.stale) void refresh();
+      },
+      (e) => setError(msg(e)),
+    );
+  }, [ep.id, ep.published.facebook, ep.published.instagram, refresh]);
+
+  const shown = (['facebook', 'instagram'] as const).filter((p) => v?.platforms[p]);
+  if (!shown.length && !error) return null;
+  const stats = shown.flatMap((p) => (v!.platforms[p]!.latest ? [{ p, s: v!.platforms[p]!.latest! }] : []));
+  const curve = v?.platforms.facebook?.latest?.curve, drop = biggestDrop(curve);
+  const at = stats.map(({ s }) => s.at).sort().at(-1);
+  return (
+    <section className="vblock">
+      <h2>
+        成效
+        <button className="vapprove" onClick={() => void refresh()} disabled={busy}>
+          {busy ? '更新中…' : '更新'}
+        </button>
+      </h2>
+      <div className="vauto">
+        {stats.length > 0 && (
+          <table className="vstats">
+            <thead>
+              <tr>
+                <th />
+                {stats.map(({ p }) => (
+                  <th key={p}>
+                    {v!.platforms[p]!.url ? (
+                      <a className="vlink" href={v!.platforms[p]!.url} target="_blank" rel="noreferrer" title="看是不是這篇貼文">
+                        {STATS_NAMES[p]}
+                      </a>
+                    ) : (
+                      STATS_NAMES[p]
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ROWS.filter(([, get]) => stats.some(({ s }) => get(s) !== undefined)).map(([name, get, unit, tip]) => (
+                <tr key={name} title={tip}>
+                  <th>{name}</th>
+                  {stats.map(({ p, s }) => {
+                    const n = get(s);
+                    return <td key={p}>{n === undefined ? '—' : `${n.toLocaleString('zh-TW')}${unit}`}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {curve && <Curve points={curve} />}
+        {drop && (
+          <small className="muted">
+            FB 最多人離開：第 {drop.from}–{drop.to} 秒（少 {drop.lost}%）
+          </small>
+        )}
+        {!stats.length && busy && <p className="muted">跟 Meta 要數據中…</p>}
+        {(error ? [error] : (v?.problems ?? [])).map((p) => (
+          <small key={p} className="vauto-warn">
+            {p}
+          </small>
+        ))}
+        {at && <small className="muted">{when(at)} 更新。觀看不到幾百次時，比例只能當參考。</small>}
+      </div>
+    </section>
   );
 }
 

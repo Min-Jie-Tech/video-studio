@@ -1,5 +1,6 @@
-// 自動配音效：hook／標題字卡配「咻」、爆字配「啵」、點擊配點擊音。附近已有音效就跳過，並遵守每分鐘上限（點擊不算）。
+// 自動配音效：hook／標題字卡配「咻」、爆字配「啵」、點擊配點擊音，字的特效配自己的音。附近已有音效就跳過，並遵守每分鐘上限（點擊不算）。
 // 同用途的音效從素材庫輪流挑、不連續重複，非招牌音加一點音量變化（brand/motion.yaml 的 sfx_variation）。純函式。
+import { ACTS, cardTurn, type WordFxAct } from './capfx.ts';
 import { effectSettings } from './effects.ts';
 import { timelineDuration } from './ops.ts';
 import { layersOf, resolveAnchor } from './tracks.ts';
@@ -23,6 +24,9 @@ export interface SfxPlan {
 /** 字幕演法要的音效（capfx.ts 的 fxCues）；word：掛在哪個字上，剪輯改了會跟著走 */
 export type ActCue = { frame: number; role: string; gainDb: number; label: string; word?: string; offset?: number };
 
+/** 有特效的字卡、爆字（出現、收掉的影格） */
+export type FxCard = { id: string; start: number; end: number; text: string; fx: WordFxAct };
+
 /** 錨點轉回 items_edit 的 at／offsetMs */
 export function anchorSpec(a: Anchor, fps: number): { at: string; offsetMs?: number } {
   const off = 'offset' in a && a.offset ? { offsetMs: Math.round((a.offset / fps) * 1000) } : {};
@@ -42,17 +46,32 @@ export function anchorSpec(a: Anchor, fps: number): { at: string; offsetMs?: num
 export function planAutoSfx(
   p: Project,
   transcripts: readonly Transcript[],
-  opts: { kinds: readonly SfxEvent[]; maxPerMinute: number; nearMs?: number; taps?: readonly number[]; cues?: readonly { t: number; role: string }[]; acts?: readonly ActCue[] },
+  opts: { kinds: readonly SfxEvent[]; maxPerMinute: number; nearMs?: number; taps?: readonly number[]; cues?: readonly { t: number; role: string }[]; acts?: readonly ActCue[]; cards?: readonly FxCard[] },
 ): SfxPlan[] {
   const fps = p.fps;
   const near = Math.round(((opts.nearMs ?? 300) / 1000) * fps);
   const events: SfxPlan[] = [];
+  // 開頭大字、字卡、爆字的特效配自己的音；一出現就演的（砸下來、故障），原本的「咻」「啵」就不放
+  const cards = opts.kinds.includes('act') ? (opts.cards ?? []) : [];
+  const own = new Set(cards.filter((c) => ACTS[c.fx].fx.ends === 'now').map((c) => c.id));
+  const starts = new Map<string, Anchor>([
+    ...layersOf(p).flatMap((t) => t.items.map((it) => [it.id, it.start] as const)),
+    ...effectSettings(p).pops.map((x) => [x.id, { type: 'word', word: x.from, ...(x.shift && { offset: x.shift }) }] as const),
+  ]);
+  const fxActs = cards.flatMap((c): ActCue[] => {
+    const from = starts.get(c.id);
+    return ACTS[c.fx].sfx.map((x) => {
+      const turn = 'at' in x && x.at === 'turn' ? Math.round(cardTurn(c.fx, c.text, (c.end - c.start) / fps).at * fps) : 0;
+      const at = from && from.type !== 'time' ? { word: anchorSpec(from, fps).at, offset: (from.offset ?? 0) + turn } : {};
+      return { frame: c.start + turn, role: x.role, gainDb: x.gainDb, label: `${ACTS[c.fx].name}「${c.text.replaceAll('\n', ' ')}」`, ...at };
+    });
+  });
   // hook 與標題字卡（文字軌，第二字幕不算）
   for (const t of layersOf(p).filter((x) => x.kind === 'text' && x.role !== 'caption' && !x.hidden)) {
     for (const it of t.items) {
       const kind: SfxEvent = it.template === 'hook' ? 'hook' : 'title';
       if (it.template && it.template !== 'hook' && it.template !== 'title') continue;
-      if (!opts.kinds.includes(kind)) continue;
+      if (!opts.kinds.includes(kind) || own.has(it.id)) continue;
       const r = resolveAnchor(p, transcripts, it.start, it.onCut ?? 'snap');
       if (r.state === 'missing') continue;
       events.push({ kind, ...anchorSpec(it.start, fps), frame: Math.max(0, r.frame), label: `${it.id}「${it.text ?? ''}」` });
@@ -61,6 +80,7 @@ export function planAutoSfx(
   // 爆字
   if (opts.kinds.includes('pop')) {
     for (const pop of effectSettings(p).pops) {
+      if (own.has(pop.id)) continue;
       const r = resolveAnchor(p, transcripts, { type: 'word', word: pop.from }, 'drop');
       if (r.state === 'missing') continue;
       events.push({ kind: 'pop', at: pop.from, frame: r.frame, label: `爆字 ${pop.id}` });
@@ -87,7 +107,7 @@ export function planAutoSfx(
   // 字幕演法：每種配自己的音。密度已經由字幕的節奏規則管，所以另外算上限（每分鐘 24 個），附近有音效就讓開
   if (opts.kinds.includes('act')) {
     let left = Math.max(2, Math.ceil(minutes * 24));
-    for (const a of opts.acts ?? []) {
+    for (const a of [...fxActs, ...(opts.acts ?? [])]) {
       if (left <= 0) break;
       if ([...existing, ...plan.map((x) => x.frame)].some((f) => Math.abs(f - a.frame) <= near)) continue;
       plan.push({

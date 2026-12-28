@@ -2,11 +2,14 @@
 import { beatEnvelope } from '../model/beats.ts';
 import { type FocusSpan, focusAt } from '../model/focus.ts';
 import type React from 'react';
+import { useContext } from 'react';
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { blockSpan, fitSize } from '../model/textmetrics.ts';
-import { fontStack, type CaptionLook, type EffectLook, type FramingSpan, type PopText, type Punch, type ShortProps } from './props.ts';
-import { StyledBlock } from './Styled.tsx';
-import { popSpec } from './styles.ts';
+import { ACTS, cardTurn } from '../model/capfx.ts';
+import type { OwnFonts } from '../model/ownfont.ts';
+import { CardFx } from './CardFx.tsx';
+import type { CaptionLook, EffectLook, FramingSpan, PopText, Punch, ShortProps } from './props.ts';
+import { ExtraSpace, Still, StyledBlock } from './Styled.tsx';
+import { popPlace, popsAt } from './capfx/pose.ts';
 
 /** 推近曲線：4 格快速推進、最後 8 格慢慢拉回 */
 function punchAt(frame: number, p: Punch): number {
@@ -147,48 +150,46 @@ export const Focus: React.FC<{ spans: FocusSpan[]; children: React.ReactNode }> 
 };
 
 /** 爆字：從小彈到大、帶一點旋轉和震動，結束前縮小淡出 */
-export const Pops: React.FC<{ pops: PopText[]; look: EffectLook; caption: CaptionLook }> = ({ pops, look, caption }) => {
+export const Pops: React.FC<{ pops: PopText[]; look: EffectLook; caption: CaptionLook; own?: OwnFonts | undefined }> = ({ pops, look, caption, own }) => {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-  const pop = pops.filter((p) => frame >= p.start && frame < p.end).at(-1);
-  if (!pop) return null;
-
-  const local = frame - pop.start;
-  const left = pop.end - frame;
-  const s = spring({ frame: local, fps, config: { damping: 8, stiffness: 170, mass: 0.7 } });
-  const scale = interpolate(s, [0, 1], [0.3, 1]) * interpolate(left, [0, 5], [0.85, 1], { extrapolateRight: 'clamp' });
-  const opacity = Math.min(
-    interpolate(local, [0, 2], [0, 1], { extrapolateRight: 'clamp' }),
-    interpolate(left, [0, 5], [0, 1], { extrapolateRight: 'clamp' }),
+  return (
+    <>
+      {popsAt(pops, frame).map((pop) => (
+        <Pop key={pop.id} pop={pop} look={look} caption={caption} own={own} />
+      ))}
+    </>
   );
-  const rotate = interpolate(s, [0, 1], [-14, -4]);
-  const shake = local < 8 ? Math.sin(local * 2.6) * 10 * (1 - local / 8) : 0;
+};
 
-  // 太長就縮小，保持在安全區內（左右對稱置中）
-  const l = Math.max(caption.safeLeft, caption.safeRight) * width;
-  const r = l;
-  const available = (width - l - r) * 0.92;
-  const size = fitSize(look.popSize, available, (px) => blockSpan(pop.text, pop.styleSpec ?? popSpec(look, px)));
-  const spec = pop.styleSpec ?? popSpec(look, size);
-
+const Pop: React.FC<{ pop: PopText; look: EffectLook; caption: CaptionLook; own?: OwnFonts | undefined }> = ({ pop, look, caption, own }) => {
+  const frame = useCurrentFrame();
+  const video = useVideoConfig();
+  const still = useContext(Still);
+  const { fx } = pop;
+  const local = frame - pop.start;
+  const { size, spec, font, extra, side, top, rotate, shake, scale, opacity, shot } = popPlace(pop, local, video, look, caption, own);
+  if (shot && !still) return <CardFx {...shot} look={caption} own={own} />;
+  if (fx && ACTS[fx].fx.ends === 'gone' && local / video.fps >= cardTurn(fx, pop.text, (pop.end - pop.start) / video.fps).at) return null;
   return (
     <div
       style={{
         position: 'absolute',
-        left: l,
-        right: r,
-        top: (pop.y ?? look.popY) * height,
+        left: side,
+        right: side,
+        top,
         transform: `translate(${shake}px, -50%) rotate(${rotate}deg) scale(${scale})`,
         opacity,
         display: 'flex',
         justifyContent: 'center',
-        fontFamily: fontStack(caption),
+        fontFamily: font,
         fontWeight: caption.fontWeight,
         fontSize: size,
         whiteSpace: 'pre',
       }}
     >
-      <StyledBlock text={pop.text} spec={spec} size={size} lineHeight={1.1} />
+      <ExtraSpace.Provider value={extra}>
+        <StyledBlock text={pop.text} spec={spec} size={size} lineHeight={1.1} />
+      </ExtraSpace.Provider>
     </div>
   );
 };

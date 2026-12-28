@@ -16,16 +16,22 @@ export interface FocusSpan {
   ease: number;
   from: string;
   to: string;
+  /** 慢慢推近：open 開始時的倍率；back 講完用幾格拉回（0＝剛好是剪接點，直接切掉） */
+  push?: { open: number; back: number };
 }
 
 export const DEFAULT_FOCUS_EASE_MS = 400;
+/** 慢慢推近從 1.02 倍開始（前面是剪接點時；不是的話從 1 倍開始，才不會跳一下） */
+export const PUSH_OPEN = 1.02;
 
 /** 從講第一個字開始推近，講完最後一個字後拉回；字全部被剪掉的不會出現 */
 export function buildFocus(p: Project, transcripts: readonly Transcript[]): FocusSpan[] {
   const list = effectSettings(p).focus ?? [];
   if (!list.length) return [];
   const placed = timelineWords(p, transcripts);
-  const total = layout(p).at(-1)?.end ?? 0;
+  const clips = layout(p), total = clips.at(-1)?.end ?? 0;
+  // 畫面真的有跳的剪接點（同一段錄影只是切開、沒有剪掉東西的不算）
+  const cuts = clips.flatMap((c, i) => { const b = clips[i - 1]; return !b || b.media !== c.media || b.out !== c.in ? [c.start] : []; });
   const out: FocusSpan[] = [];
   for (const f of list) {
     const t = transcripts.find((x) => x.words.some((w) => w.id === f.from));
@@ -35,6 +41,15 @@ export function buildFocus(p: Project, transcripts: readonly Transcript[]): Focu
     const ids = new Set(t.words.slice(a, b + 1).map((w) => w.id));
     const kept = placed.filter((w) => ids.has(w.id)).toSorted((x, y) => x.start - y.start);
     if (!kept.length) continue;
+    if (f.push) {
+      const near = 0.5 * p.fps, first = kept[0]!.start, last = kept.at(-1)!.end;
+      const open = cuts.findLast((c) => c <= first && first - c < near), next = cuts.find((c) => c >= last - 1 && c - last < near);
+      // 後面沒有別的話了：一直推到影片結束，不要在片尾前面拉回來
+      const close = next ?? (total - last < 1.5 * p.fps ? total : undefined);
+      const back = close === undefined ? Math.round(0.4 * p.fps) : 0, end = close ?? Math.min(total, last + back);
+      out.push({ id: f.id, start: open ?? first, end, x: f.x, y: f.y, zoom: f.zoom, ease: 1, from: f.from, to: f.to, push: { open: open === undefined ? 1 : PUSH_OPEN, back } });
+      continue;
+    }
     const ease = Math.max(1, Math.round(((f.easeMs ?? DEFAULT_FOCUS_EASE_MS) / 1000) * p.fps));
     const start = kept[0]!.start;
     const end = Math.min(total, Math.max(start + ease * 2, kept.at(-1)!.end + ease));
@@ -55,6 +70,12 @@ const smooth = (t: number) => {
 export function focusAt(frame: number, spans: readonly FocusSpan[]): { scale: number; tx: number; ty: number } {
   const s = spans.filter((x) => frame >= x.start && frame < x.end).at(-1);
   if (!s) return { scale: 1, tx: 0, ty: 0 };
+  if (s.push) {
+    const { open, back } = s.push, top = s.end - back, t = Math.min(1, (frame - s.start) / Math.max(1, top - 1 - s.start));
+    const near = open + (s.zoom - open) * (t + smooth(t)) / 2, scale = back && frame > top ? 1 + (near - 1) * (1 - smooth((frame - top) / back)) : near;
+    // 臉留在原地，四周往外放大：不會露出畫面外面
+    return { scale, tx: (0.5 - s.x) * (scale - 1), ty: (0.5 - s.y) * (scale - 1) };
+  }
   const k = smooth(Math.min((frame - s.start) / s.ease, (s.end - frame) / s.ease));
   const scale = 1 + (s.zoom - 1) * k;
   const half = 0.5 / scale;

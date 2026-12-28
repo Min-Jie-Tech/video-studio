@@ -35,6 +35,29 @@ describe('區域放大', () => {
     expect(hold.ty).toBeCloseTo(0.4, 5);
   });
 
+  it('慢慢推近：整句一直靠近臉，臉留在原地；前後是剪接點就直接切，不是就平順接回', () => {
+    const { p, t } = fixture();
+    const q = applyOp(p, [t], 'effects', { addFocus: [{ word: 'W00003-W00005', x: 0.6, y: 0.3, push: true }] }, 'you').project;
+    const s = buildFocus(q, [t]);
+    expect(s[0]).toMatchObject({ start: 200, end: 340, zoom: 1.1, push: { open: 1, back: 40 } });
+    const at = (f: number) => focusAt(f, s);
+    expect(at(200).scale).toBe(1);
+    for (let f = 201; f < 300; f++) expect(at(f).scale).toBeGreaterThan(at(f - 1).scale);
+    expect(at(299).scale).toBeCloseTo(1.1, 5);
+    expect(at(339).scale).toBeLessThan(1.002);
+    // 臉（0.6, 0.3）放大後還在同一個位置
+    const z = at(290);
+    expect(0.5 + (0.6 - 0.5) * z.scale + z.tx).toBeCloseTo(0.6, 6);
+    expect(0.5 + (0.3 - 0.5) * z.scale + z.ty).toBeCloseTo(0.3, 6);
+    // 前後的字剪掉：變成從剪接點開始、在剪接點結束
+    const cut = applyOp(q, [t], 'cut', { remove: ['W00001-W00002', 'W00006-W00007'] }, 'you').project;
+    const c = buildFocus(cut, [t])[0]!;
+    expect(c.push).toEqual({ open: 1.02, back: 0 });
+    expect(focusAt(c.start, [c]).scale).toBeCloseTo(1.02, 5);
+    expect(focusAt(c.end - 1, [c]).scale).toBeCloseTo(1.1, 5);
+    expect(focusAt(c.end, [c]).scale).toBe(1);
+  });
+
   it('參數檢查：倍率、位置範圍', () => {
     const { p, t } = fixture();
     expect(() => applyOp(p, [t], 'effects', { addFocus: [{ word: 'W00003', x: 0.5, y: 0.5, zoom: 6 }] }, 'you')).toThrow('zoom 要在 1.1 到 4 之間');

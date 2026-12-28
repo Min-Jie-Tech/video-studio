@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyOp } from '../src/model/dispatch.ts';
 import { DEFAULT_FRAME, frameBox, frameGuides } from '../src/model/layout.ts';
+import { blockSpan, fitSize } from '../src/model/textmetrics.ts';
+import { DEFAULT_LOOK, DEFAULT_TEXT_LOOK } from '../src/remotion/props.ts';
+import { cardBand, HOOK_RATIO, templateSpec } from '../src/remotion/styles.ts';
+import { clearOfFaces } from '../src/server/layout.ts';
 import { fixture } from './fixture.ts';
 
 const zone = { top: 0.08, bottom: 0.22 };
@@ -39,5 +43,22 @@ describe('框式版型', () => {
     expect(() => applyOp(q, [t], 'settings', { layout: { width: 0.3 } }, 'you')).toThrow('width 要在 0.6 到 1 之間');
     q = applyOp(q, [t], 'settings', { layout: null }, 'you').project;
     expect(q.settings.layout).toBeUndefined();
+  });
+});
+
+describe('開頭大字', () => {
+  it('兩行、每行 7 個字以內，放得下字幕的 1.3 倍以上', () => {
+    const look = { ...DEFAULT_LOOK, safeLeft: 60 / 1080, safeRight: 120 / 1080, safeEdge: 60 / 1080 };
+    const spec = { ...templateSpec('hook', DEFAULT_TEXT_LOOK, look), box: { color: '#000', radius: 0.2, padX: 0.4, padY: 0.14 } };
+    const size = (text: string) => fitSize(88 * HOOK_RATIO.make, cardBand('hook', look).fit * 1080, () => blockSpan(text, spec));
+    expect(size('洗衣機排水時\n【陽台】冒水') / 88).toBeGreaterThanOrEqual(HOOK_RATIO.min);
+    expect(size('一二三四五六七\n一二三') / 88).toBeGreaterThanOrEqual(HOOK_RATIO.min);
+    expect(size('洗衣機排水陽台冒水') / 88).toBeLessThan(HOOK_RATIO.min);
+  });
+  it('不蓋臉：臉上面放得下就放上面，左右錯開的臉不用讓', () => {
+    const at = (faces: number[][]) => clearOfFaces(faces, 0.2, 0.5, 0.8, 0.15, 0.148, 0.44);
+    expect(at([[0.2, 0.34, 0.6, 0.34]]) + 0.075).toBeLessThanOrEqual(0.34);
+    expect(at([[0.2, 0.05, 0.6, 0.23]]) - 0.075).toBeGreaterThanOrEqual(0.28 - 0.005);
+    expect(clearOfFaces([[0.92, 0.1, 0.08, 0.3]], 0.24, 0.4, 0.8, 0.15, 0.148, 0.44)).toBeCloseTo(0.24, 2);
   });
 });

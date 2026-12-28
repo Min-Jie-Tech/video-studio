@@ -13,6 +13,10 @@ const GRADIENT = /gradient\(/;
 export const TopLayer = createContext(false);
 /** 審片檢查：只看字本身，螢光筆底、底線也不畫；seen＝字是白的、描邊是黑的 */
 export const InkOnly = createContext<InkProbe | undefined>(undefined);
+/** 審片檢查：有特效的字卡、爆字畫停住的樣子 */
+export const Still = createContext(false);
+/** 自己匯入的字型留白比較少時，每個字多加的字距（em） */
+export const ExtraSpace = createContext(0);
 /**
  * 同一組字畫兩層：下層照常（描邊＋字），上層只有字。
  * 每個詞是分開的元素，後一個詞的描邊會蓋到前一個字的筆畫；上層把字再蓋回來，任何一個字都不會被旁邊的描邊咬掉。
@@ -40,6 +44,7 @@ export const StyledRun: React.FC<{
 }> = ({ text, spec, size, fill = spec.fill, strokeColor }) => {
   const top = useContext(TopLayer);
   const bare = useContext(InkOnly) !== undefined;
+  const extra = useContext(ExtraSpace);
   const px = (em: number) => Math.max(0.5, em * size);
   const stroke = spec.stroke && { ...spec.stroke, color: bare ? '#000000' : (strokeColor ?? spec.stroke.color) };
   const hollow = fill === 'transparent';
@@ -57,7 +62,7 @@ export const StyledRun: React.FC<{
       ? { position: 'relative', color: 'transparent', backgroundImage: fill, WebkitBackgroundClip: 'text', backgroundClip: 'text' }
       : { position: 'relative', color: fill };
   return (
-    <span style={{ position: 'relative', display: 'inline-block', letterSpacing: `${tracking(spec)}em`, visibility: top && hollow ? 'hidden' : undefined, filter: filters.length ? filters.join(' ') : undefined }}>
+    <span style={{ position: 'relative', display: 'inline-block', letterSpacing: `${tracking(spec) + extra}em`, visibility: top && hollow ? 'hidden' : undefined, filter: filters.length ? filters.join(' ') : undefined }}>
       {spec.outer && !top && (
         <span aria-hidden style={{ ...layer, color: bare ? '#000000' : spec.outer.color, WebkitTextStroke: `${px(spec.outer.width) * 2}px ${bare ? '#000000' : spec.outer.color}` }}>
           {text}

@@ -16,6 +16,7 @@ import {
   type TextLook,
 } from '../remotion/props.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_OUT, type AnimIn, type AnimSpec } from '../model/anim.ts';
+import { type FontPick, parsePick } from '../model/ownfont.ts';
 import { type Platform, PLATFORMS, type SafeZone, zoneFor } from '../model/safezone.ts';
 import { EMPHASIS, type Emphasis, mergeTextStyles, type TextStyleSpec } from '../model/textstyle.ts';
 import { BRAND_DIR, PACKS_DIR, projectDir, ROOT } from './paths.ts';
@@ -31,6 +32,8 @@ export interface Brand {
   shorts: { targetSeconds: [number, number]; maxSeconds: number; platform: Platform; customZone?: SafeZone; safeZone: SafeZone };
   /** textStyle：預設花字樣式；emphasis：強調字的強調方式；anim：每頁進場動畫 */
   captions: { style: CaptionStyle; rules: CaptionRules; look: CaptionLook; textStyle?: string; emphasis: Emphasis; anim?: AnimIn; fx: CaptionFxStyle };
+  /** 品牌固定的字型：字幕、開頭大字、字卡、爆字都用它 */
+  fonts: FontPick;
   /** popStyle：爆字預設的花字樣式 */
   effects: { jumpZoom: boolean; rules: EffectRules; look: EffectLook; maxPopsPer10s: number; popStyle?: string };
   audio: {
@@ -316,13 +319,13 @@ export function styleFor(projectId?: string, opts: { framed?: boolean } = {}): R
   return composeStyle(base, pack, opts.framed);
 }
 
-/** 風格包是別的品牌（brand_kit.name 不一樣）：logo、結尾的話和聲音、片尾都不從 style.yaml 帶過去，沒寫就是沒有 */
+/** 風格包是別的品牌（brand_kit.name 不一樣）：logo、結尾的話和聲音、片尾、固定字型都不從 style.yaml 帶過去，沒寫就是沒有 */
 function otherBrand(base: Record<string, unknown>, pack: Record<string, unknown>): Record<string, unknown> {
   const [kit, own] = [base.brand_kit, pack.brand_kit] as (Record<string, unknown> | undefined)[];
   if (!kit || !own?.name || own.name === kit.name) return base;
   const { logo: _l, outro, ...rest } = kit;
   const { seconds, background, color, accent } = (outro ?? {}) as Record<string, unknown>;
-  const { ending: _e, ...other } = base;
+  const { ending: _e, fonts: _f, ...other } = base;
   return { ...other, brand_kit: { ...rest, outro: { ...(seconds !== undefined && { seconds: Math.min(3, Number(seconds) || 3) }), ...(background !== undefined && { background }), ...(color !== undefined && { color }), ...(accent !== undefined && { accent }) } } };
 }
 
@@ -469,6 +472,7 @@ export function brandFrom(style: Record<string, unknown>, glossary: Record<strin
     pronunciation: Object.fromEntries(
       Object.entries((glossary.pronunciation ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
     ),
+    fonts: parsePick(style.fonts),
     textLook: { hook: tpl('hook'), title: tpl('title'), label: tpl('label'), subtitle: tpl('subtitle'), headline: tpl('headline') },
     textStyles: mergeTextStyles(parseTextStyles(style.text_styles)),
     ...(kit && { kit }),

@@ -1,6 +1,6 @@
 // 專案儲存：唯一的寫入口。負責版本號、作者紀錄、復原／重做、變更通知。
 import { EventEmitter } from 'node:events';
-import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OpError, type OpResult } from '../model/ops.ts';
 import { createProject, slugify } from '../model/project.ts';
@@ -58,6 +58,8 @@ export interface ChangeEvent {
 
 const MAX_UNDO = 100;
 const MAX_LOG = 500;
+/** 正在刪的專案暫時放這裡 */
+export const REMOVING = '.removing';
 
 function writeJson(path: string, data: unknown) {
   const tmp = `${path}.tmp`;
@@ -122,6 +124,22 @@ export class ProjectStore extends EventEmitter {
     this.projects.set(id, p);
     this.emit('change', { project: id, version: p.version, by: 'system', op: 'create', summary: `從 ${src.name} 複製出 ${name}` });
     return p;
+  }
+
+  /**
+   * 整支刪掉，救不回來（手機的中繼服務用；電腦版不刪專案）。
+   * 排在還沒寫完的修改後面；之後才到的修改會找不到專案，不會把資料夾寫回來。
+   * 先換到 .removing 再刪：刪到一半被關掉，也不會留下一支讀不了的片。
+   */
+  remove(id: string): Promise<void> {
+    return this.serialize(id, () => {
+      if (!id || !this.exists(id)) throw new OpError(`找不到專案 ${id}`);
+      const gone = join(ensureDir(join(PROJECTS_DIR, REMOVING)), `${id}-${Date.now()}`);
+      renameSync(projectDir(id), gone);
+      this.projects.delete(id);
+      this.transcriptCache.delete(id);
+      rmSync(gone, { recursive: true, force: true });
+    });
   }
 
   get(id: string): Project {

@@ -46,6 +46,14 @@ describe('splitPhrase', () => {
     expect(breakableAfter(['停', '頓', '一', '下'])).toEqual([false, true, false, true]);
     expect(breakableAfter(['用', 'AI', 'tools'])).toEqual([true, true, true]);
   });
+
+  it('字典裡沒有的行業詞、數量不拆開；虛字、動詞後面照樣能斷', () => {
+    const cuts = (texts: string[]) => breakableAfter(texts).map((ok, i) => texts[i] + (ok ? '／' : '')).join('');
+    expect(cuts(['統', '包', '先生'])).toBe('統包／先生／');
+    expect(cuts(['住', '家', '商', '辦', '都', '可以', '找', '他們'])).toBe('住家／商辦／都可以／找／他們／');
+    expect(cuts(['已經', '第', '十', '二', '家', '了'])).toBe('已經／第十二家／了／');
+    expect(pages(['他們', '做', '的是', '全', '臺灣', '的', '統', '包', '相', '關', '裝', '修'], 10).join('／')).not.toMatch(/全／|統／/);
+  });
 });
 
 describe('buildCaptionPages', () => {
@@ -67,6 +75,12 @@ describe('buildCaptionPages', () => {
     expect(texts(pages).at(-1)).toBe('那 個 AI tools');
     // 「嗯」剪掉 [342, 372)，「那」原本在 380 → 時間軸 350
     expect(pages.at(-1)!.words[0]!.start).toBe(350);
+  });
+
+  it('改錯字把兩個字併成一個：後面的字不會被硬換一頁', () => {
+    const { p, t } = fixture();
+    const q = applyOp(p, [t], 'captions', { edits: [{ word: 'W00003-W00004', text: '今日' }] }, 'claude').project;
+    expect(texts(buildCaptionPages(q, [t], rules))).toEqual(['大家 好', '今日 聊', '嗯 那 個 AI tools']);
   });
 
   it('太長的片語平均切頁，不會切成一大一小', () => {

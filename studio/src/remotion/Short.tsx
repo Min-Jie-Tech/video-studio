@@ -10,7 +10,7 @@ import { Camera, Focus, Pops, Texture, TransitionOverlay } from './Effects.tsx';
 import { LogoOutro, Outro, Watermark } from './Brand.tsx';
 import { Ending, Held } from './Ending.tsx';
 import { AudioLayers, dbToGain, VisualLayers } from './Layers.tsx';
-import { lookFonts, useFonts } from './fonts.ts';
+import { lookFonts, ownSpecs, useFonts } from './fonts.ts';
 import type { ShortProps, VideoSegment, VisualLayer } from './props.ts';
 
 /** 自動轉直式：每一格依關鍵點算出要看來源的哪一段（object-position） */
@@ -72,8 +72,9 @@ const Picture: React.FC<ShortProps> = ({
   watermark,
   outro,
   safeZone,
+  titleFonts,
 }) => {
-  useFonts(lookFonts(look));
+  useFonts([...lookFonts(look), ...ownSpecs(captions?.own), ...ownSpecs(titleFonts)]);
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: frame || fit === 'fill' ? 'cover' : 'contain' };
   // 主軌原音：null 代表靜音
   const main = mainGainDb === null ? { muted: true } : { volume: dbToGain(mainGainDb) };
@@ -100,7 +101,7 @@ const Picture: React.FC<ShortProps> = ({
     <Camera framing={framing} punches={punches} anchorY={effectLook.anchorY} transitions={transitions} beatHits={beatHits}>
       <Focus spans={focus ?? []}>
         {footage(style, sound)}
-        {fx?.behind.some((b) => b.mask) && <BehindText fx={fx} look={look} zone={safeZone} framing={framing} anchorY={effectLook.anchorY} />}
+        {fx?.behind.some((b) => b.mask) && <BehindText fx={fx} own={captions?.own} look={look} zone={safeZone} framing={framing} anchorY={effectLook.anchorY} />}
       </Focus>
     </Camera>
   );
@@ -131,7 +132,7 @@ const Picture: React.FC<ShortProps> = ({
           >
             {camera(sound)}
             <Texture grain={grain} vignette={vignette} />
-            <VisualLayers layers={layers.filter(inFrame)} look={textLook} caption={look} />
+            <VisualLayers layers={layers.filter(inFrame)} look={textLook} caption={look} own={titleFonts} />
             <TransitionOverlay transitions={transitions} beatHits={beatHits} color={flashColor} />
           </div>
         </>
@@ -141,7 +142,7 @@ const Picture: React.FC<ShortProps> = ({
           <Texture grain={grain} vignette={vignette} />
         </>
       )}
-      <VisualLayers layers={layers.filter((v) => !inFrame(v))} look={textLook} caption={look} />
+      <VisualLayers layers={layers.filter((v) => !inFrame(v))} look={textLook} caption={look} own={titleFonts} />
     </>
   );
   const ending = outro?.kind === 'act' ? outro.ending : undefined;
@@ -152,8 +153,8 @@ const Picture: React.FC<ShortProps> = ({
       {stage(main, visuals)}
       {!frame && <TransitionOverlay transitions={transitions} beatHits={beatHits} color={flashColor} />}
       <AudioLayers audio={audio} speech={speech} duck={duck} />
-      <Pops pops={pops} look={effectLook} caption={look} />
-      {captions && (fx ? <CaptionsFx fx={fx} look={look} zone={safeZone} watermark={watermark} probe={captions.probe} /> : <Captions track={captions} look={look} />)}
+      <Pops pops={pops} look={effectLook} caption={look} own={titleFonts} />
+      {captions && (fx ? <CaptionsFx fx={fx} own={captions.own} look={look} zone={safeZone} watermark={watermark} probe={captions.probe} /> : <Captions track={captions} look={look} />)}
       {cover && <CoverTitle title={cover.title} subtitle={cover.subtitle} look={look} spec={cover.spec} shade={cover.shade} />}
       {watermark && content(<Watermark mark={watermark} />)}
       {ending && ending.act !== 'own' && video.kind !== 'none' && <Held from={outro!.from}>{stage({ muted: true }, last)}</Held>}

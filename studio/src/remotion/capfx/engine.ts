@@ -1,9 +1,11 @@
 // 字幕「隨內容變化」的畫圖引擎（canvas）。兩層分開：
 //   演法（ACT）由內容決定：劃掉、蓋章、數字滾上來…；質感（TONES）由產業決定：字型、進場、重點底、劃掉的筆、徽章、警告的樣子。
 // 畫面只看影格，同一格每次畫出來都一樣；編輯台預覽、預覽圖、輸出共用這一份。
-import { behindLayout, type CaptionProbe, CARRY, fitY, type FxBehind, type FxChip, type FxColors, type FxPage, type FxToken, type InkProbe, rowHeight, SIDE, type ToneId } from '../../model/capfx.ts';
+import { ACTS, behindLayout, type CaptionProbe, CARRY, countGhosts, countSettle, fitY, type FxBehind, type FxChip, type FxColors, type FxPage, type FxToken, type InkProbe, isWordFx, rowHeight, SIDE, type ToneId, TRAIL, turnAt, type WordFxAct } from '../../model/capfx.ts';
 import { contrast } from '../../model/color.ts';
+import { NOTO, ownOf, type OwnFonts, ownPad, ownStack } from '../../model/ownfont.ts';
 import { MIN_GAP } from '../../model/textmetrics.ts';
+import { WORD_FX, type Word, wordShape } from './wordfx.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Pt = [number, number];
@@ -38,7 +40,7 @@ interface Box {
   beats: number[];
   noMark?: boolean;
   /** 四周還空著多少（px）：旁邊沒有字就是無限大。進場會放大的，不能超過這個範圍 */
-  room?: { left: number; side: number; up: number };
+  room?: { left: number; side: number; up: number; edge: number };
 }
 
 export interface FxScene {
@@ -63,6 +65,8 @@ export interface FxScene {
   /** 字幕字型、英文字型的 family 名稱 */
   family: string;
   latin?: string;
+  /** 使用者自己匯入的字型 */
+  own?: OwnFonts;
   /** 審片檢查用：只畫其中一行，或只畫單數／雙數的字（看字和字有沒有疊到） */
   probe?: CaptionProbe;
 }
@@ -150,7 +154,11 @@ let B: FxColors;
 let TEXT: string;
 let EDGE: string;
 let now = 0;
+/** 這一頁臉在哪裡（px），打光要避開 */
+let faces: number[][] = [];
 let FONT: Record<Family, string>;
+/** 使用者自己匯入的字型 */
+let OWN: OwnFonts | undefined;
 /** 只畫字、不畫描邊和陰影（逐字畫的時候，第二層用） */
 let onlyFill = false;
 /** 檢查用：只留單數（1）或雙數（0）的字，或全部的字＋黑色的描邊（seen），其他裝飾都不畫；ord 是現在這個詞的第一個字、這個字，在這一行排第幾 */
@@ -180,12 +188,14 @@ function begin(ctx: Ctx, s: FxScene, t: number) {
   ink = s.probe?.ink ?? null;
   probing = s.probe !== undefined;
   ord = 0;
+  faces = [];
   c = ink === null ? ctx : inkOnly(ctx);
   T = TONES[s.tone];
   B = s.colors;
   cursor = s.cursor !== false;
   [TEXT, EDGE] = B.onLight ? [B.ink, B.paper] : [B.paper, B.ink];
   now = t;
+  OWN = s.own;
   const latin = s.latin ? `"${s.latin}",` : '';
   // 前面是專案附的開源字型；沒有裝就用這台電腦的字型（macOS 內建）
   FONT = {
@@ -201,14 +211,19 @@ function begin(ctx: Ctx, s: FxScene, t: number) {
 
 const HAND: Face = { f: 'hand', w: 700, sw: 0.1, ls: 0.05 };
 const face = (b: Pick<Box, 'hit' | 'hand'>) => (b.hand ? HAND : b.hit ? T.hit : T.base);
+const roleOf = (b: Pick<Box, 'hit' | 'hand'>) => (b.hand ? 'hand' : b.hit ? 'key' : 'main') as 'main' | 'key' | 'hand';
+/** 字距（字級的幾倍）：自己匯入的字型留白比較少時再多加一點 */
+const spacing = (b: Pick<Box, 'hit' | 'hand'>) => (face(b).ls ?? 0) + (OWN ? ownPad(OWN, roleOf(b)) : 0);
+/** 自己匯入的字型，墨水中心比思源黑體高多少（字級的幾倍）：上下置中用 */
+const lift = (role: 'main' | 'key' | 'hand') => (ownOf(OWN, role)?.mid ?? NOTO.mid) - NOTO.mid;
 function setFont(b: Pick<Box, 'hit' | 'hand' | 's'>) {
   const f = face(b);
-  c.font = `${f.w} ${b.s}px ${FONT[f.f]}`;
-  c.letterSpacing = `${(f.ls ?? 0) * b.s}px`;
+  c.font = `${f.w} ${b.s}px ${ownStack(OWN, roleOf(b), FONT[f.f])}`;
+  c.letterSpacing = `${spacing(b) * b.s}px`;
 }
 function width(b: Pick<Box, 'hit' | 'hand' | 's' | 'str'>, s = b.str) {
   setFont(b);
-  return c.measureText(s).width - (face(b).ls ?? 0) * b.s;
+  return c.measureText(s).width - spacing(b) * b.s;
 }
 
 /** 一段字：左緣 x、中心 y */
@@ -218,7 +233,7 @@ function text(b: Box, x: number, y: number, o: Ink = {}) {
   const sw = onlyFill ? 0 : (o.sw ?? f.sw) * s;
   const ow = onlyFill ? 0 : (o.ow ?? f.ow ?? 0) * s;
   c.save();
-  c.translate(x, y + s * 0.365);
+  c.translate(x, y + s * (0.365 + lift(roleOf(b))));
   if (f.skew && !o.straight) c.transform(1, 0, -f.skew, 1, s * 0.36 * f.skew, 0);
   setFont(b);
   c.lineJoin = 'round';
@@ -287,7 +302,7 @@ function each(b: Box, fn: (ch: string, dx: number, w: number, i: number, n: numb
     onlyFill = top;
     let acc = '';
     chars.forEach((ch, i) => {
-      const dx = acc ? width(b, acc) + (face(b).ls ?? 0) * b.s : 0;
+      const dx = acc ? width(b, acc) + spacing(b) * b.s : 0;
       acc += ch;
       ord = first + i;
       fn(ch, dx, width(b, ch), i, chars.length);
@@ -377,10 +392,46 @@ function tri(x: number, y: number, s: number, col: string, ink: string) {
   c.restore();
 }
 /** 以某一點為中心旋轉（度） */
+/** 整個詞歪幾度；上下有別行時，字越長歪得越少，兩端才不會碰到上下行 */
 function turn(b: Box, deg: number) {
+  const most = ((b.room ?? OPEN).up + b.s * (OWN ? 0.01 : 0.08)) / Math.max(1, b.w / 2);
   c.translate(b.x + b.w / 2, b.y);
-  c.rotate((deg * Math.PI) / 180);
+  c.rotate(Math.sign(deg) * Math.min(Math.abs(deg * Math.PI) / 180, Math.asin(Math.min(1, most))));
   c.translate(-b.x - b.w / 2, -b.y);
+}
+/** 一團柔光（品牌色）。臉的地方挖掉、邊緣慢慢淡，膚色才不會變黃；先畫在小張的再放大，柔光看不出差別 */
+function glow(x: number, y: number, r: number, alpha: number) {
+  const paint = (k: Ctx) => {
+    const g = k.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba(B.accent, alpha));
+    g.addColorStop(1, rgba(B.accent, 0));
+    k.fillStyle = g;
+    k.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  c.save();
+  if (!faces.length) paint(c);
+  else {
+    const S = 4, cv = new OffscreenCanvas(Math.ceil((r * 2) / S), Math.ceil((r * 2) / S)), k = cv.getContext('2d') as unknown as Ctx;
+    k.scale(1 / S, 1 / S);
+    k.translate(r - x, r - y);
+    paint(k);
+    k.globalCompositeOperation = 'destination-out';
+    for (const [fx, fy, fw, fh] of faces as [number, number, number, number][]) {
+      // 臉框只到眉毛、下巴，往外多挖一圈到頭髮和脖子
+      k.save();
+      k.translate(fx + fw / 2, fy + fh * 0.46);
+      k.scale(fw * 1.25, fh * 1.35);
+      const m = k.createRadialGradient(0, 0, 0, 0, 0, 1);
+      m.addColorStop(0, '#000');
+      m.addColorStop(0.62, '#000');
+      m.addColorStop(1, 'rgba(0,0,0,0)');
+      k.fillStyle = m;
+      k.fillRect(-1, -1, 2, 2);
+      k.restore();
+    }
+    c.drawImage(cv, x - r, y - r, cv.width * S, cv.height * S);
+  }
+  c.restore();
 }
 /** 在字的形狀裡面畫東西（水位、咬痕） */
 function inside(b: Box, fn: () => void) {
@@ -401,7 +452,7 @@ function inside(b: Box, fn: () => void) {
 // ── 進場手感：移動畫布、回傳透明度 ──
 
 /** 旁邊沒有字 */
-const OPEN = { left: Infinity, side: Infinity, up: Infinity };
+const OPEN = { left: Infinity, side: Infinity, up: Infinity, edge: Infinity };
 const ENTER: Record<Enter, (t: number, b: Box) => number> = {
   slam: (t, b) => {
     const p = prog(t, 0, 0.12);
@@ -722,12 +773,15 @@ const STRIKE: Record<Strike, (b: Box, p: number, seed: number) => void> = {
 
 function num(n: string, x: number, y: number, s: number, fill: string, f: Family = 'digit', w = 900) {
   c.save();
-  c.font = `${w} ${s}px ${FONT[f]}`;
+  // 徽章裡的數字跟著重點字的字型；「NG!」「慎」是印章圖案，不換
+  const own = /^\d+$/.test(n) ? OWN : undefined;
+  c.font = `${w} ${s}px ${ownStack(own, 'key', FONT[f])}`;
   c.letterSpacing = '0px';
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   c.fillStyle = fill;
-  c.fillText(n, x, y + s * 0.355);
+  const m = own && c.measureText(n);
+  c.fillText(n, x, y + (m ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : s * 0.355));
   c.restore();
 }
 const ring = (x: number, y: number, r: number, p: number) => {
@@ -932,6 +986,93 @@ const WARN: Record<Warn, (b: Box, t: number) => Ink> = {
 type Act = (b: Box, t: number) => void;
 const plain: Act = (b, t) => group(b, t, () => text(b, b.x, b.y));
 
+// ── 字的特效（wordfx.ts）：先把這個詞畫成一張圖，特效只動這張圖 ──
+
+/** 換頁之後只畫上一頁還在飛的碎屑：剩下幾成（0＝平常） */
+let trail = 0;
+/** 最近用過的詞；同一個詞每一格都要用，不用重畫 */
+const words = new Map<string, Word>();
+const WORDS_KEPT = 8;
+/** 這個詞的圖和筆畫位置；描邊至少這麼粗，碎掉時才有厚度 */
+const edgeOf = (b: Box) => Math.max(face(b).sw, 0.09);
+function wordOf(b: Box): Word {
+  setFont(b);
+  // 字型載好之前畫的不能留著用：把量到的筆畫大小也算進去
+  const m = c.measureText(b.str);
+  const f = face(b);
+  const key = [b.str, c.font, c.letterSpacing, f.skew, edgeOf(b), f.ow, TEXT, EDGE, B.onLight, m.width, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent, m.actualBoundingBoxLeft, m.actualBoundingBoxRight].join('|');
+  const hit = words.get(key);
+  if (hit) return hit;
+  const pad = Math.ceil(b.s * 0.32);
+  const [w, h] = [Math.ceil(b.w) + pad * 2, Math.ceil(b.s * 1.15) + pad * 2];
+  const layer = (o: Ink) => {
+    const cv = new OffscreenCanvas(w, h);
+    const keep = c;
+    c = cv.getContext('2d', { willReadFrequently: o.sw === 0 }) as unknown as Ctx;
+    try {
+      text(b, pad, h / 2, { ...o, shadow: false });
+    } finally {
+      c = keep;
+    }
+    return cv;
+  };
+  const fill = layer({ sw: 0, ow: 0 });
+  const made: Word = { w, h, s: b.s, full: layer({ sw: edgeOf(b) }), fill, text: TEXT, edge: EDGE, light: B.onLight === true, ...wordShape(fill, b.s), cells: new Map() };
+  words.set(key, made);
+  if (words.size > WORDS_KEPT) words.delete(words.keys().next().value!);
+  return made;
+}
+/** 飛出去的東西不蓋到臉：像飛到人的後面 */
+function awayFromFaces(fn: () => void) {
+  c.save();
+  for (const [x, y, w, h] of faces as [number, number, number, number][]) {
+    const m = new Path2D();
+    m.rect(-1e4, -1e4, 3e4, 3e4);
+    m.ellipse(x + w / 2, y + h * 0.45, w * 0.56, h * 0.58, 0, 0, TAU);
+    c.clip(m, 'evenodd');
+  }
+  fn();
+  c.restore();
+}
+const wordFx =
+  (act: WordFxAct): Act =>
+  (b, t) => {
+    const fx = WORD_FX[act];
+    const { at, rush } = turnAt(act, b.dur, b.left);
+    // 上一頁留下來的字（對比）：畫停住的樣子；已經不見的就不再出現
+    const settled = t > 90;
+    const gone = ACTS[act].fx.ends === 'gone' && t >= at;
+    const enter = act === 'impact' ? 'slam' : act === 'metal' ? 'cut' : T.enter;
+    if (ink !== null) {
+      if (!gone) group(b, t, () => text(b, b.x, b.y, { sw: edgeOf(b), shadow: false }), { enter, tilt: 0 });
+      return;
+    }
+    if (settled && gone) return;
+    const k = wordOf(b);
+    const when = { t: settled ? 9 : t, at, left: b.left, rush, still: probing || settled };
+    const origin = () => c.translate(Math.round(b.x) - Math.ceil(b.s * 0.32), Math.round(b.y - k.h / 2));
+    const loose = (draw: (typeof fx)['fly']) => {
+      if (!draw || when.still) return;
+      awayFromFaces(() => {
+        origin();
+        draw(c, k, when);
+      });
+    };
+    if (trail) {
+      c.save();
+      c.globalAlpha *= trail;
+      loose(fx.fly);
+      c.restore();
+      return;
+    }
+    loose(fx.back);
+    group(b, t, () => {
+      origin();
+      fx.body(c, k, when);
+    }, { enter, tilt: 0 });
+    loose(fx.fly);
+  };
+
 const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
   // 平講：直接出現，第一格就看得清楚
   calm: (b, t) => {
@@ -973,25 +1114,30 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
       }
       text(b, b.x, b.y, o);
     }),
-  // 數字滾上來，停住之後鋪底
+  // 數字從小數到大（只有殘影，不會停在假的數字上），停住之後鋪底
   count: (b, t) => {
     if (!/\d/.test(b.str)) return b.noMark ? plain(b, t) : ACT.mark(b, t);
+    const ghosts = countGhosts(b.str, t);
     const roll = (o: Ink) =>
       each(b, (ch, dx, w, i) => {
         if (!/\d/.test(ch)) return text(b, b.x + dx, b.y, { ...o, str: ch });
+        // 疊字檢查（字畫成白、描邊畫成黑）量停住的樣子：殘影是半透明的，會被誤認成筆畫被蓋掉
+        const marks = ink === null ? ghosts?.get(i) : undefined;
+        if (!marks) return text(b, b.x + dx, b.y, { ...o, str: ch, straight: !T.hit.skew });
         const cell = new Path2D();
-        cell.rect(b.x + dx - b.s * 0.12, b.y - b.s * 0.7, w + b.s * 0.24, b.s * 1.4);
+        cell.rect(b.x + dx, b.y - b.s * 0.7, w, b.s * 1.4); // 只在自己那一格裡轉，不碰旁邊的字
         c.save();
         c.clip(cell);
-        const v = Number(ch) + 12 * (1 - out5(prog(t, 0.02 + i * 0.05, 0.5)));
-        const f = v - Math.floor(v);
-        for (const q of f < 0.01 ? [0] : [0, 1]) {
-          const d = String((Math.floor(v) + q) % 10);
-          text(b, b.x + dx + (w - width(b, d)) / 2, b.y + (q - f) * b.s * 1.15, { ...o, str: d, straight: !T.hit.skew });
+        // 每個瞬間照比例相加（真的動態模糊），哪一個都不會比較清楚；離中間越遠越淡，上下不會像被切掉
+        c.globalCompositeOperation = 'lighter';
+        const base = c.globalAlpha;
+        for (const g of marks) {
+          c.globalAlpha = base * g.share * clamp(1.25 - Math.abs(g.dy) * 1.5);
+          text(b, b.x + dx + (w - width(b, g.digit)) / 2, b.y + g.dy * b.s, { ...o, str: g.digit, straight: !T.hit.skew });
         }
         c.restore();
       });
-    group(b, t, () => (b.noMark ? roll({}) : marked(b, prog(t, 0.45, 0.26), B.accent, roll)), { enter: 'cut' });
+    group(b, t, () => (b.noMark ? roll({}) : marked(b, prog(t, countSettle(b.str) + 0.04, 0.24), B.accent, roll)), { enter: 'cut' });
   },
   // 冒泡：字浮起來，泡泡從字裡冒出來
   bubble: (b, t) => {
@@ -1108,7 +1254,7 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
     // 每個字一樣大小放大後會擠到旁邊：先照放大後的寬度排好位置
     const chars = [...b.str];
     const scale = chars.map((_, i) => lerp(0.7, 1.22, chars.length > 1 ? i / (chars.length - 1) : 1));
-    const ls = (face(b).ls ?? 0) * b.s;
+    const ls = spacing(b) * b.s;
     // 每個字會抖、會彈過頭一點，空隙多留 3%
     const room = ls + b.s * 0.03;
     const wide = chars.map((ch, i) => width(b, ch) * scale[i]!);
@@ -1139,14 +1285,7 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
   // 安心：光慢慢亮、字輕輕浮上來、打勾
   relief: (b, t) => {
     const cx = b.x + b.w / 2;
-    const r0 = b.w * 0.85;
-    const g = c.createRadialGradient(cx, b.y, 0, cx, b.y, r0);
-    g.addColorStop(0, rgba(B.accent, 0.42 * out3(prog(t, 0, 0.7))));
-    g.addColorStop(1, rgba(B.accent, 0));
-    c.save();
-    c.fillStyle = g;
-    c.fillRect(cx - r0, b.y - r0, r0 * 2, r0 * 2);
-    c.restore();
+    glow(cx, b.y, b.w * 0.85, 0.42 * out3(prog(t, 0, 0.7)));
     each(b, (ch, dx, _w, i) => {
       const q = out3(prog(t, i * 0.07 - 0.04, 0.4));
       c.save();
@@ -1312,7 +1451,8 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
     // 左邊有字：從那個字的旁邊冒出來，不要穿過去
     if (p < 1 && (b.room ?? OPEN).left < Infinity) {
       const m = new Path2D();
-      m.rect(b.x - b.s * (face(b).sw + 0.02), b.y - b.s, b.w * 2, b.s * 2);
+      const from = Math.min(b.s * (face(b).sw + 0.02), (b.room ?? OPEN).edge);
+      m.rect(b.x - from, b.y - b.s, b.w * 2, b.s * 2);
       c.clip(m);
     }
     c.translate((1 - p) * -(b.x + b.w), 0);
@@ -1321,6 +1461,15 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
   },
   // 人後大字還沒有去背遮罩時，照一般大字演
   behind: (b, t) => (/\d/.test(b.str) ? ACT.count(b, t) : plain(b, t)),
+  shatter: wordFx('shatter'),
+  fracture: wordFx('fracture'),
+  impact: wordFx('impact'),
+  slice: wordFx('slice'),
+  burn: wordFx('burn'),
+  dust: wordFx('dust'),
+  freeze: wordFx('freeze'),
+  glitch: wordFx('glitch'),
+  metal: wordFx('metal'),
 };
 
 // ── 排版 ──
@@ -1341,7 +1490,7 @@ function row(r: readonly FxToken[], cx: number, cy: number, base: number, max: n
     };
   });
   // 詞和詞之間至少要放得下後一個詞的描邊，才不會蓋到前一個詞的字
-  const rim = (x: Cell) => (Math.max(face(x.b).sw, face(x.b).ow ?? 0) + 0.03) * x.b.s;
+  const rim = (x: Cell) => (Math.max(face(x.b).sw, face(x.b).ow ?? 0) + 0.03 + (OWN ? ownPad(OWN, roleOf(x.b)) : 0)) * x.b.s;
   // 有底色、有裝飾的詞再讓出裝飾的寬度
   const gap = (p: Cell | undefined, q: Cell) =>
     p ? Math.max(rim(p), rim(q), (p.b.hit !== q.b.hit ? 0.16 : 0.1) * Math.min(p.b.s, q.b.s)) + (SIDE[p.k.act]?.[1] ?? 0) * p.b.s + (SIDE[q.k.act]?.[0] ?? 0) * q.b.s : 0;
@@ -1352,22 +1501,26 @@ function row(r: readonly FxToken[], cx: number, cy: number, base: number, max: n
   const total = () => cells.reduce((n, x, i) => n + width(x.b) + gap(cells[i - 1], x), 0);
   const z = Math.min(1, max / (total() + side(0) + side(1)));
   for (const x of cells) x.b.s *= z;
-  const big = Math.max(...cells.map((x) => x.b.s));
-  const line = cy + big * 0.36;
+  // 同一條底線：每個詞的墨水中心離底線多遠，照它的字型算
+  const drop = (x: Cell) => x.b.s * (0.36 + lift(roleOf(x.b)));
+  const line = cy + Math.max(...cells.map(drop));
   // 兩邊的裝飾不一樣寬時（留言框、打勾），整組一起置中
   let x = left ?? cx - total() / 2 + (side(0) - side(1)) / 2;
   cells.forEach((q, i) => {
     x += gap(cells[i - 1], q);
     q.b.w = width(q.b);
     q.b.x = x;
-    q.b.y = line - q.b.s * 0.36;
+    q.b.y = line - drop(q);
     x += q.b.w;
   });
   // 離旁邊的詞還有多少空位（扣掉兩邊的描邊）
   cells.forEach((q, i) => {
     const free = (l: Cell | undefined, r: Cell | undefined) => (l && r ? Math.max(0, r.b.x - l.b.x - l.b.w - rim(l) - rim(r)) : Infinity);
     const left = free(cells[i - 1], q);
-    q.b.room = { left, side: Math.min(left, free(q, cells[i + 1])), up: Infinity };
+    // 左邊那個字的描邊畫到哪裡：滑進來的字從那裡才開始露出來，筆畫不會被它的描邊蓋到
+    const p = cells[i - 1]?.b;
+    const edge = p ? Math.max(0, q.b.x - p.x - p.w - Math.max(face(p).sw, face(p).ow ?? 0) * p.s) : Infinity;
+    q.b.room = { left, side: Math.min(left, free(q, cells[i + 1])), up: Infinity, edge };
   });
   return cells;
 }
@@ -1405,7 +1558,7 @@ function rows(page: Pick<FxPage, 'rows' | 'end'>, s: FxScene, cy: number, frame:
       const at = k.act === 'calm' ? first : k.start;
       const from = n;
       n += [...k.text].length;
-      if (frame < at || k.act === 'step') continue;
+      if (frame < at || k.act === 'step' || (trail && !(isWordFx(k.act) && ACTS[k.act].fx.ends === 'gone'))) continue;
       if (crowd && b.room) b.room.up = Math.max(0, hs[i]! / 2 - b.s * (0.46 + Math.max(face(b).sw, face(b).ow ?? 0)));
       const act = k.act;
       const draw = () => {
@@ -1460,7 +1613,20 @@ export function drawCaptions(ctx: Ctx, s: FxScene, fx: { pages: readonly FxPage[
   begin(ctx, s, frame / fps);
   for (const k of fx.chips) if (frame >= k.start && frame < k.end) chip(k, s, frame, fps);
   const page = fx.pages.find((p) => frame >= p.start && frame < p.end);
-  if (!page) return;
+  // 上一頁炸開的碎片、火星、沙子在這一頁的字後面飛完
+  const gone = fx.pages.findLast((p) => frame >= p.end && frame < p.end + TRAIL);
+  if (gone && !probing && ink === null && !page?.carry) {
+    trail = 1 - (frame - gone.end) / TRAIL;
+    try {
+      drawPage(s, fx, gone, frame, fps);
+    } finally {
+      trail = 0;
+    }
+  }
+  if (page) drawPage(s, fx, page, frame, fps);
+}
+function drawPage(s: FxScene, fx: { behind: readonly FxBehind[]; maxHeight?: number }, page: FxPage, frame: number, fps: number) {
+  faces = (page.faces ?? []).map((f) => [f[0]! * s.width, f[1]! * s.height, f[2]! * s.width, f[3]! * s.height]);
   if (page.maxHeight) s = { ...s, maxHeight: Math.min(page.maxHeight, s.maxHeight ?? Infinity) };
   // 已經放到人後面的字，字幕這裡就不重複
   const back = new Set(fx.behind.filter((b) => b.mask).map((b) => b.token.id));
@@ -1496,7 +1662,7 @@ export function drawBehind(ctx: Ctx, s: FxScene, b: FxBehind, mask: CanvasImageS
   const t = (frame - k.start) / fps;
   const [W, H] = [s.width, s.height];
   const y = b.y * H;
-  const parts = behindLayout(k.text, W);
+  const parts = behindLayout(k.text, W, b.em);
   c.save();
   c.translate(W / 2, anchorY * H);
   c.scale(1 / zoom, 1 / zoom);

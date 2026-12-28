@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "usage": "tsx src/tools/usage-report.ts",
     "social": "tsx src/tools/social-setup.ts",
-    "publish-video": "tsx src/tools/publish.ts"
+    "publish-video": "tsx src/tools/publish.ts",
+    "insights": "tsx src/tools/insights.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

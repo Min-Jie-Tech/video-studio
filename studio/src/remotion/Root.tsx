@@ -1,4 +1,5 @@
 import { Composition } from 'remotion';
+import { FontRuler, rule, type RulerProps } from './FontRuler.tsx';
 import { Probe, type ProbeProps } from './Probe.tsx';
 import { DEFAULT_PROPS, type ShortProps } from './props.ts';
 import { Short } from './Short.tsx';
@@ -35,6 +36,16 @@ export const Root: React.FC = () => (
       width: short.width,
       height: short.height,
     })}
+  />
+  <Composition
+    id="FontRuler"
+    component={FontRuler}
+    durationInFrames={1}
+    fps={30}
+    width={16}
+    height={16}
+    defaultProps={{ src: '', cover: [], weights: [400] } as RulerProps}
+    calculateMetadata={async ({ props }: { props: RulerProps }) => ({ props: { ...props, cover: [], ...(props.src && { result: await rule(props) }) } })}
   />
   </>
 );

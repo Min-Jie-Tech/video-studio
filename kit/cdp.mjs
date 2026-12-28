@@ -18,6 +18,11 @@ function findChrome() {
       }
     }
   }
+  // 雲端電腦（Playwright 帶的 headless-shell）
+  const pw = '/opt/pw-browsers';
+  for (const name of existsSync(pw) ? readdirSync(pw).filter((n) => n.startsWith('chromium_headless_shell-')).sort().reverse() : []) {
+    for (const sub of readdirSync(join(pw, name))) { const bin = join(pw, name, sub, 'chrome-headless-shell'); if (existsSync(bin)) return bin; }
+  }
   const system = SYSTEM.find((f) => existsSync(f));
   if (system) return system;
   throw new Error(`找不到 headless Chrome（${base}）：先在 studio/ 跑 npm install，再用 studio 輸出一次影片讓 Remotion 下載；或裝 Google Chrome`);

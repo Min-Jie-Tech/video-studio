@@ -15,7 +15,8 @@ import re
 import sys
 import wave
 
-DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
+from media_ai.speech import DEFAULT_MODEL, listen_on_cpu, on_cpu
+
 BASE_PROMPT = "以下是繁體中文（台灣）的口語內容，包含標點符號。"
 
 # Whisper 在靜音或雜訊處常見的幻覺句（轉換前可能是簡體）。
@@ -150,38 +151,32 @@ def is_hallucination(seg: dict) -> bool:
     return no_speech > 0.6 and seg.get("avg_logprob", 0) < -1.0
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--audio", required=True, help="16kHz 單聲道 wav")
-    ap.add_argument("--out", required=True, help="輸出 JSON 路徑")
-    ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--language", default="zh")
-    ap.add_argument("--prompt", default="", help="附加在提示詞後面的專有名詞")
-    ap.add_argument("--convert", default="s2twp", help="OpenCC 設定；none 表示不轉換")
-    ap.add_argument("--script", default="", help="稿子 JSON（[{text, start, dur}]）：字幕用稿子的字，時間對齊 Whisper")
-    args = ap.parse_args()
+STRONG, ANY = "。！？!?…", "。！？!?…，、,；："
 
-    print(f"DURATION {audio_duration(args.audio):.3f}", flush=True)
 
-    import mlx_whisper
+def rejoin(segments: list[dict], pause: float = 0.6, few: int = 3) -> None:
+    """Whisper 的分段點常落在詞中間（「回公｜司」「住家商｜辦」）：把落單的幾個字搬回它該在的那一段"""
+    for a, b in zip(segments, segments[1:]):
+        x, y = a["words"], b["words"]
+        if not x or not y or y[0]["start"] - x[-1]["end"] > 0.15 or x[-1]["text"][-1] in STRONG:
+            continue
+        # 前一段最後落單幾個字、後一段開頭落單幾個字；整段都是的不算落單
+        back = next((n for n in range(1, len(x)) if x[-n - 1]["text"][-1] in STRONG or x[-n]["start"] - x[-n - 1]["end"] > pause), 0)
+        ahead = 0 if x[-1]["text"][-1] in ANY else next((n for n in range(1, len(y)) if y[n - 1]["text"][-1] in ANY or y[n]["start"] - y[n - 1]["end"] > pause), 0)
+        if 0 < ahead <= few and not 0 < back <= ahead:
+            a["words"], b["words"] = x + y[:ahead], y[ahead:]
+        elif 0 < back <= few:
+            a["words"], b["words"] = x[:-back], x[-back:] + y
+    for s in segments:
+        s.update(start=s["words"][0]["start"], end=s["words"][-1]["end"], text="".join(w["text"] for w in s["words"]))
 
-    # 專有名詞寫成句子：「專有名詞：A、B」這種清單格式會讓模型把逗號吐成「７」（全形逗號和全形 7 只差最後一個位元組）
-    prompt = BASE_PROMPT.rstrip("。") + (f"，會提到{args.prompt}。" if args.prompt else "。")
-    result = mlx_whisper.transcribe(
-        args.audio,
-        path_or_hf_repo=args.model,
-        language=args.language,
-        word_timestamps=True,
-        initial_prompt=prompt,
-        condition_on_previous_text=False,
-        hallucination_silence_threshold=2.0,
-        verbose=True,
-    )
 
-    cc = make_converter(args.convert)
+def tidy(raw: list[dict], convert: str = "s2twp") -> tuple[list[dict], int]:
+    """Whisper 的原始結果（電腦的 mlx-whisper 或手機的 WhisperKit，格式一樣）→ 去幻覺句、合併英文、轉繁體、標點改全形"""
+    cc = make_converter(convert)
     segments = []
     dropped = 0
-    for seg in result.get("segments", []):
+    for seg in raw:
         if is_hallucination(seg):
             dropped += 1
             continue
@@ -199,6 +194,52 @@ def main() -> int:
                 "words": words,
             }
         )
+    rejoin(segments)
+    return segments, dropped
+
+
+def listen(args) -> dict:
+    """在這台電腦上轉錄"""
+    print(f"DURATION {audio_duration(args.audio):.3f}", flush=True)
+
+    # 專有名詞寫成句子：「專有名詞：A、B」這種清單格式會讓模型把逗號吐成「７」（全形逗號和全形 7 只差最後一個位元組）
+    prompt = BASE_PROMPT.rstrip("。") + (f"，會提到{args.prompt}。" if args.prompt else "。")
+    if on_cpu():
+        return listen_on_cpu(args.audio, args.model, args.language, prompt)
+    import mlx_whisper
+
+    return mlx_whisper.transcribe(
+        args.audio,
+        path_or_hf_repo=args.model,
+        language=args.language,
+        word_timestamps=True,
+        initial_prompt=prompt,
+        condition_on_previous_text=False,
+        hallucination_silence_threshold=2.0,
+        verbose=True,
+    )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--audio", default="", help="16kHz 單聲道 wav")
+    ap.add_argument("--raw", default="", help="手機轉好的原始結果（{segments: [{start, end, no_speech_prob, avg_logprob, text, words: [{word, start, end, probability}]}]}）：只整理、不重新轉錄")
+    ap.add_argument("--out", required=True, help="輸出 JSON 路徑")
+    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--language", default="zh")
+    ap.add_argument("--prompt", default="", help="附加在提示詞後面的專有名詞")
+    ap.add_argument("--convert", default="s2twp", help="OpenCC 設定；none 表示不轉換")
+    ap.add_argument("--script", default="", help="稿子 JSON（[{text, start, dur}]）：字幕用稿子的字，時間對齊 Whisper")
+    args = ap.parse_args()
+
+    if not args.audio and not args.raw:
+        ap.error("要給 --audio 或 --raw")
+    if args.raw:
+        with open(args.raw, encoding="utf-8") as f:
+            result = json.load(f)
+    else:
+        result = listen(args)
+    segments, dropped = tidy(result.get("segments", []), args.convert)
 
     aligned = False
     if args.script:
@@ -211,10 +252,10 @@ def main() -> int:
         print(f"SCRIPT {len(lines)} 句照稿子對齊", flush=True)
 
     out = {
-        "model": args.model,
+        "model": result.get("model") or args.model,
         "script_aligned": aligned,
         "language": result.get("language", args.language),
-        "duration": audio_duration(args.audio),
+        "duration": result.get("duration") or audio_duration(args.audio),
         "dropped": dropped,
         "segments": segments,
     }

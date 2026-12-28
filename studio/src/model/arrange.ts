@@ -38,7 +38,7 @@ export interface LayoutElement {
 }
 
 export interface LayoutIssue {
-  kind: 'overlap' | 'unsafe' | 'contrast';
+  kind: 'overlap' | 'unsafe' | 'contrast' | 'small' | 'stage' | 'font' | 'fx';
   /** 有問題的項目（第一個是被影響的） */
   ids: string[];
   /** 問題出現的時間（影格） */

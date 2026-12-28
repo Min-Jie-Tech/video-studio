@@ -1,5 +1,6 @@
 // 多軌道：軌道與項目的操作、錨點解析。項目掛在內容上（字、片段、開頭或結尾），主軌怎麼剪都會跟著走。純函式。
 import { animText } from './anim.ts';
+import { ACTS } from './capfx.ts';
 import { timelineWords } from './captions.ts';
 import { layout, OpError, timelineDuration } from './ops.ts';
 import { fmtTime, toFrame } from './transcript.ts';
@@ -222,6 +223,7 @@ export function trackLines(p: Project, transcripts: readonly Transcript[]): stri
         it.scale && `大小 ×${it.scale}`,
         it.style && `花字 ${it.style}`,
         it.anim && `動畫 ${animText(it.anim)}`,
+        it.fx && `特效 ${ACTS[it.fx].name}`,
         it.gainDb !== undefined && `${it.gainDb} dB`,
         it.loop && '循環',
         it.locked && '🔒',

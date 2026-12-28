@@ -6,19 +6,21 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { extractAudio, frameJpeg, gradeFilter, loudnessReport, makeGradedProxy, makeProxy, measureChannels, measureLufs, normalizeLoudness, probe, renderSegments, run, tileJpegs } from '../media/ffmpeg.ts';
 import { applyOp } from '../model/dispatch.ts';
 import { FUNCTIONAL_ROLES, pickSfxVariants, planAutoSfx, type SfxCandidate, type SfxEvent } from '../model/sfx.ts';
-import { buildCaptionPages, type CaptionPage, captionLines, captionSettings } from '../model/captions.ts';
+import { buildCaptionPages, type CaptionPage, captionLines, captionSettings, textWidth, timelineWords } from '../model/captions.ts';
+import { buildStages, STAGE_CAPTION_H, STAGE_CAPTION_Y, type StageSpan } from '../model/stage.ts';
 import { type BakedText, bakedText, coversAll, mediaIdOf, type TextScan } from '../model/baked.ts';
-import { ACTS, type CaptionAct, fxCues, settlePage } from '../model/capfx.ts';
+import { ACTS, byShot, type CaptionAct, cardNeeds, cardTurn, fxCues, isWordFx, lostFx, MAX_WORD_FX, settleShots, shadeFaces } from '../model/capfx.ts';
 import { centeredGainDb, channelNote, mainChannel } from '../model/channels.ts';
-import { avoidY, cropLeft, cropXExpr, type ReframeKeys, reframeKeys, type TrackData, visibleFraction, xAt } from '../model/reframe.ts';
+import { avoidY, clearY, cropLeft, cropXExpr, type ReframeKeys, reframeKeys, type TrackData, visibleFraction, xAt } from '../model/reframe.ts';
 import { buildPops, buildTransitions, computeFraming, effectLines, effectSettings } from '../model/effects.ts';
 import { layersOf, mainAudioOf, naturalFrames, resolveAnchor, resolveItems, speechSpans, trackLines } from '../model/tracks.ts';
 import { appendMedia, layout, OpError, timelineDuration, timelineToSource } from '../model/ops.ts';
 import { resolvePosition, sentenceAt } from '../model/position.ts';
 import { PLATFORM_LIMITS } from '../model/project.ts';
-import { applyCorrections, buildTranscript, fmtTime, type RawTranscript } from '../model/transcript.ts';
+import { applyCorrections, buildTranscript, fmtTime, parseRefs, type RawTranscript } from '../model/transcript.ts';
 import type { Author, CaptionStyle, Media, Project, Settings, Track, TrackRole } from '../model/types.ts';
 import { ANIM_IN, ANIM_LOOP, ANIM_NAMES, ANIM_OUT, animText } from '../model/anim.ts';
+import { advance, plainLines } from '../model/textmetrics.ts';
 import { BEAT_KIND_NAMES, type BeatMark, beatGrid, buildBeatHits, type MusicPlacement } from '../model/beats.ts';
 import { suggestSections } from '../model/music.ts';
 import { buildFocus } from '../model/focus.ts';
@@ -34,8 +36,9 @@ import { checkReused, cutKey, type Drawn, drawPicture, drawSound, fileStamp, joi
 import { toFcpxml, toSrt } from './export.ts';
 import { buildFx, cutBehind, measureLoudness, needsCut, savedLoudness, toneName, lightKey, measureLight, savedLight, type Spot } from './capfx.ts';
 import { cornerLogo, logoBox } from '../model/arrange.ts';
-import { arrangeLayout } from './layout.ts';
+import { arrangeLayout, captionSize, cardBox, hookLook } from './layout.ts';
 import { findOverlaps } from './overlap.ts';
+import { fontProblems, ownFonts, pickFonts, pickTitle } from './fonts.ts';
 import { packLockWarnings } from './packs.ts';
 import { analyzeBeats, cachedBeats, waveform } from './beats.ts';
 import { cachedAsset, getAsset, importAsset, listAssets, updateAsset } from './library.ts';
@@ -173,6 +176,7 @@ export class Studio {
               ...(spec && { styleSpec: spec }),
               ...(onVideo && onVideo !== spec && JSON.stringify(onVideo) !== JSON.stringify(spec) && { videoSpec: onVideo }),
               ...(anim && { anim }),
+              ...(it.fx && { fx: it.fx }),
             });
           } else {
             visuals.push({
@@ -187,6 +191,8 @@ export class Studio {
               ...(it.mask && { mask: it.mask }),
               ...(it.opacity !== undefined && { opacity: it.opacity }),
               ...(it.blend && { blend: it.blend }),
+              ...(it.backdrop && { backdrop: it.backdrop }),
+              ...(it.drift && { drift: it.drift }),
               ...(it.gainDb !== undefined && { gainDb: it.gainDb }),
             });
           }
@@ -238,22 +244,77 @@ export class Studio {
     // 大字幕：每頁字少一點（字放大後一行才放得下）；隨內容變化會自己排兩行，可以多兩個字
     if (cs.style === 'bold') rules.maxChars = Math.min(rules.maxChars, 8);
     if (smart && brand.captions.fx.rows !== 1) rules.maxChars += 2;
+    // 使用者自己匯入的字型：排版用字型自己的寬度，斷頁、縮小、檢查都照這個算
+    const picks = cs.enabled ? pickFonts(cs.fonts, brand.fonts) : {};
+    const use = ownFonts(picks, [...transcripts.flatMap((t) => t.words.map((w) => w.text)), ...Object.values(cs.edits).flatMap((e) => [e.text ?? '', e.title ?? ''])].join(''), Boolean(opts.forPlayer));
+    if (use) rules.wide = (t) => Math.max(textWidth(t), use.em(t, 'main'));
     const pages = cs.enabled ? buildCaptionPages(p, transcripts, rules) : [];
+    if (use && !smart) for (const w of pages.flatMap((g) => g.words)) w.w = use.em(w.text, w.highlight ? 'key' : 'main', advance);
+    // 開頭大字、字卡、爆字：用同一套字型，寬度一樣照字型自己的算
+    const cards = visuals.filter((v) => v.kind === 'text');
+    const titles = cards.length + pops.length ? pickTitle(cs.fonts, brand.fonts) : {};
+    const big = ownFonts(titles, [...cards, ...pops].map((x) => x.text).join(''), Boolean(opts.forPlayer));
+    const wideOf = (text: string) => plainLines(text).map((l) => big!.em(l, 'main', advance));
+    if (big) for (const v of cards) v.wide = wideOf(v.text);
     // 角落 logo 佔的位置：人後大字、字幕都要讓開
     const corner = p.settings.brand?.watermark && brand.kit ? logoBox(cornerLogo(brand.kit.watermark, zone), p.width, p.height) : null;
-    const smartFx = cs.enabled && smart ? buildFx({ p, ...(corner && { logo: corner }), transcripts, brand, pages, visuals, frame, zone, captionY, track: this.mainTrack(p), base, forPlayer: Boolean(opts.forPlayer) }) : null;
+    // 示意動畫：那幾秒畫面是動畫，字幕固定放在前面的矮牆上，不用讓開臉
+    const stage = buildStages(p, transcripts), staged = (a: number, b: number) => stage.spans.some((s) => (a + b) / 2 >= s.start && (a + b) / 2 < s.end);
+    const smartFx = cs.enabled && smart ? buildFx({ p, staged: stage.spans.map((s) => [s.start, s.end] as const), ...(corner && { logo: corner }), transcripts, brand, pages, visuals, frame, zone, captionY, track: this.mainTrack(p), base, forPlayer: Boolean(opts.forPlayer), ...(use && { wide: use.em }) }) : null;
+    // 左右邊界依這個專案的平台安全區（右邊避開按鈕欄）
+    const look: ShortProps['look'] = {
+      ...brand.captions.look,
+      positionY: captionY,
+      safeLeft: zone.left,
+      safeRight: Math.max(zone.right, zone.column?.width ?? 0),
+      safeEdge: zone.right,
+      ...(opts.forPlayer && { fontSrc: '/fonts/NotoSansTC-Black.ttf' }),
+      ...(kit?.latinFont && {
+        latin: { family: `Studio ${kit.latinFont.family}`, file: kit.latinFont.file, ...(opts.forPlayer && { src: `/fonts/${encodeURIComponent(kit.latinFont.file)}` }) },
+      }),
+    };
+    const captionPx = cs.enabled ? captionSize({ style: cs.style, scale: cs.scale, fx: smartFx?.fx } as ShortProps['captions'], look) : look.size;
+    // 框式版型的標題區另外排
+    const textLook = guides
+      ? {
+          ...brand.textLook,
+          hook: { ...brand.textLook.hook, y: guides.titleY },
+          title: { ...brand.textLook.title, y: guides.titleY },
+          headline: { ...brand.textLook.headline, y: guides.titleY },
+        }
+      : hookLook(brand.textLook, captionPx);
+    // 手動擺好位置的字卡（常見的是開頭大字）不會自己讓開，換字幕讓它
+    const pinned = cards.filter((v) => v.pos).map((v) => {
+      const b = cardBox(v, textLook, look, p.width, p.height);
+      return { id: v.id, start: v.start, end: v.end, box: [b.x - b.w / 2, b.y - b.h / 2, b.w, b.h] };
+    });
     // 框式版型的字幕在框外，不會壓到人臉
     if (smartFx && !frame) {
       const margin = Math.max(zone.left, zone.right, zone.column?.width ?? 0);
-      const labels = this.bakedIn(p, visuals);
-      smartFx.fx.pages = smartFx.fx.pages.map((g) => {
-        if (g.y !== undefined) return g;
-        const { size, tone, maxHeight } = smartFx.fx;
-        const faces = p.settings.avoidFaces === false ? [] : this.facesIn(p, g.start, g.end, visuals);
-        const texts: (readonly number[])[] = [...labels.filter((l) => l.start < g.end && l.end > g.start).map((l) => l.box), ...(corner ? [corner] : [])];
-        return settlePage(g, faces, texts, { want: captionY, H: p.height, W: p.width, top: zone.top, bottom: 1 - zone.bottom, size, tone, ...(maxHeight && { maxHeight }), maxWidth: (1 - 2 * margin) * p.width });
-      });
+      const labels = [...this.bakedIn(p, visuals), ...pinned];
+      const under = (a: number, b: number) => pinned.filter((l) => l.start < b && l.end > a).map((l) => l.id).join();
+      const { size, tone, maxHeight, pages: planned } = smartFx.fx;
+      smartFx.fx.pages = settleShots(
+        smartFx.fx.pages.map((g) => ({
+          page: staged(g.start, g.end) && g.y === undefined ? { ...g, y: STAGE_CAPTION_Y, maxHeight: STAGE_CAPTION_H } : g,
+          // 手動擺好的字卡在的那幾頁另外算高度，字卡收掉就回到平常的位置
+          shot: `${staged(g.start, g.end) ? '示意動畫' : this.shotAt(p, g.start, g.end, visuals)}${under(g.start, g.end) && `｜${under(g.start, g.end)}`}`,
+          faces: p.settings.avoidFaces === false || staged(g.start, g.end) ? [] : this.facesIn(p, g.start, g.end, visuals),
+          labels: [...labels.filter((l) => l.start < g.end && l.end > g.start).map((l) => l.box), ...(corner ? [corner] : [])],
+        })),
+        { want: captionY, H: p.height, W: p.width, top: zone.top, bottom: 1 - zone.bottom, size, tone, ...(maxHeight && { maxHeight }), maxWidth: (1 - 2 * margin) * p.width },
+      ).map((g) => shadeFaces(g, staged(g.start, g.end) ? [] : this.facesIn(p, g.start, g.end, visuals)));
+      smartFx.fx.issues.push(...lostFx(planned, smartFx.fx.pages));
     }
+    // 一般字幕也讓開手動擺好的字卡；同一張字卡底下的幾頁一起換高度
+    const clearPages = (list: CaptionPage[]): CaptionPage[] => list.map((g) => {
+      const boxes = pinned.filter((l) => l.start < g.end && l.end > g.start && l.box[0]! < 0.92 && l.box[0]! + l.box[2]! > 0.08).map((l) => l.box);
+      if (!boxes.length) return g;
+      const faces = frame || p.settings.avoidFaces === false ? [] : this.facesIn(p, g.start, g.end, visuals);
+      const half = (captionPx * 0.8) / p.height;
+      const y = clearY(boxes, g.y ?? captionY, half, zone.top, 1 - zone.bottom, (at) => (faces.some((f) => f[1]! < at + half && f[1]! + f[3]! > at - half) ? 0.5 : 0));
+      return y === undefined || y === (g.y ?? captionY) ? g : { ...g, y };
+    });
     const props: ShortProps = {
       fps: p.fps,
       width: p.width,
@@ -275,8 +336,9 @@ export class Studio {
       captions: cs.enabled
         ? {
             style: cs.style,
-            pages: frame || smartFx ? pages : pages.map((g) => ({ ...g, ...this.withFaceY(p, g, captionY) })),
+            pages: smartFx ? pages : clearPages(frame ? pages : this.withFaceY(p, pages, captionY, visuals)),
             ...(smartFx && { fx: smartFx.fx }),
+            ...(use && { own: use.own }),
             ...(cs.scale && { scale: cs.scale }),
             ...(cs.box && { box: true }),
             ...(capStyle && { styleSpec: capStyle }),
@@ -284,37 +346,21 @@ export class Studio {
             ...(capAnim && { anim: capAnim }),
           }
         : null,
-      // 左右邊界依這個專案的平台安全區（右邊避開按鈕欄）
-      look: {
-        ...brand.captions.look,
-        positionY: captionY,
-        safeLeft: zone.left,
-        safeRight: Math.max(zone.right, zone.column?.width ?? 0),
-        ...(opts.forPlayer && { fontSrc: '/fonts/NotoSansTC-Black.ttf' }),
-        ...(kit?.latinFont && {
-          latin: { family: `Studio ${kit.latinFont.family}`, file: kit.latinFont.file, ...(opts.forPlayer && { src: `/fonts/${encodeURIComponent(kit.latinFont.file)}` }) },
-        }),
-      },
+      look,
       framing: computeFraming(p, fx.rules).map(({ from, duration, scale }) => ({ from, duration, scale })),
       punches: pops.filter((e) => e.zoom).map((e) => ({ start: e.start, end: e.end, amount: fx.rules.punchAmount })),
-      pops: pops.map(({ id, start, end, text, style }) => {
+      pops: pops.map(({ id, start, end, text, style, fx: act }) => {
         const spec = brand.textStyles[style ?? fx.popStyle ?? ''];
-        return { id, start, end, text, ...(spec && { styleSpec: spec }) };
+        return { id, start, end, text, ...(spec && { styleSpec: spec }), ...(big && { wide: wideOf(text) }), ...(act && { fx: act }) };
       }),
+      ...(big && { titleFonts: big.own }),
       effectLook: guides ? { ...fx.look, popY: guides.popY } : fx.look,
       visuals,
       audio,
       mainGainDb: ma.muted || anySolo ? null : ma.gainDb,
       speech: speechSpans(p, transcripts, Math.round(0.3 * p.fps)),
       duck: { db: brand.audio.bgm.duckDb, rampFrames: Math.max(1, ms(brand.audio.bgm.rampMs)) },
-      textLook: guides
-        ? {
-            ...brand.textLook,
-            hook: { ...brand.textLook.hook, y: guides.titleY },
-            title: { ...brand.textLook.title, y: guides.titleY },
-            headline: { ...brand.textLook.headline, y: guides.titleY },
-          }
-        : brand.textLook,
+      textLook,
       transitions: buildTransitions(p).map(({ at, type, frames }) => ({ at, type, frames })),
       grain: effectSettings(p).grain ?? 0,
       vignette: effectSettings(p).vignette ?? 0,
@@ -323,8 +369,24 @@ export class Studio {
       beatHits: buildBeatHits(p, transcripts, grid),
       ...(kit?.flash && { flashColor: kit.flash }),
     };
+    if (stage.spans.length) {
+      props.stages = this.stageView(p, stage.spans, props, brand);
+      // 動畫自己會打開、收回，那裡不再疊轉場
+      props.transitions = props.transitions.filter((t) => !stage.spans.some((s) => t.at + t.frames > s.start && t.at - t.frames < s.end));
+    }
     if (kit) this.applyBrandMarks(p, props, brand, zone, base);
-    return arrangeLayout(props, zone);
+    const done = arrangeLayout(props, zone, (a, b) => (p.settings.avoidFaces === false ? [] : this.facesIn(p, a, b, visuals)));
+    const clash = stage.spans.flatMap((s) => visuals.filter((v) => v.start < s.end && v.end > s.start).map((v) => ({ at: s.start, ids: [s.id, v.id], message: `示意動畫（${fmtTime(s.start / p.fps)}）和${v.kind === 'text' ? `字卡「${v.text.replaceAll('\n', ' ')}」` : '插入畫面'}的時間重疊：動畫換到後面一點的句子` })));
+    clash.push(...stage.spans.flatMap((s) => (props.focus ?? []).filter((z) => z.start < s.end && z.end > s.start).map(() => ({ at: s.start, ids: [s.id], message: `示意動畫（${fmtTime(s.start / p.fps)}）和鏡頭推近在同一句：推近會看不到，換到別句` }))));
+    const issues = [...stage.issues.map((message) => ({ at: 0, ids: [] as string[], message })), ...clash].map((x) => ({ kind: 'stage' as const, ...x }));
+    // 字的特效：停太短演不完、整支片太多
+    const shown = [...done.visuals.flatMap((v) => (v.kind === 'text' && v.fx ? [{ ...v, fx: v.fx, name: v.template === 'hook' ? '開頭大字' : '字卡' }] : [])), ...done.pops.flatMap((x) => (x.fx ? [{ ...x, fx: x.fx, name: '爆字' }] : []))];
+    const tricks = shown.filter((v) => (v.end - v.start) / p.fps < cardNeeds(v.fx)).map((v) => ({ kind: 'fx' as const, at: v.start, ids: [v.id], message: `${v.name}「${v.text.replaceAll('\n', ' ')}」只停 ${((v.end - v.start) / p.fps).toFixed(1)} 秒，${ACTS[v.fx].name}來不及演：至少停 ${cardNeeds(v.fx)} 秒，或換別的` }));
+    for (const v of shown) if (v.start === 0 && v.fx === 'metal') tricks.push({ kind: 'fx', at: 0, ids: [v.id], message: `${v.name}「${v.text.replaceAll('\n', ' ')}」用液態金屬，第一格還沒有字，滑到的人看不到重點：開頭改用砸裂、裂痕、碎裂` });
+    const inCaptions = (smartFx?.fx.pages ?? []).flatMap((g) => g.rows.flat().filter((k) => k.act !== 'step' && isWordFx(k.act)));
+    if (shown.length && shown.length + inCaptions.length > MAX_WORD_FX) tricks.push({ kind: 'fx', at: shown[0]!.start, ids: shown.map((v) => v.id), message: `字的特效用了 ${shown.length + inCaptions.length} 次（大字、字卡、爆字 ${shown.length} 次，字幕 ${inCaptions.length} 次），一支片最多 ${MAX_WORD_FX} 次，留最重要的` });
+    const lost = fontProblems([...Object.values(picks), ...Object.values(titles)]).missing.map((message) => ({ kind: 'font' as const, at: 0, ids: [], message }));
+    return issues.length + lost.length + tricks.length ? { ...done, layoutIssues: [...(done.layoutIssues ?? []), ...issues, ...lost, ...tricks] } : done;
   }
 
   /** 項目的音訊檔（素材庫、專案素材原檔、專案檔案） */
@@ -580,6 +642,8 @@ export class Studio {
   async prepareOp(id: string, op: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
     this.checkStyles(id, op, args);
     if (op === 'beats') return this.prepareBeats(id, args);
+    // 慢慢推近沒寫位置：對準臉
+    if (op === 'effects' && Array.isArray(args.addFocus)) return { ...args, addFocus: (args.addFocus as Record<string, unknown>[]).map((f) => (f.push === true && f.x === undefined && typeof f.word === 'string' ? { ...f, ...this.faceOn(this.store.get(id), f.word) } : f)) };
     if (op !== 'items' || !Array.isArray(args.add)) return args;
     const p = this.store.get(id);
     const brand = loadBrand(id);
@@ -807,9 +871,31 @@ export class Studio {
     });
   }
 
-  /** 字幕避開人臉：這段時間的人臉（換算到輸出畫面）壓到字幕帶，就換高度；half 是字幕高度的一半（畫面比例） */
-  private faceY(p: Project, start: number, end: number, captionY: number): number | undefined {
-    return p.settings.avoidFaces === false ? undefined : avoidY(this.facesIn(p, start, end), captionY);
+  /** 這段時間臉的中心（輸出畫面的比例）；沒有臉回傳 null。推近時對準用 */
+  faceAt(p: Project, start: number, end: number): { x: number; y: number } | null {
+    const f = this.facesIn(p, start, end), mid = (v: number[]) => v.toSorted((a, b) => a - b)[v.length >> 1]!;
+    const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    return f.length ? { x: clamp(mid(f.map((b) => b[0]! + b[2]! / 2))), y: clamp(mid(f.map((b) => b[1]! + b[3]! / 2))) } : null;
+  }
+
+  /** 示意動畫要用的：那段時間臉在哪裡、主畫面放大幾倍（整段固定，人才不會忽大忽小）、品牌色 */
+  private stageView(p: Project, spans: StageSpan[], props: ShortProps, brand: ReturnType<typeof loadBrand>): NonNullable<ShortProps['stages']> {
+    const mid = (v: number[]) => v.toSorted((a, b) => a - b)[v.length >> 1]!, colors = brand.kit?.colors ?? {}, fx = props.captions?.fx?.colors;
+    const dark = colors.navy ?? colors.ink ?? '#25264A', hex = (c: string | undefined, d: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : d);
+    return {
+      look: { base: hex(dark, '#25264A'), accent: hex(fx?.accent ?? colors.sky, '#F6D164'), alert: hex(fx?.alert, '#FF7A59'), paper: '#FFFFFF', family: props.look.fontFamily },
+      spans: spans.map((s) => {
+        const f = this.facesIn(p, s.start, s.end), scale = props.framing.find((x) => s.start >= x.from && s.start < x.from + x.duration)?.scale ?? 1, ay = props.effectLook.anchorY, at = (v: number, o: number) => Math.round((o + (v - o) * scale) * 1e4) / 1e4;
+        return { ...s, scale, face: f.length ? { x: at(mid(f.map((b) => b[0]! + b[2]! / 2)), 0.5), y: at(mid(f.map((b) => b[1]! + b[3]! / 2)), ay), h: Math.round(mid(f.map((b) => b[3]!)) * scale * 1e4) / 1e4 } : null };
+      }),
+    };
+  }
+
+  /** 講這幾個字（W00033-W00036、S012）時臉在哪裡；都剪掉了或沒有臉就給畫面中間偏上 */
+  faceOn(p: Project, ref: string): { x: number; y: number } {
+    const ts = this.store.transcripts(p.id), ids = new Set(parseRefs(ts, [ref]).flatMap((r) => ts.find((t) => t.media === r.media)!.words.slice(r.from, r.to).map((w) => w.id)));
+    const on = timelineWords(p, ts).filter((w) => ids.has(w.id));
+    return (on.length && this.faceAt(p, Math.min(...on.map((w) => w.start)), Math.max(...on.map((w) => w.end)))) || { x: 0.5, y: 0.35 };
   }
 
   /** 這段時間出現過的人臉（輸出畫面的比例）；給 visuals 時，全螢幕的插入畫面蓋住主畫面，看插入畫面裡的臉（人去背融進動畫） */
@@ -882,9 +968,26 @@ export class Studio {
     for (let i = 0; i < todo.length; i += 2) await Promise.all(todo.slice(i, i + 2).map(one));
   }
 
-  private withFaceY(p: Project, page: CaptionPage, captionY: number): { y?: number } {
-    const y = this.faceY(p, page.start, page.end, captionY);
-    return y === undefined ? {} : { y };
+  private withFaceY(p: Project, pages: readonly CaptionPage[], captionY: number, visuals: readonly VisualLayer[]): CaptionPage[] {
+    if (p.settings.avoidFaces === false) return [...pages];
+    // 同一個鏡頭有一頁要讓開，整個鏡頭一起換高度，字才不會上下跳
+    const shots = byShot(pages.map((g) => ({ g, shot: this.shotAt(p, g.start, g.end, visuals) })));
+    const y = new Map(shots.flatMap((list) => {
+      const at = avoidY(list.flatMap(({ g }) => this.facesIn(p, g.start, g.end, visuals)), captionY);
+      return at === undefined ? [] : list.map(({ g }) => [g, at] as const);
+    }));
+    return pages.map((g) => (y.has(g) ? { ...g, y: y.get(g)! } : g));
+  }
+
+  /** 這段時間大部分在哪個鏡頭：蓋滿畫面的插入素材，或主畫面的素材（跳剪、推近都算同一個鏡頭） */
+  private shotAt(p: Project, start: number, end: number, visuals: readonly VisualLayer[]): string {
+    const full = visuals.filter(coversAll).toReversed(), count = new Map<string, number>();
+    for (let f = start; f < Math.max(end, start + 1); f += 2) {
+      const over = full.find((v) => f >= v.start && f < v.end);
+      const shot = over ? `插入 ${over.id}` : `主畫面 ${timelineToSource(p, f)?.clip.media ?? ''}`;
+      count.set(shot, (count.get(shot) ?? 0) + 1);
+    }
+    return [...count].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   }
 
   private lottieCache = new Map<string, { mtime: number; data: Record<string, unknown> }>();
@@ -947,6 +1050,18 @@ export class Studio {
     return [...ids].toSorted();
   }
 
+  /** 這支片每個用途選了哪一款自己匯入的字型（專案選的，沒選就是品牌的） */
+  fontPicks(p: Project) {
+    return pickFonts(captionSettings(p).fonts, loadBrand(p.id).fonts);
+  }
+  /** 畫面上真的會出現的字型：字幕關掉、沒有字卡的時候就不用管那幾款的授權 */
+  fontsShown(p: Project): string[] {
+    const cs = captionSettings(p);
+    const brand = loadBrand(p.id).fonts;
+    const cards = layersOf(p).some((t) => t.kind === 'text' && !t.hidden && t.items.length) || effectSettings(p).pops.length > 0;
+    return [...new Set([...(cs.enabled ? Object.entries(pickFonts(cs.fonts, brand)).flatMap(([r, id]) => (r === 'title' ? [] : [id])) : []), ...(cards ? Object.values(pickTitle(cs.fonts, brand)) : [])])];
+  }
+
   /**
    * 授權檢查：未記錄授權一律列為問題；營利頻道再擋下不可商用的素材。
    * 需要標註的素材（CC-BY 類或有標註文字）整理成可以貼到影片說明的文字。
@@ -971,6 +1086,10 @@ export class Studio {
         credits.push(lic.attribution ?? `${asset.name} — ${lic.source}（${lic.type}）${lic.url ? ` ${lic.url}` : ''}`);
       }
     }
+    const fonts = this.fontsShown(p);
+    const bad = fontProblems(fonts);
+    problems.push(...bad.missing, ...bad.unlicensed);
+    if (!bad.missing.length && !bad.unlicensed.length) ok.push(...fonts);
     return { problems, credits, ok };
   }
 
@@ -1461,6 +1580,7 @@ export class Studio {
     });
   }
 
+  /** 真人講話的素材會再量一次贅字的邊界、把字裡面的停頓拿出來（media_ai.edges），剪贅字才剪得乾淨 */
   transcribe(id: string, mediaId?: string, force = false) {
     const p = this.store.get(id);
     const targets = mediaId
@@ -1506,6 +1626,23 @@ export class Studio {
               },
             },
           );
+          // 量不出來就用原本的逐字稿，不要整個轉錄失敗；AI 配音照稿子唸，沒有贅字
+          let measured = '';
+          if (!scriptArgs.length) {
+            update({ message: `量 ${m.id} 的贅字和停頓` });
+            try {
+              await run('uv', ['run', '--project', MEDIA_AI_DIR, 'python', '-m', 'media_ai.edges', '--audio', audio, '--raw', out, '--out', out], {
+                cwd: MEDIA_AI_DIR,
+                onStdout: (chunk) => {
+                  const at = [...chunk.matchAll(/MEASURE (\d+)\/(\d+)/g)].at(-1);
+                  if (at) update({ message: `量 ${m.id} 的贅字和停頓：${at[1]}／${at[2]}` });
+                  measured = /DONE (.+)/.exec(chunk)?.[1] ?? measured;
+                },
+              });
+            } catch (err) {
+              measured = `贅字邊界量不出來（${errText(err)}），剪贅字時要自己聽有沒有切乾淨`;
+            }
+          }
           const raw = JSON.parse(readFileSync(out, 'utf8')) as RawTranscript & { dropped?: number };
           const { raw: fixed, count } = applyCorrections(raw, brand.corrections);
           let summary = '';
@@ -1515,7 +1652,7 @@ export class Studio {
             q.media[m.id]!.transcript = 'ready';
             const first = t.sentences[0]?.id ?? '-';
             const last = t.sentences.at(-1)?.id ?? '-';
-            summary = `${m.id}：${t.sentences.length} 句（${first}–${last}）、${t.words.length} 字；過濾幻覺句 ${raw.dropped ?? 0} 段；依詞彙表校正 ${count} 處${scriptArgs.length ? '；字照稿子（' + script.split('/').pop() + '）' : ''}`;
+            summary = `${m.id}：${t.sentences.length} 句（${first}–${last}）、${t.words.length} 字；過濾幻覺句 ${raw.dropped ?? 0} 段；依詞彙表校正 ${count} 處${measured && `；${measured}`}${scriptArgs.length ? '；字照稿子（' + script.split('/').pop() + '）' : ''}`;
           });
           results.push(summary);
         } catch (err) {
@@ -1891,9 +2028,11 @@ export class Studio {
     const kinds = wanted.filter((k) => k === 'cue' || k === 'act' || cfg[k]);
     const p = this.store.get(id);
     // 隨內容變化的字幕：每種演法配自己的音
-    const fx = this.shortProps(p).captions?.fx;
+    const film = this.shortProps(p);
+    const fx = film.captions?.fx;
+    const cards = [...film.visuals, ...film.pops].flatMap((v) => ('text' in v && v.fx ? [{ id: v.id, start: v.start, end: v.end, text: v.text, fx: v.fx }] : []));
     const acts = fx && wanted.includes('act') ? fxCues(fx, p.fps) : [];
-    const plan = planAutoSfx(p, this.store.transcripts(id), { kinds, maxPerMinute: cfg.maxPerMinute, ...(opts.taps && { taps: opts.taps }), ...(opts.cues && { cues: opts.cues }), acts });
+    const plan = planAutoSfx(p, this.store.transcripts(id), { kinds, maxPerMinute: cfg.maxPerMinute, ...(opts.taps && { taps: opts.taps }), ...(opts.cues && { cues: opts.cues }), acts, cards });
     if (!plan.length) return { summary: '沒有需要配音效的地方（或已達每分鐘上限、附近已有音效）', version: p.version };
     const pool: SfxCandidate[] = (await listAssets())
       .filter((a) => a.category === 'sfx' && a.type === 'audio')

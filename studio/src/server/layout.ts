@@ -2,22 +2,54 @@
 // 移不開的（手動指定位置、沒有空位）記成版面問題，給編輯台和 Claude 看。
 import { arrange, KIND_NAME, logoBox, type LayoutElement, type LayoutIssue } from '../model/arrange.ts';
 import { readability } from '../model/color.ts';
-import { behindLayout, fitY, pageBox } from '../model/capfx.ts';
+import { behindLayout, fitY, joinFaces, pageBox, TRAIL } from '../model/capfx.ts';
 import { advance, blockSpan, captionSpan, fitSize } from '../model/textmetrics.ts';
 import type { SafeZone } from '../model/safezone.ts';
 import { styleExtent, type TextStyleSpec } from '../model/textstyle.ts';
 import type { ShortProps } from '../remotion/props.ts';
-import { captionSpec, popSpec, templateSpec } from '../remotion/styles.ts';
+import { captionSpec, cardBand, HOOK_RATIO, popSpec, templateSpec } from '../remotion/styles.ts';
 
 /** 估一塊字畫出來的大小（px），和合成元件用同一套算法：字寬、字距、描邊、底框；高度含描邊 */
-function blockSize(text: string, spec: TextStyleSpec, size: number, lineHeight: number) {
-  return { w: blockSpan(text, spec) * size, h: (text.split('\n').length * lineHeight + styleExtent(spec).y) * size };
+function blockSize(text: string, spec: TextStyleSpec, size: number, lineHeight: number, wide?: readonly number[]) {
+  return { w: blockSpan(text, spec, wide) * size, h: (text.split('\n').length * lineHeight + styleExtent(spec).y) * size };
 }
 
-export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
+/** 字卡放哪個高度才不會蓋到臉：蓋到的最少、離原本最近 */
+export function clearOfFaces(faces: readonly (readonly number[])[], want: number, x: number, w: number, h: number, top: number, bottom: number): number {
+  const beside = faces.filter((f) => f[0]! < x + w / 2 && f[0]! + f[2]! > x - w / 2);
+  let best = { y: want, cost: Infinity };
+  for (let y = top + h / 2; y <= Math.max(top, bottom - h) + h / 2 + 1e-6; y += 0.005) {
+    const cost = Math.max(0, ...beside.map((f) => Math.min(y + h / 2, f[1]! + f[3]!) - Math.max(y - h / 2, f[1]!))) * 20 + Math.abs(y - want);
+    if (cost < best.cost) best = { y: Math.round(y * 1e4) / 1e4, cost };
+  }
+  return best.y;
+}
+
+type Card = Extract<ShortProps['visuals'][number], { kind: 'text' }>;
+/** 一張字卡多大、放在哪裡（還沒自動移開之前）；字級 px，其他是畫面比例 */
+export function cardBox(v: Card, textLook: ShortProps['textLook'], look: ShortProps['look'], W: number, H: number) {
+  const t = textLook[v.template];
+  const spec = v.styleSpec ?? templateSpec(v.template, textLook, look);
+  const size = fitSize(t.size * (v.scale ?? 1), cardBand(v.template, look).fit * W, () => blockSpan(v.text, spec, v.wide));
+  const b = blockSize(v.text, spec, size, v.template === 'headline' ? 1.2 : 1.15, v.wide);
+  return { size, w: b.w / W, h: b.h / H, x: v.pos?.x ?? (v.template === 'label' ? look.safeLeft + b.w / W / 2 : 0.5), y: v.pos?.y ?? t.y };
+}
+/** 開頭大字跟著字幕的大小走，縮成滑動時的小圖也看得清楚 */
+export const hookLook = (textLook: ShortProps['textLook'], captionPx: number): ShortProps['textLook'] => ({
+  ...textLook,
+  hook: { ...textLook.hook, size: Math.max(textLook.hook.size, Math.round(captionPx * HOOK_RATIO.make)) },
+});
+
+/** 字幕平常的字級（px） */
+export const captionSize = (cap: ShortProps['captions'], look: ShortProps['look']) => cap?.fx?.size ?? look.size * (cap?.scale ?? 1) * (cap?.style === 'bold' ? 1.35 : 1);
+
+/** facesAt：這段時間（影格）出現過的臉，畫面比例 */
+export function arrangeLayout(props: ShortProps, zone: SafeZone, facesAt: (start: number, end: number) => readonly (readonly number[])[] = () => []): ShortProps {
   const { width: W, height: H, look } = props;
   const margin = Math.max(look.safeLeft, look.safeRight);
   const els: LayoutElement[] = [];
+  const small: LayoutIssue[] = [];
+  const captionPx = captionSize(props.captions, look);
 
   // 字幕：每一頁一個元素（不會被推開，位置由版型和避開人臉決定）
   const cap = props.captions;
@@ -31,7 +63,7 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
       els.push({ id: pg.id, kind: 'caption', text: pg.rows.flat().map((k) => k.text).join(''), start: pg.start, end: pg.end, x: 0.5, y: y / H, w: box.w / W, h: box.h / H, movable: false });
     }
   } else {
-    const want = look.size * (cap?.scale ?? 1) * (cap?.style === 'bold' ? 1.35 : 1);
+    const want = captionPx;
     const box = cap?.styleSpec?.box ?? (cap?.box ? { padX: 0.38, padY: 0.12 } : undefined);
     const specAt = (px: number): TextStyleSpec =>
       cap?.styleSpec ? { ...cap.styleSpec, box: undefined } : captionSpec(cap?.style === 'bold' ? { ...look, strokeWidth: look.strokeWidth * 1.3 } : look, px);
@@ -48,13 +80,12 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
   for (const v of props.visuals) {
     if (v.kind !== 'text') continue;
     const t = props.textLook[v.template];
-    const headline = v.template === 'headline';
-    const spec = v.styleSpec ?? templateSpec(v.template, props.textLook, look);
-    const maxW = (v.template === 'label' ? (1 - look.safeLeft - look.safeRight) * 0.7 : headline ? (1 - 2 * margin) * 0.96 : (1 - look.safeLeft - look.safeRight) * 0.9) * W;
-    const size = fitSize(t.size * (v.scale ?? 1), maxW, () => blockSpan(v.text, spec));
-    const b = blockSize(v.text, spec, size, headline ? 1.2 : 1.15);
-    const x = v.pos?.x ?? (v.template === 'label' ? look.safeLeft + b.w / W / 2 : 0.5);
-    els.push({ id: v.id, kind: v.template, text: v.text.replace(/\n/g, ' '), start: v.start, end: v.end, x, y: v.pos?.y ?? t.y, w: b.w / W, h: b.h / H, movable: !v.pos });
+    const { size, x, ...b } = cardBox(v, props.textLook, look, W, H);
+    if (v.template === 'hook' && !props.frame && size < captionPx * HOOK_RATIO.min) small.push({ kind: 'small', ids: [v.id], at: v.start, message: `開頭大字「${v.text.replace(/\n/g, ' ')}」只有字幕的 ${(size / captionPx).toFixed(2)} 倍，滑到的時候看不清楚（至少 ${HOOK_RATIO.min} 倍）：分成兩行、每行 7 個字以內，不要縮小` });
+    // 開頭大字不蓋臉：在按鈕欄上面找離原本最近、不碰到臉的高度
+    const faces = v.template === 'hook' && !v.pos ? facesAt(v.start, v.end) : [];
+    const y = v.pos?.y ?? (faces.length ? clearOfFaces(faces, t.y, x, b.w, b.h, zone.top, zone.column?.from ?? 1 - zone.bottom) : t.y);
+    els.push({ id: v.id, kind: v.template, text: v.text.replace(/\n/g, ' '), start: v.start, end: v.end, x, y, w: b.w, h: b.h, movable: !v.pos });
   }
 
   // 角落 logo：固定不動，其他字碰到它就讓開
@@ -74,7 +105,7 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
   // 人後大字
   for (const b of fx?.behind ?? []) {
     if (!b.mask) continue;
-    const q = behindLayout(b.token.text, W);
+    const q = behindLayout(b.token.text, W, b.em);
     const [l, r] = [Math.min(...q.map((x) => x.x - x.w / 2)), Math.max(...q.map((x) => x.x + x.w / 2))];
     els.push({ id: b.token.id, kind: 'badge', text: b.token.text, start: b.token.start, end: b.end, x: (l + r) / 2 / W, y: b.y, w: (r - l) / W, h: Math.max(...q.map((x) => x.size)) / H, movable: false });
   }
@@ -82,8 +113,8 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
   // 爆字
   for (const pop of props.pops) {
     const specAt = (px: number) => pop.styleSpec ?? popSpec(props.effectLook, px);
-    const size = fitSize(props.effectLook.popSize, (1 - 2 * margin) * 0.92 * W, (px) => blockSpan(pop.text, specAt(px)));
-    const b = blockSize(pop.text, specAt(size), size, 1.1);
+    const size = fitSize(props.effectLook.popSize, (1 - 2 * margin) * 0.92 * W, (px) => blockSpan(pop.text, specAt(px), pop.wide));
+    const b = blockSize(pop.text, specAt(size), size, 1.1, pop.wide);
     els.push({ id: pop.id, kind: 'pop', text: pop.text, start: pop.start, end: pop.end, x: 0.5, y: props.effectLook.popY, w: b.w / W, h: b.h / H, movable: true });
   }
 
@@ -103,6 +134,15 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
     return frame.background === 'black' ? '#000000' : frame.background === 'white' ? '#FFFFFF' : frame.background;
   };
   const elOf = new Map(els.map((e) => [e.id, e]));
+  // 有特效的字：碎片、裂縫不能蓋到臉和別的字
+  const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  const keepOf = (x: { id: string; fx?: unknown; start: number; end: number }) => {
+    if (!x.fx) return {};
+    const end = x.end + TRAIL;
+    const others = els.filter((e) => e.id !== x.id && e.kind !== 'caption' && e.start < end && e.end > x.start).map((e) => [e.x - e.w / 2, (y.get(e.id) ?? e.y) - e.h / 2, e.w, e.h, 0].map(r4));
+    const faces = frame ? [] : joinFaces(facesAt(x.start, end)).map((f) => [...f, 1]);
+    return others.length + faces.length ? { keep: [...others, ...faces] } : {};
+  };
   const contrastIssues: LayoutIssue[] = [];
   const check = (id: string, kind: string, text: string, at: number, spec: Parameters<typeof readability>[0], cy: number, opts: Parameters<typeof readability>[2] = {}) => {
     const problem = readability(spec, backgroundAt(cy), opts);
@@ -115,7 +155,7 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
     const cy = v.pos?.y ?? ny ?? props.textLook[v.template].y;
     // 被排到影片上（例如被常駐標題擠下來）：改用壓在影片上的樣式
     const swap = v.videoSpec && backgroundAt(cy) === 'video';
-    const next = { ...v, ...(ny !== undefined && { y: ny }), ...(swap && { styleSpec: v.videoSpec }) };
+    const next = { ...v, ...keepOf(v), ...(ny !== undefined && { y: ny }), ...(swap && { styleSpec: v.videoSpec }) };
     const spec = next.styleSpec ?? templateSpec(v.template, props.textLook, look);
     check(v.id, KIND_NAME[v.template], v.text.replace(/\n/g, ' '), v.start, spec, cy, { highlight: v.text.includes('【') });
     return next;
@@ -136,9 +176,9 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone): ShortProps {
     visuals,
     pops: props.pops.map((pop) => {
       const ny = moved(pop.id, props.effectLook.popY);
-      return ny === undefined ? pop : { ...pop, y: ny };
+      return ny === undefined && !pop.fx ? pop : { ...pop, ...keepOf(pop), ...(ny !== undefined && { y: ny }) };
     }),
     safeZone: zone,
-    layoutIssues: [...issues, ...contrastIssues].toSorted((a, b) => a.at - b.at),
+    layoutIssues: [...issues, ...contrastIssues, ...small].toSorted((a, b) => a.at - b.at),
   };
 }

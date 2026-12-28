@@ -5,6 +5,7 @@ import { AbsoluteFill, Freeze, useCurrentFrame } from 'remotion';
 import type { CaptionProbe } from '../model/capfx.ts';
 import type { ShortProps } from './props.ts';
 import { Short } from './Short.tsx';
+import { Still } from './Styled.tsx';
 
 /** 畫面上的一樣字：字幕的一頁（或其中一行、單數／雙數字）、字卡、爆字、條列徽章、人後大字、logo */
 export type ProbePart = { id: string } & CaptionProbe;
@@ -67,7 +68,9 @@ export const Probe: React.FC<ProbeProps> = ({ short, moments }) => {
       {m.parts.map((part, i) => (
         <AbsoluteFill key={i} style={{ filter: `url(#${part.ink === 'seen' ? 'seen' : 'probe'}${i})`, mixBlendMode: 'screen' }}>
           <Freeze frame={m.frame}>
-            <Short {...only(short, part)} />
+            <Still.Provider value={true}>
+              <Short {...only(short, part)} />
+            </Still.Provider>
           </Freeze>
         </AbsoluteFill>
       ))}

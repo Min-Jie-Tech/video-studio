@@ -2,6 +2,7 @@
 import type { AnimIn } from './anim.ts';
 import type { CaptionAct, CaptionProbe, FxBehind, FxChip, FxColors, FxPage, ToneId } from './capfx.ts';
 import { layout, srcToTl } from './ops.ts';
+import type { OwnFonts } from './ownfont.ts';
 import type { Emphasis, TextStyleSpec } from './textstyle.ts';
 import { fmtTime, toFrame } from './transcript.ts';
 import type { CaptionSettings, CaptionStyle, Project, Transcript } from './types.ts';
@@ -22,6 +23,8 @@ export interface CaptionRules {
   holdMs: number;
   /** 照意思斷句（不斷在「的、被、就」後面）、出現不到 0.7 秒的頁和旁邊合併 */
   phrasing?: boolean;
+  /** 自己匯入的字型：一段字多寬（單位和 maxChars 一樣）；字比較寬就提早換頁 */
+  wide?: (text: string) => number;
 }
 
 export const DEFAULT_RULES: CaptionRules = { maxChars: 10, pauseBreakMs: 450, holdMs: 350 };
@@ -38,6 +41,8 @@ export interface CaptionWord {
   head?: boolean;
   title?: string;
   y?: number;
+  /** 自己匯入的字型：這個詞多寬（em，不含描邊加的字距） */
+  w?: number;
 }
 
 export interface CaptionPage {
@@ -65,6 +70,8 @@ export interface CaptionTrack {
   anim?: AnimIn;
   /** 隨內容變化（style: smart）：排好的演法，由 CaptionsFx 畫 */
   fx?: FxTrack;
+  /** 使用者自己匯入的字型（ownfont.ts） */
+  own?: OwnFonts;
   /** 審片檢查用：只畫一部分 */
   probe?: CaptionProbe;
 }
@@ -150,6 +157,9 @@ export function timelineWords(p: Project, transcripts: readonly Transcript[]): P
 }
 
 let segmenter: Intl.Segmenter | null | undefined;
+/** 單獨一個字也常常自己成一個詞：旁邊的字不一定跟它是一起的 */
+const ALONE = new Set('的了嗎呢吧啊著過得地喔哦耶啦嘛我你妳他她它這那哪誰就也都還和跟與或在是有沒不很太會要能可把被讓給對從到比更最再又才只像將向由以而但用每各來去做找看說講想請叫等先後上下裡外好大小多少新舊全真快慢一二三四五六七八九十百千萬兩幾'.split(''));
+const NUMBER = /[第一二三四五六七八九十百千萬兩幾0-9]$/, COUNTED = /^[一二三四五六七八九十百千萬兩0-9家個位間台臺次年月天日號樓層坪元塊支張片種項樣件組戶名成倍分秒點]/;
 
 /**
  * 每個片段之後能不能斷頁。Whisper 的中文常是一字一個片段，用內建的中文斷詞
@@ -167,13 +177,20 @@ export function breakableAfter(texts: readonly string[]): boolean[] {
     ends.push(joined.length);
   }
   const wordEnds = new Set<number>();
-  for (const s of segmenter.segment(joined)) wordEnds.add(s.index + s.segment.length);
+  const segs = [...segmenter.segment(joined)].map((s) => ({ text: s.segment, end: s.index + s.segment.length }));
+  const loose = (x?: string) => Boolean(x && /^\p{Script=Han}$/u.test(x) && !ALONE.has(x));
+  segs.forEach((s, i) => {
+    const next = segs[i + 1]?.text;
+    // 斷詞字典裡沒有的行業詞會被拆成一個一個字（統｜包、商｜辦）：連著的單字當成同一個詞。「第十二家」也不拆
+    if ((loose(s.text) && loose(next)) || (next && NUMBER.test(s.text) && COUNTED.test(next))) return;
+    wordEnds.add(s.end);
+  });
   return ends.map((e) => wordEnds.has(e) || /\s/.test(joined[e] ?? ''));
 }
 
 /** 放在一頁最後面會懸著的字：後面一定還有話 */
 const NO_END = new Set(
-  '的 被 還 就 是 把 在 跟 和 與 或 也 都 很 會 要 讓 給 對 從 到 比 更 最 再 又 才 只 像 將 向 由 以 而 但 用 沒 不 別 每 各 這 那 哪 因為 所以 如果 可是 但是 而且 還有 就是 不是 只是 還是 或是 或者 一個 這個 那個 每個 需要 可以 應該 已經 比較 非常 為了 關於 雖然 然後 其實 會被 就會 也會 都會'.split(' '),
+  '第 全 的 被 還 就 是 把 在 跟 和 與 或 也 都 很 會 要 讓 給 對 從 到 比 更 最 再 又 才 只 像 將 向 由 以 而 但 用 沒 不 別 每 各 這 那 哪 因為 所以 如果 可是 但是 而且 還有 就是 不是 只是 還是 或是 或者 一個 這個 那個 每個 需要 可以 應該 已經 比較 非常 為了 關於 雖然 然後 其實 會被 就會 也會 都會'.split(' '),
 );
 /** 不能放在一頁最前面的字 */
 const NO_START = /^[的了嗎呢吧啊著過們得地喔]/;
@@ -193,7 +210,7 @@ export function awkwardAfter(texts: readonly string[]): boolean[] {
 /** 出現不到 0.7 秒的頁和旁邊合併（中間沒有停頓、合起來放得下、不會變成一頁兩個重點） */
 function mergeShort(groups: CaptionWord[][], breaks: ReadonlySet<string>, rules: CaptionRules, fps: number, total: number): CaptionWord[][] {
   const out = groups.map((g) => [...g]);
-  const width = (g: readonly CaptionWord[]) => textWidth(g.map((w) => w.text).join(''));
+  const width = (g: readonly CaptionWord[]) => (rules.wide ?? textWidth)(g.map((w) => w.text).join(''));
   const keyed = (g: readonly CaptionWord[]) => g.some((w) => w.highlight || (w.act && w.act !== 'calm'));
   const can = (a?: CaptionWord[], b?: CaptionWord[]) =>
     Boolean(a && b) &&
@@ -223,9 +240,9 @@ function mergeShort(groups: CaptionWord[][], breaks: ReadonlySet<string>, rules:
  * 每頁長度接近平均、不在詞中間斷、不留只有一兩個字的孤兒頁、優先在停頓處斷。
  * phrasing：再避開「的、被、就」這類虛字結尾，也不把同一個演法的詞拆開。
  */
-export function splitPhrase(words: readonly CaptionWord[], maxChars: number, phrasing = false): CaptionWord[][] {
+export function splitPhrase(words: readonly CaptionWord[], maxChars: number, phrasing = false, wide: (text: string) => number = textWidth): CaptionWord[][] {
   const n = words.length;
-  const widths = words.map((w) => textWidth(w.text));
+  const widths = words.map((w) => wide(w.text));
   const total = widths.reduce((a, b) => a + b, 0);
   if (total <= maxChars || n < 2) return [[...words]];
   const target = total / Math.ceil(total / maxChars);
@@ -267,18 +284,27 @@ export function buildCaptionPages(
   const { edits } = captionSettings(p);
   const pauseFrames = (rules.pauseBreakMs / 1000) * p.fps;
   const holdFrames = Math.round((rules.holdMs / 1000) * p.fps);
-  const items = timelineWords(p, transcripts).filter((w) => !edits[w.id]?.hidden);
+  const items = timelineWords(p, transcripts);
 
   // 1. 依自然斷點分成片語：句讀標點、句子開頭、長停頓（時間軸上，或原始素材裡被剪掉的停頓）、中間有字被剪掉、手動斷行
   const phrases: CaptionWord[][] = [];
   let prev: Placed | undefined;
+  /** 沒有顯示的字（改錯字時併進前一個字的、只有標點的）前後該斷的地方，留給下一個有顯示的字 */
+  let broke = false;
   for (const item of items) {
     const edit = edits[item.id];
-    const text = displayText(edit?.text ?? item.raw);
-    if (!text) {
-      prev = item;
-      continue;
-    }
+    const text = edit?.hidden ? '' : displayText(edit?.text ?? item.raw);
+    const natural =
+      !prev ||
+      CLAUSE_END.test(edits[prev.id]?.text ?? prev.raw) ||
+      item.sentenceStart ||
+      item.start - prev.end > pauseFrames ||
+      (item.srcStart - prev.srcEnd) * 1000 > rules.pauseBreakMs ||
+      item.media !== prev.media ||
+      item.index !== prev.index + 1;
+    prev = item;
+    broke ||= natural;
+    if (!text) continue;
     const word: CaptionWord = {
       id: item.id,
       text,
@@ -290,22 +316,14 @@ export function buildCaptionPages(
       ...(edit?.title && { title: edit.title }),
       ...(edit?.y !== undefined && { y: edit.y }),
     };
-    const natural =
-      !prev ||
-      CLAUSE_END.test(edits[prev.id]?.text ?? prev.raw) ||
-      item.sentenceStart ||
-      item.start - prev.end > pauseFrames ||
-      (item.srcStart - prev.srcEnd) * 1000 > rules.pauseBreakMs ||
-      item.media !== prev.media ||
-      item.index !== prev.index + 1;
-    const breakHere = edit?.break === 'before' || (edit?.break !== 'join' && natural);
+    const breakHere = edit?.break === 'before' || (edit?.break !== 'join' && broke);
     if (breakHere || !phrases.length) phrases.push([word]);
     else phrases.at(-1)!.push(word);
-    prev = item;
+    broke = false;
   }
 
   // 2. 太長的片語平均切頁
-  const split = phrases.flatMap((ph) => splitPhrase(ph, rules.maxChars, rules.phrasing));
+  const split = phrases.flatMap((ph) => splitPhrase(ph, rules.maxChars, rules.phrasing, rules.wide));
 
   // 3. 時間：從第一個字開始，到下一頁開始或最後一個字結束 + 停留時間
   const total = layout(p).at(-1)?.end ?? 0;

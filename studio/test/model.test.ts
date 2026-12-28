@@ -23,6 +23,7 @@ import {
   parseRefs,
   type RawTranscript,
   sentenceText,
+  aloneSounds,
   silenceRanges,
   transcriptLines,
 } from '../src/model/transcript.ts';
@@ -190,6 +191,24 @@ describe('逐字稿剪輯', () => {
     const r = applyOp(p, [t], 'remove_silence', {}, 'claude');
     expect(r.project.tracks.V1.map((c) => [c.in, c.out])).toEqual([[42, 132], [192, 312], [342, 512]]);
     expect(r.summary).toContain('移除');
+  });
+
+  it('單獨出現的「嗯」和停頓一起剪；接在句尾的「喔」留著', () => {
+    const { p, t: raw } = fixture(), t = structuredClone(raw);
+    const w = t.words[2]!, shift = 0.8;
+    // 第三個字變成前後都停 0.8 秒的「嗯」；最後一個字變成接在句尾的「喔」
+    w.text = '嗯';
+    for (const [i, x] of t.words.entries()) if (i >= 2) { const by = i > 2 ? shift * 2 : shift; x.start += by; x.end += by; }
+    const end = t.words.at(-1)!;
+    end.text = '喔';
+    end.start = t.words.at(-2)!.end;
+    end.end = end.start + 0.2;
+    expect(aloneSounds(t)).toEqual([w.id]);
+    const r = applyOp(p, [t], 'remove_silence', {}, 'claude');
+    expect([isWordKept(r.project, t, w), isWordKept(r.project, t, end)]).toEqual([false, true]);
+    expect(r.summary).toContain(`${w.id}「嗯」`);
+    expect(isWordKept(applyOp(p, [t], 'remove_silence', { alone: false }, 'claude').project, t, w)).toBe(true);
+    expect(isWordKept(applyOp(r.project, [t], 'cut', { restore: [w.id] }, 'you').project, t, w)).toBe(true);
   });
 
   it('精簡逐字稿標出保留狀態', () => {

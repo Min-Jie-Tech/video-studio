@@ -51,6 +51,10 @@ library/music/*.m4a
 # 客戶專用的音效（檔名用 client- 開頭）只在本機
 library/sfx/client-*
 
+# 使用者自己匯入的字型（授權是使用者的，不能散布）；內建的圓體、宋體、手寫太大，照 docs/SETUP.md 下載
+library/fonts/
+studio/remotion-public/fonts/Studio*.ttf
+
 # 本機 Claude Code 設定
 .claude/settings.local.json
 
@@ -111,3 +115,12 @@ kit/reference/
 # 使用者自己的品牌（/getting-started 產生）
 brand/local.yaml
 brand/logo/local/
+
+# 「一句剪片」App 和它的中繼服務：不走這條路了，封存在維護者的電腦（DESIGN.md 14.26）
+/mobile/
+studio/src/relay/
+studio/test/relay*.test.ts
+
+# 專屬片尾：做的時候的資料夾（使用者的品牌）、檢查用的總覽圖
+/my-ending/
+kit/ending/example/*.jpg

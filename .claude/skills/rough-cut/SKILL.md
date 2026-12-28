@@ -12,11 +12,12 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 
 ## 1. 準備
 
+- 在雲端電腦（手機的 Claude Code）：先跑 `studio/bin/cloud-setup`。看不到 `studio` 工具就在 `studio/` 用 `npx tsx test/mcp-call.ts <工具> '<JSON>'`，參數一樣。使用者傳的影片在 `~/.claude/uploads/`。人像去背不能用，成片用傳檔案的工具交給他。
 - 給的是影片路徑：`project_create`（名稱用使用者給的，沒給就用檔名），再 `media_import`。
 - 給的是專案 id：`project_summary`。若版本比上次多了使用者的變更，先 `history`（action: changes）看他改了什麼，**不要覆蓋**。
 - 素材是橫式（螢幕錄影、Podcast、橫拍）時，用 `project_settings` 的 layout 設成框式版型（例如 {aspect: "4:3", background: "blur"}）：上方常駐標題、中間畫面、下方字幕；字幕和標題會自動移到框外。不要直接裁切填滿（會切掉重點）。
 
-- **品牌**：新專案用 `pack` 套用這台電腦的預設風格包：`brand/local.yaml` 的 `default_pack`（`/getting-started` 設的）；沒有這個檔就用 `oneclick-bright`（OneClick 的品牌色系、角落 logo、結尾卡、亮色調色）。使用者指定了別的風格包就用他指定的；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或片尾時，用 `project_settings` 的 brand 關掉。
+- **品牌**：新專案用 `pack` 套用這台電腦的預設風格包：`brand/local.yaml` 的 `default_pack`（`/getting-started` 設的）；沒有這個檔就是還沒設品牌：先做 `/getting-started` 第 3 步，建好再剪，不要拿 OneClick 的來用。使用者指定了別的風格包就用他指定的；框式版型的背景用 `background: "brand"`。使用者說不要 logo 或片尾時，用 `project_settings` 的 brand 關掉。
 - **片尾**：品牌固定的那一款會自動接上，不用做、不用問（DESIGN.md 14.17）。`ending` 的 show（project）看這支片能改什麼：有留言關鍵字的，從內容挑兩三個字填 `brand.cta.keyword`。顯示「還沒選」時先用一般的結尾卡剪完，交片時提一句可以用他的 logo 做三款片尾來選，不要中途問。
 
 ## 2. 轉錄並校字
@@ -27,7 +28,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 ## 3. 剪 NG 和贅詞（這是你的主要判斷）
 
 - **NG 重講**：同一句講了不只一次，保留最後一次完整、流暢的，前面的剪掉。看不出差異時才用 `transcript_get`（words: true）看字層級。
-- **贅詞**：`find_fillers` 只是候選，要看語意。「那個人」的「那個」不是贅詞；句尾的「啊」常是語氣，保留。
+- **贅詞**：`find_fillers` 只是候選，要看語意。「句子開頭的贅字」是量過邊界的，逐個判斷，沒有意思就剪。「那個人」的「那個」不是贅詞；句尾的「啊」常是語氣，保留。
 - 一次 `cut` 把所有要剪的 ID 一起送出。
 
 ## 4. 去停頓
@@ -40,7 +41,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 
 - 從逐字稿挑 2–3 句最能讓人停下來的候選（結論、數字、反差、問句），列給使用者選。
 - 使用者選了之後：用 `clip_edit`（split）把那句切成獨立片段，再用 `clip_edit`（move, to: 0）移到最前面。原位置要不要保留，問使用者。
-- **hook 字卡**：把 hook 濃縮成 12 字以內的一句（數字用阿拉伯數字），放在標題字卡軌：沒有就先 `track_edit` add role: title，再 `items_edit` add { track, at: "start", text, template: "hook", duration_ms: 2500 }。
+- **hook 字卡**：把 hook 濃縮成兩行、每行 7 個字以內（用 `\n` 換行，數字用阿拉伯數字，重點詞用【】包起來變色），不要給 scale 縮小（字級要是字幕的 1.3 倍以上，系統會自動放大），放在標題字卡軌：沒有就先 `track_edit` add role: title，再 `items_edit` add { track, at: "start", text, template: "hook", duration_ms: 2500 }。
 
 ## 6. 檢查
 
@@ -58,7 +59,7 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
 - 使用者說字幕要安靜、簡單，就用 style: bold（整句一次出現、字大）；背景很花看不清楚時加 box: true。
 
 - `captions_get` 看每一頁。
-- **錯字**：用 `captions_edit` 的 text 修正（範圍時第一個字換成新文字、其餘隱藏）。同一個錯字以後還會出現的話，建議使用者加進 `brand/glossary.yaml`。
+- **錯字**：用 `captions_edit` 的 text 修正（範圍時第一個字換成新文字、其餘隱藏）。字幕照他講的寫，只有贅字、口誤可以藏，其他的字不要拿掉。同一個錯字以後還會出現的話，建議使用者加進 `brand/glossary.yaml`。
 - **演法**（smart）：錯字、剪接都定了，用 `direct` 一次指定整支。約七成的頁平講。
 - **強調字**（其他樣式）：每頁最多 1 個，挑數字、結論、關鍵名詞；整支片不要超過三分之一的頁有強調。
 - **字不能重疊**：字幕、字卡、爆字、徽章、插入畫面裡的字，任何兩樣都不能疊。`captions_get` 或 `project_summary` 說有重疊就馬上改，不要留到品檢。
@@ -74,8 +75,11 @@ argument-hint: <影片路徑或專案 id> [專案名稱]
   - 爆字的字通常也設成字幕強調字，視覺會一致。
   - 字幕是 smart 時通常不用爆字，也不放和演法內容一樣的字卡（「第 1 點」「先關水！」）：同一句話會出現兩次，還會疊在一起。
 - **組合技**：`recipe`（list）看目前可用的組合技（例如 emphasis：爆字＋強調＋低音；chapter：甩鏡轉場＋咻＋標題字卡）。同一個效果要套好幾處時，用 `recipe`（apply, word）一次完成，比分別呼叫省額度，也能一鍵復原。
+- **開頭大字、字卡、爆字的特效**：意思對得上才加 `fx`（碎裂、砸裂…，選法在 `brand/captions.md`「字的特效」），和字幕的合起來一支片最多 3 次。
 - 專案套用了風格包時（`project_summary` 會顯示），組合技和音效會跟著風格包換。
 - **區域放大**（螢幕錄影、軟體教學、簡報）：講到某個按鈕、選單、數字時，用 `effects_edit` 的 add_focus（word、x、y、zoom）推近過去，講完自動拉回。先用 `preview_frame` 看那一格決定 x、y（框式版型時是框裡畫面的比例），倍率 1.5–2.5 最常用；同一段不要連續放大太多次。
+- **慢慢推近**：整支片最重要的那一句（結論、最想讓人記住的），用 add_focus 帶 `push: true`，整句 1.02 → 1.10 慢慢靠近臉。通常一支片一句，不要和轉場、插入畫面同一句。
+- **插照片**：有講到人、合照、現場，而使用者給了照片時，用 `kit/render-photo.mjs`（`kit/README.md`「照片運鏡」）：講到誰只亮誰，同一張照片再出現會換構圖。它說避不開路人時，交片要講。
 - 用 `preview_strip` 看一次爆字前後幾格，確認大字和字幕沒有重疊、推近後構圖還好。
 
 - **常駐標題**：口播、知識型影片在 hook 定案後加一個 template: headline 的文字項目（at: start、end: end），兩行內、用 `\n` 換行，關鍵字用【】包起來變色，例如「用 Claude【10 分鐘】\n剪好一支短影音」。

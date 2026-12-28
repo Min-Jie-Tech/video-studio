@@ -4,13 +4,14 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { CaptionProbe } from '../model/capfx.ts';
 import type { FxTrack } from '../model/captions.ts';
+import type { OwnFonts } from '../model/ownfont.ts';
 import { drawBehind, drawCaptions, type FxScene } from './capfx/engine.ts';
-import { lookFonts, useFonts } from './fonts.ts';
+import { lookFonts, ownSpecs, useFonts } from './fonts.ts';
 import type { CaptionLook, FramingSpan, ShortProps } from './props.ts';
 
 const FULL = { width: '100%', height: '100%' } as const;
 
-function useScene(fx: FxTrack, look: CaptionLook, zone: ShortProps['safeZone'], mark: ShortProps['watermark']): FxScene {
+function useScene(fx: FxTrack, own: OwnFonts | undefined, look: CaptionLook, zone: ShortProps['safeZone'], mark: ShortProps['watermark']): FxScene {
   const { width, height } = useVideoConfig();
   return useMemo(() => {
     const margin = Math.max(look.safeLeft, look.safeRight);
@@ -31,16 +32,17 @@ function useScene(fx: FxTrack, look: CaptionLook, zone: ShortProps['safeZone'], 
       chipTop: Math.max(top + 12, logo + 12),
       family: look.fontFamily,
       ...(look.latin && { latin: look.latin.family }),
+      ...(own && { own }),
     };
-  }, [fx, look, zone, mark, width, height]);
+  }, [fx, own, look, zone, mark, width, height]);
 }
 
-export const CaptionsFx: React.FC<{ fx: FxTrack; look: CaptionLook; zone: ShortProps['safeZone']; watermark: ShortProps['watermark']; probe?: CaptionProbe | undefined }> = ({ fx, look, zone, watermark, probe }) => {
+export const CaptionsFx: React.FC<{ fx: FxTrack; own?: OwnFonts | undefined; look: CaptionLook; zone: ShortProps['safeZone']; watermark: ShortProps['watermark']; probe?: CaptionProbe | undefined }> = ({ fx, own, look, zone, watermark, probe }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const ref = useRef<HTMLCanvasElement>(null);
-  const fonts = useFonts(useMemo(() => [...lookFonts(look), ...fx.fonts], [look, fx.fonts]));
-  const scene = useScene(fx, look, zone, watermark);
+  const fonts = useFonts(useMemo(() => [...lookFonts(look), ...fx.fonts, ...ownSpecs(own)], [look, fx.fonts, own]));
+  const scene = useScene(fx, own, look, zone, watermark);
   useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
@@ -55,12 +57,12 @@ export const CaptionsFx: React.FC<{ fx: FxTrack; look: CaptionLook; zone: ShortP
 };
 
 /** 人後大字：放在鏡頭裡、影片上面；遮罩一格一張 PNG */
-export const BehindText: React.FC<{ fx: FxTrack; look: CaptionLook; zone: ShortProps['safeZone']; framing: readonly FramingSpan[]; anchorY: number }> = ({ fx, look, zone, framing, anchorY }) => {
+export const BehindText: React.FC<{ fx: FxTrack; own?: OwnFonts | undefined; look: CaptionLook; zone: ShortProps['safeZone']; framing: readonly FramingSpan[]; anchorY: number }> = ({ fx, own, look, zone, framing, anchorY }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const ref = useRef<HTMLCanvasElement>(null);
-  const fonts = useFonts(useMemo(() => [...lookFonts(look), ...fx.fonts], [look, fx.fonts]));
-  const scene = useScene(fx, look, zone, undefined);
+  const fonts = useFonts(useMemo(() => [...lookFonts(look), ...fx.fonts, ...ownSpecs(own)], [look, fx.fonts, own]));
+  const scene = useScene(fx, own, look, zone, undefined);
   const hit = fx.behind.find((b) => b.mask && frame >= b.token.start && frame < b.end);
   const zoom = framing.find((f) => frame >= f.from && frame < f.from + f.duration)?.scale ?? 1;
   useLayoutEffect(() => {

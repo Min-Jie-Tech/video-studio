@@ -4,8 +4,11 @@ import type { AnimSpec } from '../model/anim.ts';
 import type { LayoutIssue } from '../model/arrange.ts';
 import type { TextStyleSpec } from '../model/textstyle.ts';
 import type { FocusSpan } from '../model/focus.ts';
+import type { StageLook, StageView } from './stage/engine.ts';
 import type { SafeZone } from '../model/safezone.ts';
 import type { CaptionTrack } from '../model/captions.ts';
+import type { WordFxAct } from '../model/capfx.ts';
+import type { OwnFonts } from '../model/ownfont.ts';
 import type { EndingAct, EndingAsk, EndingColors, EndingFont, EndingPart, EndingTimes } from '../model/ending.ts';
 import type { FontSpec } from './fonts.ts';
 
@@ -47,6 +50,8 @@ export type CaptionLook = {
   /** 安全區左右邊界（比例），字幕只放在這中間 */
   safeLeft: number;
   safeRight: number;
+  /** 按鈕欄上面的右邊界（比例）：開頭大字放在上面，可以用到這裡 */
+  safeEdge?: number;
   /** 英文、數字另外用的字型（品牌字型）：family 名稱、remotion-public/fonts/ 的檔名；src 只有編輯台給（輸出時用 staticFile）。中文還是用 fontFamily */
   latin?: { family: string; file: string; src?: string };
 };
@@ -68,6 +73,11 @@ export type PopText = {
   y?: number;
   /** 花字樣式；沒有就用 style.yaml 的爆字顏色、描邊 */
   styleSpec?: TextStyleSpec;
+  /** 自己匯入的字型：每一行量好的寬度（em） */
+  wide?: number[];
+  /** 字的特效；keep：碎屑不能蓋到的地方 */
+  fx?: WordFxAct;
+  keep?: number[][];
 };
 
 export type EffectLook = {
@@ -96,6 +106,8 @@ export type VisualLayer =
       mask?: 'none' | 'rounded' | 'circle';
       opacity?: number;
       blend?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+      backdrop?: 'blur';
+      drift?: number;
       /** 疊層影片保留原音時的音量（dB）；undefined = 靜音 */
       gainDb?: number;
     }
@@ -118,6 +130,11 @@ export type VisualLayer =
       videoSpec?: TextStyleSpec;
       /** 進出場、循環動畫；沒有就用範本預設 */
       anim?: AnimSpec;
+      /** 自己匯入的字型：每一行量好的寬度（em） */
+      wide?: number[];
+      /** 字的特效（碎裂、燒掉…）；keep：碎屑不能蓋到的地方（畫面比例，第五個數字是 1 的是臉） */
+      fx?: WordFxAct;
+      keep?: number[][];
     }
   | {
       kind: 'lottie';
@@ -169,6 +186,8 @@ export type ShortProps = {
   punches: Punch[];
   pops: PopText[];
   effectLook: EffectLook;
+  /** 開頭大字、字卡、爆字用的自己匯入的字型 */
+  titleFonts?: OwnFonts;
   visuals: VisualLayer[];
   audio: AudioLayer[];
   /** 主軌原音音量（dB）；null = 靜音 */
@@ -189,6 +208,8 @@ export type ShortProps = {
   frame?: FrameProps | null;
   /** 區域放大（螢幕錄影常用） */
   focus?: FocusSpan[];
+  /** 示意動畫（手機 App 會畫；電腦版用 kit 算好的影片，這裡不畫） */
+  stages?: { spans: StageView[]; look: StageLook };
   /** 閃白轉場、卡點閃白的顏色（品牌色）；沒有就是白色 */
   flashColor?: string;
   /** 角落 logo 浮水印（位置、寬度是畫面比例） */

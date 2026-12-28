@@ -30,31 +30,34 @@ export const tracking = (spec: Pick<TextStyleSpec, 'stroke' | 'outer' | 'box'>) 
 export const MIN_GAP = 0.04;
 
 /** 一個詞在一行裡最多能放大幾倍、還不會碰到旁邊的字（把兩邊的字距用完為止） */
-export function growRoom(text: string, spec: Pick<TextStyleSpec, 'stroke' | 'outer' | 'box'>): number {
+export function growRoom(text: string, spec: Pick<TextStyleSpec, 'stroke' | 'outer' | 'box'>, wide = advance(text)): number {
   const t = tracking(spec);
-  return 1 + (2 * t) / (advance(text) + [...text].length * t);
+  return 1 + (2 * t) / (wide + [...text].length * t);
 }
 
 /** 一行字畫出來多寬（em）：字寬＋字距＋描邊和立體陰影；底框的留白另外算（styleExtent） */
-export function lineSpan(text: string, spec: TextStyleSpec): number {
+export function lineSpan(text: string, spec: TextStyleSpec, wide = advance(text)): number {
   const n = [...text].length;
-  return advance(text) + n * tracking(spec) + 2 * edgeOf(spec) + (spec.depth ? 0.24 : 0);
+  return wide + n * tracking(spec) + 2 * edgeOf(spec) + (spec.depth ? 0.24 : 0);
 }
-/** 好幾行（\n）取最寬的；【】是標記，不佔位置 */
-export const blockSpan = (text: string, spec: TextStyleSpec) => Math.max(...text.split('\n').map((l) => lineSpan(l.replace(/[【】]/g, ''), spec))) + (spec.box ? 2 * spec.box.padX : 0);
+/** 一塊字的每一行，去掉【】標記 */
+export const plainLines = (text: string) => text.split('\n').map((l) => l.replace(/[【】]/g, ''));
+/** 好幾行（\n）取最寬的；【】是標記，不佔位置。wide：自己匯入的字型，每一行量好的寬度（em） */
+export const blockSpan = (text: string, spec: TextStyleSpec, wide?: readonly number[]) => Math.max(...plainLines(text).map((l, i) => lineSpan(l, spec, wide?.[i]))) + (spec.box ? 2 * spec.box.padX : 0);
 
 /** 前一個詞的結尾、後一個詞的開頭都是英數字時，中間空一格 */
 export const latinGap = (prev: string | undefined, next: string) => (prev !== undefined && /[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(next) ? 0.28 : 0);
 
 /** 一頁字幕畫出來多寬（em）：字寬、字距、描邊，加上螢光筆底、放大彈出、英文之間多出來的空間 */
-export function captionSpan(words: readonly Pick<CaptionWord, 'text' | 'highlight'>[], spec: TextStyleSpec, emphasis: Emphasis): number {
-  let w = lineSpan(words.map((x) => x.text).join(''), spec);
+export function captionSpan(words: readonly Pick<CaptionWord, 'text' | 'highlight' | 'w'>[], spec: TextStyleSpec, emphasis: Emphasis): number {
+  // 自己匯入的字型：每個詞帶著量好的寬度
+  let w = lineSpan(words.map((x) => x.text).join(''), spec, words.reduce((n, x) => n + (x.w ?? advance(x.text)), 0));
   words.forEach((x, i) => {
     const prev = words[i - 1];
     w += latinGap(prev?.text, x.text);
     if (!x.highlight) return;
     if (emphasis === 'marker') w += (prev?.highlight ? 0 : 0.12) + (words[i + 1]?.highlight ? 0 : 0.12);
-    if (emphasis === 'pop') w += 0.24 * advance(x.text);
+    if (emphasis === 'pop') w += 0.24 * (x.w ?? advance(x.text));
   });
   return w;
 }

@@ -6,6 +6,8 @@
 
 ## 1. 需要什麼
 
+> 沒有電腦、只用手機（Claude App 的 Code 分頁）：不用照這份裝，在雲端跑 `studio/bin/cloud-setup` 就好，見 DESIGN.md 14.26。
+
 - **Mac，Apple 晶片（M 系列）**：轉錄用 mlx-whisper，只能在 Apple 晶片上跑。
 - [Homebrew](https://brew.sh)，再裝：
   ```bash
@@ -85,6 +87,14 @@ uv run --project kit python kit/music_check.py
 ```
 
 照列出的網址到 Pixabay 下載，存成同樣的檔名放進 `library/music/`。
+
+**圓體、宋體、手寫字型（選用）**：食品、美容、醫療、房產、教育調性的字幕，和引述、語氣的字會用到。沒下載會借用 macOS 內建的，畫面每台電腦可能不一樣。都是 OFL 授權，可以商用；檔案太大（共 31 MB）沒有放進 GitHub：
+
+```bash
+B=https://raw.githubusercontent.com/google/fonts/main/ofl; D=studio/remotion-public/fonts; curl -fL -o $D/StudioRound.ttf $B/huninn/Huninn-Regular.ttf && curl -fL -o $D/StudioSerif.ttf "$B/notoseriftc/NotoSerifTC%5Bwght%5D.ttf" && curl -fL -o $D/StudioHand.ttf $B/iansui/Iansui-Regular.ttf
+```
+
+下載完要重啟服務。自己的字型不用放這裡，在編輯台「字幕」的「字型」匯入就好。
 
 **demo 系統**：錄電腦畫面用 demo.oneclick.tw。2026-11-27 起登入頁拿掉了「DEMO 一鍵登入」，改成先執行 `node kit/demo-login.mjs`：會開一個獨立設定檔的 Google Chrome 視窗，由使用者自己輸入帳號密碼登入（Claude 不輸入、不看密碼），登入成功後只把 demo 的登入 cookie 存到 `studio/.cache/demo-cookies.json`（不進 GitHub）。之後 `kit/cdp.mjs` 的 `demoLogin` 自動沿用；過期了（錄影時又跳回登入頁）就再跑一次。一鍵登入如果恢復，`demoLogin` 會優先按它。第二個帳號（例如派工系統教學用的師傅帳號）用 `LOGIN_AS=<名稱> node kit/demo-login.mjs [網址]` 登入，存成 `demo-cookies-<名稱>.json`；錄影時同樣加 `LOGIN_AS`。網址可以直接給「重設密碼連結」，使用者在跳出來的視窗設好密碼就會自動存下登入狀態。
 
@@ -265,6 +275,34 @@ TikTok 自動發布是「送到草稿匣」：編輯台按一下，影片送到 
 9. **送 YouTube 審核**（之後要讓影片直接公開才需要）：填 [YouTube API Services 稽核表單](https://support.google.com/youtube/contact/yt_api_form)，說明是自家頻道上傳自己做的教學影片。通過後把 keys.env 的 `YT_PRIVACY` 改成 `public`（或 `unlisted`）。
    - 每天上傳的額度：API 預設每天 10,000 單位，上傳一支約 100 單位，夠用。
 
+### 6.8 看成效（FB、IG）
+
+影片頁的「成效」會讀 FB、IG 的觀看、前 3 秒離開、平均看多久。用同一個 Meta App，多加兩個權限，不用送審。
+
+1. App 主控台 →「用途」，各按「自訂」，到「權限和功能」新增（名稱以畫面為準）：
+   - 粉絲專頁：`read_insights`。
+   - Instagram：`instagram_manage_insights`。
+2. 照第 6.3 節重新產生權杖。**原本那幾個權限也要一起勾**，再加上這兩個。授權畫面選同一個粉專和 IG。
+3. 在權杖欄位按複製，再跑：
+
+   ```bash
+   cd studio && npm run social -- --paste META_USER_TOKEN
+   ```
+
+4. 檢查連線，看到「可以讀 FB、IG 成效」就好了：
+
+   ```bash
+   cd studio && npm run social
+   ```
+
+5. 看數據：打開影片頁，或跑：
+
+   ```bash
+   cd studio && npm run insights
+   ```
+
+App 一樣停在「尚未發佈」，不要按發佈。
+
 ## 7. 不在 GitHub 的東西
 
 | 東西 | 在哪裡 | 怎麼來 |
@@ -275,6 +313,8 @@ TikTok 自動發布是「送到草稿匣」：編輯台按一下，影片送到 
 | 每支片的單集資料夾（稿子、錄影、配音、成品） | `episodes/` | 做片時產生；要交接請另外傳檔 |
 | 自己的品牌 | `brand/local.yaml`、`brand/logo/local/`、`packs/<代號>/` | `/getting-started`，或 `kit/new_brand.py` |
 | 配樂原檔 | `library/music/*.mp3` | 第 5 節 |
+| 圓體、宋體、手寫字型 | `studio/remotion-public/fonts/Studio*.ttf` | 第 5 節（選用） |
+| 自己匯入的字型 | `library/fonts/` | 在編輯台「字幕」的「字型」重新匯入同一個檔案（授權是你的，不能放上 GitHub） |
 | 試做的素材 | `samples/` | 不需要（只是試做過程，結論都寫在 DESIGN.md） |
 | 編好的去背工具 | `kit/segment/.bin/` | 第一次去背時自動編譯（要 Xcode 命令列工具） |
 | 音效試聽候選、AI 音效模型 | `sfx-local/out/`、Hugging Face 快取 | 第 5 節（選用） |

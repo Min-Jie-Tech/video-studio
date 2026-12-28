@@ -25,6 +25,8 @@ export const FB_SCOPES = [
   'instagram_content_publish',
   'instagram_manage_comments',
 ] as const;
+/** 讀成效另外要的權限（insights.ts）：沒有也能發布，所以少了只提醒 */
+export const INSIGHT_SCOPES = ['read_insights', 'instagram_manage_insights'] as const;
 /** Threads 要的權限（用 Threads 的使用者權杖產生器時勾） */
 export const THREADS_SCOPES = ['threads_basic', 'threads_content_publish', 'threads_manage_replies'] as const;
 
@@ -151,6 +153,8 @@ export interface FbStatus {
   instagram?: { id: string; username?: string; quota?: string };
   userTokenExpires?: string; // ISO 日期；'never' 表示不會過期
   missing: string[];
+  /** 少了的成效權限（不影響發布） */
+  missingInsights?: string[];
   problems: string[];
   choices?: { id: string; name: string; ig?: string }[];
 }
@@ -190,6 +194,7 @@ export async function setupFacebook(keys: Record<string, string>, save: (u: Reco
   const uexp = Number(info.expires_at ?? 0);
   st.userTokenExpires = uexp ? new Date(uexp * 1000).toISOString().slice(0, 10) : 'never';
   st.missing = missingScopes(info.scopes ?? [], FB_SCOPES);
+  st.missingInsights = missingScopes(info.scopes ?? [], INSIGHT_SCOPES);
 
   const pages: PageInfo[] = (await getJson(`${G}/me/accounts?${qs({ fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100', access_token: userToken! })}`, secrets)).data ?? [];
   for (const p of pages) if (p.access_token) secrets.push(p.access_token);

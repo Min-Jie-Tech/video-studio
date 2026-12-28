@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { segmentBin } from './segment/build.mjs';
 
 // 元件配什麼音效：讀 brand/motion.yaml 的 fx_sfx（每行「  名稱: role:用途」）
 function fxSfxMap() {
@@ -97,11 +98,7 @@ try {
   // 去背：有段落用 fx 才跑（macOS 內建 Vision，第一次會先編譯 kit/segment/segment.swift）
   let maskDir;
   if (spec.segments.some((s) => s.fx)) {
-    const bin = join(here, 'segment', '.bin', 'segment');
-    if (!existsSync(bin)) {
-      mkdirSync(dirname(bin), { recursive: true });
-      execFileSync('swiftc', ['-O', join(here, 'segment', 'segment.swift'), '-o', bin], { stdio: 'inherit' });
-    }
+    const bin = segmentBin();
     // 遮罩快取在單集的 work/（人物影片沒變就沿用）；只去背有 fx 的段落、只到 until（2026-11-27：測試時不用每次全片重跑）
     const st = statSync(abs(spec.person));
     maskDir = join(epDir, 'work', `mask-${st.size}-${Math.round(st.mtimeMs)}`);

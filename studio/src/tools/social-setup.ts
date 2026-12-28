@@ -9,7 +9,7 @@
  *   先在網頁按複製鈕，再跑這行；直接寫進 keys.env，不經過文字編輯器（避免沒存檔、貼錯行、引號被換成彎引號），也不印出內容。
  */
 import { execFileSync } from 'node:child_process';
-import { FB_SCOPES, PASTE_KEYS, readKeys, saveKeys, setupFacebook, setupThreads, setupTikTok, setupYouTube, THREADS_SCOPES, TIKTOK_REDIRECT, tiktokLogin, validateKeyValue, YT_REDIRECT, youtubeLogin } from '../server/social.ts';
+import { FB_SCOPES, INSIGHT_SCOPES, PASTE_KEYS, readKeys, saveKeys, setupFacebook, setupThreads, setupTikTok, setupYouTube, THREADS_SCOPES, TIKTOK_REDIRECT, tiktokLogin, validateKeyValue, YT_REDIRECT, youtubeLogin } from '../server/social.ts';
 
 const line = (ok: boolean, text: string) => console.log(`${ok ? '✓' : '✗'} ${text}`);
 
@@ -71,7 +71,9 @@ async function main() {
     if (fb.page) line(true, `粉專：${fb.page.name}（${fb.page.id}）`);
     if (fb.instagram) line(true, `IG：@${fb.instagram.username ?? fb.instagram.id}${fb.instagram.quota ? `｜24 小時內 API 發文 ${fb.instagram.quota}` : ''}`);
     if (fb.userTokenExpires) line(true, `使用者權杖${fb.userTokenExpires === 'never' ? '不會過期' : `到 ${fb.userTokenExpires}`}；粉專權杖從長效權杖換來，不會過期`);
-    if (fb.missing.length) line(false, `權杖少了這些權限：${fb.missing.join('、')}（重新產生權杖時勾上，要勾的完整清單：${FB_SCOPES.join('、')}）`);
+    if (fb.missing.length) line(false, `權杖少了這些權限：${fb.missing.join('、')}（重新產生權杖時勾上，要勾的完整清單：${[...FB_SCOPES, ...INSIGHT_SCOPES].join('、')}）`);
+    if (fb.missingInsights?.length) console.log(`  · 還不能讀成效：權杖少了 ${fb.missingInsights.join('、')}（不影響發布；要看成效照 docs/SETUP.md 第 6.8 節加）`);
+    else if (fb.missingInsights) line(true, '可以讀 FB、IG 成效（npm run insights，或影片頁的「成效」）');
     for (const p of fb.problems) line(false, p);
     for (const c of fb.choices ?? []) console.log(`    FB_PAGE_ID=${c.id}　${c.name}${c.ig ? `（IG @${c.ig}）` : '（沒有連結 IG）'}`);
     allOk &&= fb.ok;

@@ -7,6 +7,7 @@ export interface RawWord {
   start: number;
   end: number;
   p?: number;
+  filler?: Word['filler'];
 }
 export interface RawSegment {
   start: number;
@@ -46,7 +47,7 @@ export function buildTranscript(media: string, raw: RawTranscript, counters: Pro
         from = words.length;
       }
       counters.word += 1;
-      words.push({ id: wordId(counters.word), text, start: w.start, end: Math.max(w.end, w.start), p: w.p });
+      words.push({ id: wordId(counters.word), text, start: w.start, end: Math.max(w.end, w.start), p: w.p, ...(w.filler && { filler: w.filler }) });
       const isLast = i === seg.words.length - 1;
       if (!isLast && SENTENCE_END.test(text)) {
         counters.sentence += 1;
@@ -191,9 +192,9 @@ export function runToRange(t: Transcript, run: WordRun, fps: number, settings: S
   return [start, Math.max(start, end)];
 }
 
-/** 字和字之間超過 maxGap 的停頓，以及開頭和結尾的空白 */
-export function silenceRanges(t: Transcript, fps: number, settings: Settings, durationFrames: number): Range[] {
-  const words = t.words;
+/** 字和字之間超過 maxGap 的停頓，以及開頭和結尾的空白；skip 的字當成沒有講話，一起剪 */
+export function silenceRanges(t: Transcript, fps: number, settings: Settings, durationFrames: number, skip: readonly string[] = []): Range[] {
+  const words = skip.length ? t.words.filter((w) => !skip.includes(w.id)) : t.words;
   const first = words[0];
   const last = words.at(-1);
   if (!first || !last) return [];
@@ -259,6 +260,31 @@ export function findFillers(p: Project, t: Transcript, fillers: readonly string[
     }
   }
   return hits.toSorted((x, y) => (x.ref < y.ref ? -1 : 1));
+}
+
+export interface FillerSpot { ref: string; text: string; sentence: string; after: string; where: 'head' | 'mid' | 'rough' }
+/** 還留著的贅字（匯入時量過邊界的）：要不要剪看語意，由 Claude 決定 */
+export function fillerSpots(p: Project, t: Transcript): FillerSpot[] {
+  const out: FillerSpot[] = [];
+  for (const s of t.sentences) {
+    for (let i = s.from; i < s.to; i++) {
+      const where = t.words[i]!.filler;
+      if (!where || !isWordKept(p, t, t.words[i]!)) continue;
+      let j = i;
+      while (j + 1 < s.to && t.words[j + 1]!.filler === where && isWordKept(p, t, t.words[j + 1]!)) j++;
+      const say = (a: number, b: number) => joinWords(t.words.slice(a, b).map((w) => w.text));
+      out.push({ ref: i === j ? t.words[i]!.id : `${t.words[i]!.id}-${t.words[j]!.id}`, text: say(i, j + 1), sentence: s.id, after: say(j + 1, Math.min(t.words.length, j + 7)), where });
+      i = j;
+    }
+  }
+  return out;
+}
+
+/** 只是一聲、沒有意思的字 */
+const SOUNDS = new Set(['嗯', '呃', '欸', '啊', '喔', '哦', '噢', '唉', '誒', '哎']);
+/** 單獨出現的語助詞（前後都停了一下，不屬於哪一句）：和停頓一起剪。接在句尾的「喔」「啊」是語氣，不算 */
+export function aloneSounds(t: Transcript, gap = 0.2): string[] {
+  return t.words.filter((w, i) => SOUNDS.has(core(w.text)) && w.start - (t.words[i - 1]?.end ?? -1) >= gap && (t.words[i + 1]?.start ?? Infinity) - w.end >= gap).map((w) => w.id);
 }
 
 export function fmtTime(seconds: number): string {

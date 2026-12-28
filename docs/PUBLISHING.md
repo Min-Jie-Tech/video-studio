@@ -131,7 +131,8 @@ CTA 漏斗是「留言關鍵字 → 私訊 → 加 LINE 官方帳號」。要自
 3. **編輯台發布介面**（2026-11-17 完成：影片頁的「自動發布」區塊，`studio/src/server/publish-jobs.ts`）：檢查清單、預覽、進度、重試。
 4. **第一則留言**：跟發布一起做（第一版就要）。
 5. **排程**（第一版先不做）：FB 交給 Meta 排；IG、Threads 由 studio 服務到時間發，電腦要開著。
-6. **之後**：留言關鍵字提醒；送審後自動私訊；成效數據（觀看、留言數）抓回影片頁。
+6. **成效數據**（2026-12-28 做好程式，還沒用真的帳號測）：FB、IG 的數據抓回影片頁，見第 15 節。
+7. **之後**：留言關鍵字提醒；送審後自動私訊；Threads 成效。
 
 ## 9. 已決定（使用者 2026-11-17）
 
@@ -206,6 +207,7 @@ npm run publish-video -- --tunnel-test                         # 只測臨時通
 3. `--go`：三個平台都發出去了，各自留了第一則留言，沒有注意事項（FB 的首圖有設成縮圖）。
    - 三個平台的發布日期和貼文網址，自動寫進了 `episode.yaml` 的 `published`、`post_urls`。
    - TikTok 還沒做，所以這支的 `publish` 還是 doing。
+   - 2026-12-28 使用者確認：FB 那支影片看得到。
 
 收尾要使用者自己做：
 
@@ -263,6 +265,35 @@ TikTok 要直接公開發布，App 得先通過 TikTok 審核。
 - **第一次實測（2026-11-27，電腦版開電子發票教學）**：上傳成功、存成私人，標題、說明、標籤、教育分類都對。縮圖沒設上（頻道還沒做電話驗證，403），留言沒留成（權限不夠，見上面第 4 步）。Google Cloud 專案「OneClick Video Studio」建在使用者自己的 Google 帳號下（使用者決定），頻道是用 OneClick 的帳號授權。
 - **額度**：每天 10,000 單位；上傳約 100、縮圖 50、播放清單 50、留言 50。
 - **設定**：`docs/SETUP.md` 第 6.7 節。
+
+## 15. 成效數據（2026-12-28）
+
+影片頁的「成效」和 `cd studio && npm run insights`（所有片列在一起比較）。只讀，不發文、不改貼文。權限設定見 `docs/SETUP.md` 第 6.8 節。
+
+程式：`studio/src/server/insights.ts`（讀 Meta、存檔）、`studio/src/model/insights.ts`（整理和判讀）。
+
+- **哪一篇貼文**：自動發布的用記下來的編號。手動發的要先在「發布到」打勾，再用 `caption.md` 的 Reels 文案開頭 30 個字去對，剛好一篇才算。按表格上的「FB」「IG」可以打開貼文確認。
+- **什麼時候更新**：打開影片頁時，數據超過 6 小時就自動更新；也可以按「更新」。
+- **存在哪裡**：單集的 `publish/insights.json`，一天留一筆。
+- **Meta 沒給的數字顯示「—」**，不當成 0。
+
+| 欄位 | FB | IG |
+|---|---|---|
+| 3 秒內離開 | 從觀看曲線算 | Meta 直接給（估計值） |
+| 觀看曲線 | 一秒一個點，最多到第 40 秒 | 沒有 |
+| 收藏 | 沒有 | 有 |
+| 帶來追蹤 | 有 | 沒有 |
+
+看的時候要注意：
+
+- 兩個平台的「3 秒內離開」算法不同，**同平台的片互相比，不要拿 FB 跟 IG 比**。
+- 觀看不到幾百次時，比例跳動很大。FB 的曲線只取一部分播放來算，觀看少時更不準。
+- IG 的數據最多晚 48 小時。
+- FB 的曲線把重播算成繼續看，所以可能超過片長。
+
+還要實測的：粉專整體數據要 100 個讚以上才有，單支影片會不會也受限。
+
+出處（2026-12-28 查）：[FB 影片數據](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/)、[IG 影片數據](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights)、[免送審條件](https://developers.facebook.com/docs/graph-api/overview/access-levels)。曲線的格式官方沒寫清楚，參考 [Zernio 的說明](https://docs.zernio.com/analytics/get-analytics)。
 
 ## 出處（2026-11-17 查）
 

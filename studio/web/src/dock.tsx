@@ -1,9 +1,10 @@
 // 右側面板的各個分頁：素材、字幕、特效、畫面、風格、紀錄，以及上方的「輸出」「工作」選單內容。
 import { Thumbnail } from '@remotion/player';
+import { FontPanel } from './fonts.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { ANIM_IN, ANIM_NAMES } from '../../src/model/anim.ts';
 import { BEAT_KIND_NAMES, BEAT_KINDS } from '../../src/model/beats.ts';
-import { ACT_IDS, ACTS, type CaptionAct, TONE_IDS, TONES } from '../../src/model/capfx.ts';
+import { ACT_IDS, ACTS, type CaptionAct, isWordFx, TONE_IDS, TONES } from '../../src/model/capfx.ts';
 import { captionSettings, type FxTrack } from '../../src/model/captions.ts';
 import { effectSettings } from '../../src/model/effects.ts';
 import type { Emphasis, TextStyleSpec } from '../../src/model/textstyle.ts';
@@ -207,6 +208,7 @@ export function CaptionPanel({
   styleSpec,
   emphasisDefault,
   fx,
+  sample,
   selected,
   hasSelection,
   onStyle,
@@ -224,6 +226,8 @@ export function CaptionPanel({
   emphasisDefault: Emphasis;
   /** 隨內容變化時畫面上的資料 */
   fx?: FxTrack;
+  /** 預覽字型時寫的那一句 */
+  sample: string;
   /** 逐字稿選取的字 */
   selected: string[];
   hasSelection: boolean;
@@ -242,6 +246,11 @@ export function CaptionPanel({
   const act = selected.map((id) => shown.get(id)).find(Boolean) ?? (selected.length ? 'calm' : undefined);
   const byHand = selected.some((id) => cs.edits[id]?.act);
   const current = cs.enabled ? cs.style : 'off';
+  const actButton = (a: CaptionAct) => (
+    <button key={a} className={act === a ? 'on' : ''} disabled={!hasSelection} title={ACTS[a].hint} onClick={() => onAct(a)}>
+      {ACTS[a].name}
+    </button>
+  );
   return (
     <>
       <Section title="字幕樣式" extra={<small className="muted">{cs.enabled ? `${pages} 頁` : '已關閉'}</small>}>
@@ -302,6 +311,9 @@ export function CaptionPanel({
           </>
         )}
       </Section>
+      <Section title="字型">
+        <FontPanel id={project.id} version={project.version} sample={sample} />
+      </Section>
       {cs.enabled && !smart && (
         <Section title="花字">
           <StylePicker project={project.id} value={cs.textStyle} sample="花【字】" onChange={(v) => onCaption({ textStyle: v })} />
@@ -315,12 +327,10 @@ export function CaptionPanel({
             <button disabled={!hasSelection || !byHand} title="拿掉指定的，讓系統自己判斷" onClick={() => onAct(null)}>
               自動
             </button>
-            {ACT_IDS.map((a) => (
-              <button key={a} className={act === a ? 'on' : ''} disabled={!hasSelection} title={ACTS[a].hint} onClick={() => onAct(a)}>
-                {ACTS[a].name}
-              </button>
-            ))}
+            {ACT_IDS.filter((a) => !isWordFx(a)).map(actButton)}
           </div>
+          <div className="field-row muted">字的特效（一支片最多 3 次）</div>
+          <div className="chips acts">{ACT_IDS.filter(isWordFx).map(actButton)}</div>
           {!hasSelection && <p className="muted">先在逐字稿點字（按住 Shift 可選一段），再選要怎麼演。</p>}
         </Section>
       )}
@@ -356,6 +366,7 @@ export function EffectsPanel({
   onAddPop,
   onRemovePop,
   onPopStyle,
+  onPopFx,
   bgm,
   beats,
   onBeats,
@@ -376,6 +387,7 @@ export function EffectsPanel({
   onRemovePop: (id: string) => void;
   /** 換爆字的花字樣式（null＝預設） */
   onPopStyle: (id: string, style: string | null) => void;
+  onPopFx: (id: string, fx: string | null) => void;
   /** 卡點：背景音樂項目（第一個用來對齊結尾） */
   bgm: { id: string; label: string }[];
   beats: NonNullable<ShortProps['beats']>;
@@ -415,6 +427,14 @@ export function EffectsPanel({
                 {Object.entries(styles ?? {}).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v.name}
+                  </option>
+                ))}
+              </select>
+              <select className="pop-style" title="字的特效" value={pop.fx ?? ''} onChange={(e) => onPopFx(pop.id, e.target.value || null)}>
+                <option value="">沒有特效</option>
+                {ACT_IDS.filter(isWordFx).map((a) => (
+                  <option key={a} value={a} title={ACTS[a].hint}>
+                    {ACTS[a].name}
                   </option>
                 ))}
               </select>

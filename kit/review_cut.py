@@ -70,15 +70,18 @@ def changed_since(log, version):
     return [e for e in log if e['version'] > version and e.get('op') != 'cover']
 
 
+NO_BRAND = '還沒設定'
+
+
 def own_brand(local, pack):
-    """這支片是誰的品牌：專案風格包的 brand_kit.name → 這台電腦預設風格包的 → OneClick"""
+    """這支片是誰的品牌：專案風格包的 brand_kit.name → 這台電腦預設風格包的 → 還沒有品牌（不會當成 OneClick）"""
     name = (pack.get('brand_kit') or {}).get('name')
     if not name:
         default = local.get('default_pack') or ''
         name = (load_yaml(os.path.join(ROOT, 'packs', default, 'pack.yaml')).get('brand_kit') or {}).get('name') if default else None
-        if not name and default and not default.startswith('oneclick-'):
-            name = default
-    return name or 'OneClick'
+        if not name:
+            name = 'OneClick' if default.startswith('oneclick-') else default
+    return name or NO_BRAND
 
 
 # ── 檢查（只看資料，不碰檔案，方便測試）──
@@ -144,6 +147,55 @@ def check_props(props, c, add):
     add('frames', not near, f'換畫面時閃過別的畫面 {len(near)} 處' + (f"：{'、'.join(f'{t:.2f}s（{n} 格）' for t, n in near[:6])}，把插入畫面和底下片段的剪接點對齊" if near else ''), 'warn')
     draft = [a for a in props.get('audio', []) if '/tts/' in urllib.parse.unquote(a.get('src', ''))]
     add('audio', not draft, '沒有用到草稿配音' if not draft else f'有 {len(draft)} 段電腦內建語音，那是草稿，發布前要換掉', 'warn')
+
+
+def region(win, ratio):
+    """照片的取景範圍 [x, y, 寬, 高]（kit/photo/plan.mjs 的 heightOf）"""
+    return (0, 0, 1, 1) if win.get('whole') else (win['x'], win['y'], win['w'], win['w'] * ratio * 16 / 9)
+
+
+def overlap(a, b):
+    both = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])) * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
+    return both / (a[2] * a[3] + b[2] * b[3] - both)
+
+
+def photo_notes(project):
+    """時間軸上用到的照片運鏡（kit/render-photo.mjs 會在影片旁邊留一份紀錄）"""
+    used = {i.get('src') for t in project.get('layers', []) for i in t.get('items', [])}
+    files = [m['path'] + '.photo.json' for k, m in project['media'].items() if k in used and m.get('path')]
+    return [json.load(open(f, encoding='utf-8')) for f in files if os.path.exists(f)]
+
+
+def check_photos(notes, c, add):
+    """同一張照片再出現要換構圖；避不開的路人要讓使用者知道"""
+    if not notes:
+        return
+    same = [(a, b, max(overlap(region(x, a['ratio']), region(y, b['ratio'])) for x in (a['from'], a['to']) for y in (b['from'], b['to'])))
+            for i, a in enumerate(notes) for b in notes[i + 1:] if a['photo'] == b['photo']]
+    bad = [f"{a['shot']}、{b['shot']} 重疊 {n:.0%}" for a, b, n in same if n >= c['photo_overlap_max']]
+    add('photo', not bad, f'照片 {len(notes)} 段，同一張重複出現都換了構圖' if not bad else f'同一張照片構圖太像：{"；".join(bad)}（要低於 {c["photo_overlap_max"]:.0%}），用 kit/render-photo.mjs 重排', 'warn')
+    seen = [f"{n['shot']}（{n['photo']}）" for n in notes if n.get('strangers')]
+    add('photo', not seen, '照片裡沒有路人' if not seen else f'{"、".join(seen)} 拍到路人、避不開：交片時告訴使用者，請他確認或換一張', 'warn')
+
+
+def unshown(project, transcripts):
+    """有講、字幕卻藏起來的字（連著的併成一段）"""
+    edits = (project.get('captions') or {}).get('edits') or {}
+    out = []
+    for t in transcripts:
+        last = None
+        for i, w in enumerate(w for s in t['sentences'] for w in s['words']):
+            if w['kept'] and edits.get(w['id'], {}).get('hidden') and not w.get('filler'):
+                if last == i - 1 and out:
+                    out[-1] += w['text']
+                else:
+                    out.append(w['text'])
+                last = i
+    return [w for w in out if w.strip('啊喔呢了吧嗎欸嗯呃，。、！？ ')]     # 句尾的語助詞不用提醒
+
+
+def check_unshown(words, add):
+    add('captions', not words, '講的字，字幕都有' if not words else f'有講、字幕卻沒有：{"、".join(f"「{w}」" for w in words[:8])}。是贅字、口誤才可以藏，不然補回來', 'warn')
 
 
 def check_library(props, c, meta_of, add):
@@ -362,7 +414,9 @@ def main():
         raise SystemExit(f'找不到剪輯專案 projects/{pid}（單集用 kit/qa.py）')
     try:
         props = qa.studio_get(api(pid, '/short-props'))
-        clips = [x['id'] for x in qa.studio_get(api(pid))['project']['tracks']['V1']]
+        project = qa.studio_get(api(pid))['project']
+        clips = [x['id'] for x in project['tracks']['V1']]
+        transcripts = qa.studio_get(api(pid, '/transcript'))
         license_text = studio_text(api(pid, '/license.txt'))
         found = (video_arg, None, '-preview' in os.path.basename(video_arg)) if video_arg else pick_video(os.path.join(d, 'out'))
         log = qa.studio_get(api(pid, f'/log?since={found[1]}')) if found and found[1] is not None else []
@@ -386,6 +440,8 @@ def main():
         add('output', False, f"影片是 v{version}，之後時間軸又改到 v{later[-1]['version']}：重新 render 再審", 'fail')
     dur = check_video(video, preview, props, style, c, add)
     check_props(props, c, add)
+    check_photos(photo_notes(project), c, add)
+    check_unshown(unshown(project, transcripts), add)
     qa.check_overlaps(pid, add)
     qa.check_ending(pid, video, props, add)
     check_library(props, c, lambda rel: load_yaml(os.path.join(ROOT, 'library', rel + '.asset.json')), add)   # JSON 也是合法的 YAML

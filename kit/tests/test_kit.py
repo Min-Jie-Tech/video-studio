@@ -128,11 +128,60 @@ class NewBrandTest(unittest.TestCase):
                 self.assertGreaterEqual(contrast(rgb(c['navy']), new_brand.WHITE), 9.9, (main, 'navy'))
                 self.assertGreaterEqual(contrast(rgb(c['sky']), rgb(c['navy'])), 4.4, (main, accent))
 
+    def test_tag_text_is_readable_for_any_brand_color(self):
+        """開頭大字：白字和【重點詞】放在底框上都要看得清楚"""
+        rgb, contrast = new_brand.rgb, new_brand.contrast
+        for main in ('#C2410C', '#1F6FB2', '#17181C', '#E4572E', '#FFE600', '#2E7D32', '#8E24AA', '#D81B60', '#00897B'):
+            for accent in (None, '#FFC629', '#9ABEDC'):
+                c, _ = new_brand.palette(rgb(main), rgb(accent) if accent else None)
+                tag = new_brand.build_pack('店', c, None, None, 1).get('text_styles', {}).get('oc_tag')
+                box = rgb(c[tag['box']['color'][1:]] if tag else c['teal'])
+                self.assertGreaterEqual(contrast(rgb(c['sky']), box), 3, (main, accent))
+                self.assertGreaterEqual(contrast(new_brand.WHITE, box), 2.95, (main, accent))
+
+    def test_name_becomes_a_logo_when_there_is_none(self):
+        one, two = new_brand.text_logo('山海冷氣行'), new_brand.text_logo('好鄰居水電材料行台北店')
+        self.assertGreater(one.width, 1200)
+        self.assertGreater(one.width / one.height, 3)
+        self.assertLess(two.width / two.height, 4)      # 太長的分兩行
+        self.assertEqual(one.getchannel('A').getextrema(), (0, 255))
+
     def test_light_main_color_is_reported(self):
         _, notes = new_brand.palette(new_brand.rgb('#FFE600'))
         self.assertTrue(any('太淺' in n for n in notes))
         with self.assertRaises(ValueError):
             new_brand.rgb('red')
+
+    def test_redoing_colors_keeps_what_was_added_later(self):
+        """片尾、字型、示意動畫這些是之後才加的：用 --force 重做色票不能弄丟；色票、名稱要換成新的"""
+        from unittest import mock
+
+        import yaml
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, 'brand'))
+            pack = os.path.join(root, 'packs', 'test-shop', 'pack.yaml')
+            os.makedirs(os.path.dirname(pack))
+            with open(pack, 'w', encoding='utf-8') as f:
+                yaml.safe_dump({
+                    'pack': {'name': '舊', 'logo_text': True}, 'fonts': {'main': 'f-12345678'}, 'ending': {'act': 'own', 'seconds': 6}, 'scene': {'x': 1},
+                    'brand_kit': {'name': '舊', 'colors': {'teal': '#000000', 'brick': '#AA3322'}},
+                    'captions': {'fx': {'tone': 'food', 'colors': {'alert': '#FF0000'}}}, 'text_styles': {'oc_tag': {'fill': '#000000'}, 'mine': {'fill': '#111111'}},
+                }, f, allow_unicode=True)
+            args = ['new_brand.py', 'create', 'test-shop', '--name', '測試店', '--main', '#E4572E', '--no-default', '--force']
+            with mock.patch.dict(os.environ, {'STUDIO_PACKS_DIR': ''}), mock.patch.object(new_brand, 'ROOT', root), mock.patch.object(new_brand, 'make_logos', return_value=(None, None, 1, [])), mock.patch.object(sys, 'argv', args):
+                for _ in range(10):
+                    new_brand.main()
+            with open(pack, encoding='utf-8') as f:
+                got = yaml.safe_load(f)
+        self.assertEqual(got['fonts'], {'main': 'f-12345678'})
+        self.assertEqual((got['ending'], got['scene']), ({'act': 'own', 'seconds': 6}, {'x': 1}))
+        self.assertEqual(got['brand_kit']['colors']['brick'], '#AA3322')
+        self.assertEqual(got['text_styles']['mine'], {'fill': '#111111'})
+        self.assertEqual(got['captions']['fx'], {'colors': {'alert': '#FF0000'}})   # 這次沒給產業，就不留舊的
+        self.assertEqual((got['pack']['name'], got['brand_kit']['name']), ('測試店', '測試店'))
+        self.assertNotEqual(got['brand_kit']['colors']['teal'], '#000000')
+        self.assertNotIn('logo_text', got['pack'])
+        self.assertNotIn('oc_tag', {k: v for k, v in got['text_styles'].items() if v == {'fill': '#000000'}})
 
     def test_nothing_from_oneclick_leaks(self):
         """疊在 style.yaml 上之後，不能剩下 OneClick 的 logo、LINE、slogan、招牌音、主色"""
@@ -218,6 +267,24 @@ class ReviewCutTest(unittest.TestCase):
                 'captions': {'pages': [{'start': 0, 'end': 60, 'words': [word('維'), word('修', True), word('孔', True)]},
                                        {'start': 60, 'end': 120, 'words': [word('好')]}, {'start': 120, 'end': 170, 'words': [word('了')]}]}, **over}
 
+    def test_same_photo_twice_needs_another_framing_and_strangers_are_reported(self):
+        note = lambda shot, x, **o: {'shot': shot, 'photo': 'a.jpg', 'ratio': 0.75, 'from': {'x': x, 'y': 0.1, 'w': 0.4}, 'to': {'x': x, 'y': 0.1, 'w': 0.42}, 'strangers': [], **o}   # noqa: E731
+        review_cut.check_photos([note('一', 0.1), note('二', 0.12)], self.c, self.add)
+        self.assertEqual(len(self.bad('warn')), 1)
+        self.assertIn('一、二', self.bad('warn')[0])
+        self.got = []
+        review_cut.check_photos([note('一', 0.0), note('二', 0.5), note('三', 0.0, photo='b.jpg', strangers=[0.03])], self.c, self.add)
+        self.assertEqual([m[:8] for m in self.bad('warn')], ['三（b.jpg）'])
+        # 整張和特寫：整張蓋住特寫，但面積差很多，不算一樣
+        self.assertLess(review_cut.overlap(review_cut.region({'whole': True}, 0.75), review_cut.region({'x': 0, 'y': 0, 'w': 0.4}, 0.75)), 0.6)
+
+    def test_spoken_words_missing_from_captions(self):
+        words = [{'id': f'W{i}', 'text': t, 'kept': t != '好', **({'filler': 'head'} if t == '那' else {})} for i, t in enumerate('那讓這個更好')]
+        project = {'captions': {'edits': {k: {'hidden': True} for k in ('W0', 'W2', 'W3', 'W5')}}}
+        self.assertEqual(review_cut.unshown(project, [{'media': 'm1', 'sentences': [{'id': 'S1', 'words': words[:3]}, {'id': 'S2', 'words': words[3:]}]}]), ['這個'])   # 那是贅字；「好」已經剪掉
+        review_cut.check_unshown(['這個'], self.add)
+        self.assertIn('「這個」', self.bad('warn')[0])
+
     def test_pick_video_newest_version_then_full_and_never_clean(self):
         tmp = tempfile.mkdtemp()
         for f in ('片-v9.mp4', '片-v12-preview.mp4', '片-v12-乾淨版.mp4', '片-v12-preview-乾淨版.mp4', '片-cover.png'):
@@ -237,9 +304,11 @@ class ReviewCutTest(unittest.TestCase):
         self.assertEqual(review_cut.other_brand(props, 'OneClick'), [])
         self.assertEqual(review_cut.other_brand(props, '老王水電'), ['角落 logo', '結尾文字'])
         self.assertEqual(review_cut.other_brand({'watermark': None, 'outro': None}, '老王水電'), [])
+        # 還沒設品牌的電腦，跑出 OneClick 的 logo 一樣不能過
+        self.assertEqual(review_cut.other_brand(props, review_cut.NO_BRAND), ['角落 logo', '結尾文字'])
 
     def test_brand_comes_from_the_project_pack_first(self):
-        self.assertEqual(review_cut.own_brand({}, {}), 'OneClick')
+        self.assertEqual(review_cut.own_brand({}, {}), review_cut.NO_BRAND)
         self.assertEqual(review_cut.own_brand({'default_pack': 'oneclick-bright'}, {}), 'OneClick')
         self.assertEqual(review_cut.own_brand({'default_pack': 'no-such-shop'}, {}), 'no-such-shop')
         self.assertEqual(review_cut.own_brand({'default_pack': 'oneclick-bright'}, {'brand_kit': {'name': '老王水電'}}), '老王水電')

@@ -218,7 +218,8 @@ export async function getAsset(rel: string): Promise<Asset> {
 }
 
 export async function listAssets(): Promise<Asset[]> {
-  const files = walk(LIBRARY_DIR).filter((f) => TYPE_BY_EXT[extname(f).toLowerCase()]);
+  // 字型（library/fonts/）另外管，見 fonts.ts
+  const files = walk(LIBRARY_DIR).filter((f) => !relative(LIBRARY_DIR, f).startsWith('fonts/') && TYPE_BY_EXT[extname(f).toLowerCase()]);
   const out: Asset[] = [];
   for (const f of files) out.push(await getAsset(relative(LIBRARY_DIR, f)));
   return out;

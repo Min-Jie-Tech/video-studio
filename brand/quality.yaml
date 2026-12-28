@@ -269,6 +269,7 @@ general:
     tail_warn_seconds: 1.5         # 沒有結尾卡時，最後一句講完後還留多久就提醒（短影音會自動重播）
     highlight_page_share_max: 0.34 # 有強調字的字幕頁最多佔幾成
     forbidden_tags: [不可發布]      # 素材庫的合成測試音
+    photo_overlap_max: 0.6         # 同一張照片再出現時，兩次構圖重疊要低於這個（kit/render-photo.mjs）
     text_overlap_max: 0            # 字不能重疊：和上面 layout 的同一項檢查，有一處就不通過
   review:
     pass_min_each: 3

@@ -19,8 +19,10 @@ import {
   selectComposition,
 } from '@remotion/renderer';
 import { VERSION } from 'remotion/version';
+import type { RulerProps } from '../remotion/FontRuler.tsx';
 import type { ProbeProps } from '../remotion/Probe.tsx';
 import type { ShortProps } from '../remotion/props.ts';
+import { findBrowser } from './browser.ts';
 import { Keeper } from './keeper.ts';
 import { STUDIO_DIR } from './paths.ts';
 import { isBrowserBroken, retryOnStall, StallError, withWatchdog } from './watchdog.ts';
@@ -60,6 +62,11 @@ async function getBundle(): Promise<string> {
 
 const browsers = new Keeper<HeadlessBrowser>({
   open: async () => {
+    const found = findBrowser(STUDIO_DIR);
+    if (found) {
+      log(`用這台電腦現成的瀏覽器：${found.path}`);
+      return openBrowser('chrome', { browserExecutable: found.path, chromeMode: found.mode });
+    }
     await ensureBrowser();
     return openBrowser('chrome');
   },
@@ -153,6 +160,14 @@ export async function renderFrame(props: ShortProps, frame: number, output: stri
       puppeteerInstance: browser,
       cancelSignal,
     });
+  });
+}
+
+/** 用算影片的瀏覽器量一款字型；打不開就回 error */
+export async function measureFont(props: Omit<RulerProps, 'result'>): Promise<NonNullable<RulerProps['result']>> {
+  return withBrowser('量字型', STILL_STALL_MS * 2, async ({ url, browser }) => {
+    const c = await selectComposition({ serveUrl: url, id: 'FontRuler', inputProps: props, puppeteerInstance: browser, timeoutInMilliseconds: 90_000 });
+    return (c.props as RulerProps).result ?? { error: '沒有量到結果' };
   });
 }
 

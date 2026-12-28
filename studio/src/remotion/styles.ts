@@ -32,6 +32,20 @@ export function templateSpec(template: keyof TextLook, look: TextLook, caption: 
   return { name: template, fill: t.color, stroke: { color: caption.strokeColor, width: strokeEm * k }, highlight: t.highlight, shadow: template === 'headline' };
 }
 
+/** 開頭大字是字幕的幾倍：做的時候放 1.35 倍，實際量不能小於 1.3 倍（太長放不下會縮小，要分成兩行） */
+export const HOOK_RATIO = { make: 1.35, min: 1.3 };
+
+/** 字卡可以用的左右範圍（畫面比例）；fit 是字最寬可以多寬。合成和版面檢查用同一份 */
+export function cardBand(template: keyof TextLook, look: Pick<CaptionLook, 'safeLeft' | 'safeRight' | 'safeEdge'>): { left: number; right: number; fit: number } {
+  // 常駐標題：左右對稱置中（和字幕一樣）
+  const wide = Math.max(look.safeLeft, look.safeRight);
+  if (template === 'headline') return { left: wide, right: wide, fit: (1 - 2 * wide) * 0.96 };
+  // 開頭大字在按鈕欄上面，左右都用到安全區的邊
+  const edge = Math.max(look.safeLeft, look.safeEdge ?? look.safeRight);
+  if (template === 'hook') return { left: edge, right: edge, fit: 1 - 2 * edge };
+  return { left: look.safeLeft, right: look.safeRight, fit: (1 - look.safeLeft - look.safeRight) * (template === 'label' ? 0.7 : 0.9) };
+}
+
 /** 字幕原本的樣子（描邊依實際字級換算，和以前的像素寬度一致） */
 export function captionSpec(look: CaptionLook, size: number): TextStyleSpec {
   return { name: 'caption', fill: look.color, stroke: { color: look.strokeColor, width: look.strokeWidth / size }, highlight: look.highlightColor };

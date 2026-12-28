@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { avoidFaces, behindLayout, fxCues, guessRun, guessTone, isBright, pageBox, placeBehind, placeByFace, planFx, settlePage, stepNumber } from '../src/model/capfx.ts';
+import { ACT_IDS, ACTS, behindLayout, countGhosts, countSettle, fitsFx, fxCues, guessRun, guessTone, isBright, isWordFx, lostFx, oneRow, pageBox, placeBehind, planFx, settleShots, shadeFaces, stepNumber, TRAIL, turnAt } from '../src/model/capfx.ts';
 import { buildCaptionPages, type CaptionPage, type CaptionWord } from '../src/model/captions.ts';
 import { applyOp } from '../src/model/dispatch.ts';
+import { MARGIN } from '../src/model/picture-keys.ts';
 import { appendMedia } from '../src/model/ops.ts';
 import { createProject } from '../src/model/project.ts';
 import { buildTranscript } from '../src/model/transcript.ts';
@@ -19,6 +20,21 @@ function page(id: string, start: number, text: string, acts: Record<string, Part
 }
 const plan = (pages: CaptionPage[], extra = {}) => planFx(pages, { fps: 30, ...extra });
 const actsOf = (p: ReturnType<typeof plan>) => Object.values(p.acts).map((a) => a.map((x) => `${x.act}:${x.text}`).join());
+
+describe('示意動畫那幾秒', () => {
+  it('一頁最多兩行、重點詞只換顏色、字一個都不少', () => {
+    const pages = [page('A', 0, '他們 現在 已經 第12家 了', { 第12家: { highlight: true, act: 'count' } }), page('B', 90, '我們 一起 讓 這個 裝修的 產業 更好', { 更好: { highlight: true, act: 'grow' } })];
+    const text = (p: ReturnType<typeof plan>, i: number) => p.pages[i]!.rows.flat().map((k) => k.text).join('').replace(/\s/g, '');
+    const normal = plan(pages), staged = plan(pages, { plain: [[0, 400]] });
+    expect(Math.max(...normal.pages.map((g) => g.rows.length))).toBeGreaterThan(2);
+    for (const [i, g] of staged.pages.entries()) {
+      expect(g.rows.length).toBeLessThanOrEqual(2);
+      expect(text(staged, i)).toBe(text(normal, i));
+      expect(g.rows.flat().every((k) => k.act === 'calm' || k.act === 'mark')).toBe(true);
+    }
+    expect(plan(pages, { plain: [[0, 80]] }).pages[1]).toEqual(normal.pages[1]);   // 動畫以外照平常
+  });
+});
 
 describe('規則備援：從字面判斷演法', () => {
   const guess = (text: string) => {
@@ -101,32 +117,59 @@ describe('排版和節奏', () => {
   });
 });
 
-describe('字幕避開人臉', () => {
+describe('同一個鏡頭的字幕同一個高度', () => {
+  const o = { want: 0.78, H: 1920, W: 1080, top: 0.15, bottom: 0.833, size: 88, tone: 'craft' as const, maxWidth: 864 };
+  const k = (id: string, text: string, act: 'calm' | 'term', size: number) => ({ id, text, act, start: 0, end: 10, beats: [0], size });
+  const one = (id: string, y?: number) => ({ id, start: 0, end: 60, rows: [[k(`${id}a`, '多半是', 'calm', 0.95)]], ...(y !== undefined && { y }) });
+  const two = (id: string) => ({ id, start: 0, end: 60, rows: [[k(`${id}a`, '多半是', 'calm', 0.95)], [k(`${id}b`, '存水彎', 'term', 1.6)]] });
   const face = (y: number, h: number) => [[0.33, y, 0.33, h]];
-  it('沒壓到就不動', () => expect(placeByFace(face(0.2, 0.2), 0.78, 0.1, 0.15, 0.83)).toBeNull());
-  it('壓到就移到臉下面', () => {
-    const r = placeByFace(face(0.55, 0.14), 0.7, 0.1, 0.15, 0.83)!;
-    expect(r.shrink).toBeUndefined();
-    expect(r.y - 0.05).toBeGreaterThanOrEqual(0.69);
-    expect(r.y + 0.05).toBeLessThanOrEqual(0.83);
+  const item = (page: ReturnType<typeof one>, shot: string, faces: number[][] = [], labels: number[][] = []) => ({ page, shot, faces, labels });
+  const edges = (g: ReturnType<typeof settleShots>[number]) => {
+    const h = pageBox(g, o, o.maxWidth).h / 1920 / 2;
+    return [g.y! - h, g.y! + h] as const;
+  };
+  it('沒壓到就放在原本的高度', () => expect(settleShots([item(one('A'), 's', face(0.2, 0.2))], o)[0]!.y).toBeCloseTo(0.78, 5));
+  it('一頁壓到臉，整個鏡頭一起換，換頁不跳', () => {
+    const r = settleShots([item(one('A'), 's', face(0.3, 0.2)), item(two('B'), 's', face(0.58, 0.14)), item(one('C'), 's')], o);
+    expect(new Set(r.map((g) => g.y)).size).toBe(1);
+    for (const g of r) {
+      expect(edges(g)[0]).toBeGreaterThanOrEqual(0.72);
+      expect(edges(g)[1]).toBeLessThanOrEqual(0.8335);
+    }
   });
-  it('臉下面空間不夠就縮小，不蓋臉', () => {
-    const r = placeByFace(face(0.58, 0.14), 0.78, 0.15, 0.15, 0.83)!;
-    expect(r.shrink).toBeGreaterThan(0.6);
-    expect(r.shrink).toBeLessThan(1);
-    expect(r.y - (0.15 * r.shrink!) / 2).toBeGreaterThanOrEqual(0.72);
+  it('臉在最下面就放到臉上面', () => expect(edges(settleShots([item(one('A'), 's', face(0.7, 0.14))], o)[0]!)[1]).toBeLessThanOrEqual(0.71));
+  it('別的鏡頭放得下，就沿用同一個高度', () => {
+    const long = { ...one('A'), end: 300 };
+    const r = settleShots([item(one('B'), '照片'), item(long, '講話', face(0.66, 0.1))], o);
+    expect(r[0]!.y).toBe(r[1]!.y);
   });
-  it('兩行放不下就改排一行，大詞縮小、還是在臉下面', () => {
-    const k = (id: string, text: string, act: 'calm' | 'term', size: number) => ({ id, text, act, start: 0, end: 10, beats: [0], size });
-    const page = { id: 'P1', start: 0, end: 60, rows: [[k('a', '多半是', 'calm', 0.95)], [k('b', '存水彎', 'term', 1.6)]] };
-    const o = { want: 0.78, H: 1920, top: 0.15, bottom: 0.833, size: 88, tone: 'craft' as const, maxWidth: 864 };
-    const r = avoidFaces(page, face(0.58, 0.14), o);
-    expect(r.rows).toHaveLength(1);
-    expect(r.rows[0]![1]!.size).toBeLessThanOrEqual(1.6);
-    expect((r.y ?? o.want) * 1920 - Math.min(r.maxHeight ?? Infinity, pageBox(r, o, 864).h) / 2).toBeGreaterThanOrEqual(0.72 * 1920);
-    expect(avoidFaces(page, face(0.2, 0.2), o)).toBe(page);
+  it('三行放不下就把兩行平常的字併成一行，不要全部縮到很小', () => {
+    const three = { id: 'A', start: 0, end: 60, rows: [[k('a', '我們一起讓這個', 'calm', 0.95)], [k('b', '裝修的產業', 'calm', 0.95)], [k('c', '更好', 'term', 1.8)]] };
+    const g = settleShots([item(three, 's', face(0.38, 0.34)), item(one('B'), 's', face(0.38, 0.34))], o)[0]!;
+    expect(g.rows.map((r) => r.map((x) => x.text).join(''))).toEqual(['我們一起讓這個裝修的產業', '更好']);
   });
-  it('臉在最下面就放到臉上面', () => expect(placeByFace(face(0.7, 0.14), 0.78, 0.1, 0.15, 0.83)!.y).toBeLessThan(0.6));
+  it('手動指定的高度不動，同一個鏡頭的其他頁跟著它', () => {
+    const r = settleShots([item(one('A', 0.5), 's'), item(one('B'), 's')], o);
+    expect(r.map((g) => g.y)).toEqual([0.5, 0.5]);
+  });
+});
+
+describe('數字滾動', () => {
+  it('從小到大、不超過講的那個數，0.4 秒內停住', () => {
+    for (const text of ['12', '3000元', '7', '98.5', '1,200']) {
+      expect(countSettle(text)).toBeLessThanOrEqual(0.4);
+      expect(countGhosts(text, countSettle(text))).toBeNull();
+    }
+    const tens = Array.from({ length: 9 }, (_, i) => countGhosts('12', i / 30)?.get(0) ?? []).flat().map((g) => Number(g.digit));
+    expect(Math.max(...tens)).toBeLessThanOrEqual(1);
+  });
+  it('還在轉的每一格都是好幾個位置疊在一起，不會停在一個清楚的錯數字', () => {
+    for (const text of ['12', '34', '7', '3000'])
+      for (let t = 0; t < countSettle(text) - 1 / 30; t += 1 / 30) {
+        const last = [...countGhosts(text, t)!.entries()].sort((a, b) => b[0] - a[0])[0]![1];
+        expect(new Set(last.map((g) => g.dy.toFixed(3))).size).toBeGreaterThan(5);
+      }
+  });
 });
 
 describe('字要用深色還是淺色', () => {
@@ -231,25 +274,83 @@ describe('避開插入畫面裡的字', () => {
     const y = g.y ?? o.want;
     return Math.max(l[1]! - (y + h / 1920 / 2), y - h / 1920 / 2 - (l[1]! + l[3]!));
   };
-  it('沒壓到就不動', () => {
-    const g = of('很容易 被');
-    expect(settlePage(g, [], [[0.5, 0.3, 0.3, 0.05]], o)).toBe(g);
-    expect(settlePage(g, [], [], o)).toBe(g);
-  });
+  const settle = (page: ReturnType<typeof of>, faces: number[][], labels: number[][]) => settleShots([{ page, shot: 's', faces, labels }], o)[0]!;
+  it('沒壓到就不動', () => expect(settle(of('很容易 被'), [], [[0.5, 0.3, 0.3, 0.05]]).y).toBe(o.want));
   it('壓到標籤就換高度，而且不蓋到臉', () => {
     const label = [0.5, 0.66, 0.33, 0.05];
-    const face = [0.2, 0.45, 0.25, 0.15];
-    const g = settlePage(of('很容易 被'), [face], [label], o);
+    const g = settle(of('很容易 被'), [[0.2, 0.45, 0.25, 0.15]], [label]);
     expect(g.y).toBeGreaterThan(0.71);
     expect(gap(g, label)).toBeGreaterThan(0.015);
   });
-  it('標籤在旁邊、和字幕左右錯開，不用動', () => {
-    const g = of('被');
-    expect(settlePage(g, [], [[0.75, 0.66, 0.2, 0.05]], o)).toBe(g);
-  });
+  it('標籤在旁邊、和字幕左右錯開，不用動', () => expect(settle(of('被'), [], [[0.75, 0.66, 0.2, 0.05]]).y).toBe(o.want));
   it('臉下面被標籤佔滿：寧可靠近臉，也不壓到字', () => {
-    const labels = [[0.2, 0.62, 0.6, 0.2]];
-    const g = settlePage(of('很容易 被'), [[0.2, 0.2, 0.5, 0.4]], labels, o);
-    expect(gap(g, labels[0]!)).toBeGreaterThan(0.015);
+    const label = [0.2, 0.62, 0.6, 0.2];
+    expect(gap(settle(of('很容易 被'), [[0.2, 0.2, 0.5, 0.4]], [label]), label)).toBeGreaterThan(0.015);
+  });
+});
+
+describe('打光避開臉', () => {
+  const page = (act: string) => ({ id: 'P1', start: 0, end: 30, rows: [[{ id: 'W1', text: '更好', act }]] }) as never;
+  it('只有打光的頁記臉的位置；同一張臉併成一塊，兩個人分開', () => {
+    expect(shadeFaces(page('key'), [[0.4, 0.3, 0.2, 0.1]])).not.toHaveProperty('faces');
+    expect(shadeFaces(page('relief'), [])).not.toHaveProperty('faces');
+    expect(shadeFaces(page('relief'), [[0.1, 0.3, 0.2, 0.1], [0.12, 0.31, 0.2, 0.1], [0.6, 0.3, 0.2, 0.1]]).faces).toEqual([[0.1, 0.3, 0.22, 0.11], [0.6, 0.3, 0.2, 0.1]]);
+  });
+});
+
+describe('字的特效', () => {
+  const fx = ACT_IDS.filter(isWordFx);
+  const boom = { act: 'shatter' } as const;
+  it('明確的說法才自動套；否定、避免的不算', () => {
+    const guess = (text: string) => guessRun(page('P', 0, text).words)?.act;
+    expect(['今年 業績 崩盤', '一直 在 燒錢', '成本 直接 砍半', '努力 全部 白費', '薪水 凍漲', '電腦 又 當機'].map(guess)).toEqual(['shatter', 'burn', 'slice', 'dust', 'freeze', 'glitch']);
+    for (const t of ['這樣 就 不會 結冰', '避免 當機', '水管 沒有 燒掉', '不會 白費']) expect(guess(t)).toBeUndefined();
+  });
+  it('先看得到字才開始變：時間不夠就演快一點，頁結束前一定開始', () => {
+    for (const act of fx) {
+      const { ends, core } = ACTS[act].fx;
+      for (const [dur, left] of [[0.2, 1], [0.6, 1.1], [0.8, 1.4], [0.5, 4]] as const) {
+        const { at, rush } = turnAt(act, dur, left);
+        if (ends === 'now') expect(at).toBe(0);
+        else expect(at).toBeGreaterThanOrEqual(ends === 'gone' ? 0.4 : 0.3);
+        expect(rush).toBeGreaterThanOrEqual(1);
+        if (fitsFx(act, left)) expect(left - at).toBeGreaterThanOrEqual(core - 1e-9);
+      }
+    }
+    expect(turnAt('shatter', 0.8, 4)).toEqual({ at: 1, rush: 1 });
+    expect(turnAt('burn', 0.6, 1.1).rush).toBeGreaterThan(1.5);
+  });
+  it('換頁後還在飛的碎屑，只重算有變的片段時也算得到', () => expect(TRAIL).toBeLessThan(MARGIN));
+  it('停太短演不完：規則換成輕的；指定的列成問題', () => {
+    expect(actsOf(plan([page('P1', 0, '今年 業績 崩盤')]))).toEqual(['big:崩盤']);
+    expect(actsOf(plan([{ ...page('P1', 0, '今年 業績 崩盤'), end: 70 }]))).toEqual(['shatter:崩盤']);
+    const short = plan([page('P1', 0, '今年 業績 崩盤', { 崩盤: boom })], { directed: true });
+    expect(short.issues.join()).toContain('「崩盤」只停 0.4 秒，碎裂來不及演');
+    expect(plan([{ ...page('P1', 0, '今年 業績 崩盤', { 崩盤: boom }), end: 70 }], { directed: true }).issues).toEqual([]);
+  });
+  it('一支片最多三次；規則自動加的最多兩次', () => {
+    const at = (i: number, text: string, acts = {}) => ({ ...page(`P${i}`, i * 400, text, acts), end: i * 400 + 90 });
+    const calm = (n: number) => Array.from({ length: 12 }, (_, i) => page(`C${i}`, (n + i) * 400, '好'));
+    const texts = ['業績 崩盤', '一直 燒錢', '成本 砍半', '電腦 當機'];
+    expect(actsOf(plan([...texts.map((t, i) => at(i, t)), ...calm(4)])).filter(Boolean).map((a) => a.split(':')[0])).toEqual(['shatter', 'burn', 'big']);
+    const many = plan(['shatter', 'burn', 'dust', 'metal'].map((act, i) => at(i, '這樣 不行', { 不行: { act } })), { directed: true });
+    expect(many.issues.join()).toContain('字的特效用了 4 次');
+  });
+  it('音效對準開始變的那一刻', () => {
+    const p = plan([{ ...page('P1', 0, '今年 業績 崩盤', { 崩盤: boom }), end: 120 }], { directed: true });
+    const k = p.pages[0]!.rows.flat().find((x) => x.act === 'shatter')!;
+    expect(fxCues(p, 30)[0]).toMatchObject({ role: 'impact', frame: k.start + Math.round(turnAt('shatter', 0.4, (120 - k.start) / 30).at * 30) });
+  });
+  it('有碎屑的頁也記下臉在哪裡', () => {
+    const g = { id: 'P1', start: 0, end: 30, rows: [[{ id: 'W1', text: '崩盤', act: 'shatter' }]] } as never;
+    expect(shadeFaces(g, [[0.4, 0.3, 0.2, 0.1]])).toHaveProperty('faces');
+  });
+  it('位置不夠排成一行小字時，換成重點詞並說明', () => {
+    const p = plan([{ ...page('P1', 0, '也不要 自己 倒 強酸通管劑', { 強酸通管劑: { act: 'burn' } }), end: 90 }], { directed: true }).pages[0]!;
+    const flat = oneRow(p, 88, 'craft', 10, Infinity)!;
+    expect(flat.rows.flat().map((k) => k.act)).toEqual(['calm', 'mark']);
+    expect(lostFx([p], [flat]).join()).toContain('「強酸通管劑」旁邊有動畫或標籤');
+    expect(lostFx([p], [p])).toEqual([]);
+    expect(plan([page('P1', 0, '一直 燒錢', { 燒錢: { act: 'burn' } })], { directed: true, plain: [[0, 90]] }).issues.join()).toContain('「燒錢」旁邊有動畫或標籤');
   });
 });

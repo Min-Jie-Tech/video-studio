@@ -6,7 +6,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { applyOp } from '../model/dispatch.ts';
 import { OpError } from '../model/ops.ts';
 import { resolvePosition } from '../model/position.ts';
-import { findFillers, fmtTime, isWordKept, joinWords, parseRefs, transcriptLines } from '../model/transcript.ts';
+import { fillerSpots, findFillers, fmtTime, isWordKept, joinWords, parseRefs, transcriptLines } from '../model/transcript.ts';
 import type { Author } from '../model/types.ts';
 import type { Job } from './jobs.ts';
 import { BRAND_DIR, HOST, libraryFile, PORT, projectDir, ROOT, STUDIO_DIR, WEB_DIR } from './paths.ts';
@@ -19,7 +19,9 @@ import { loadBrand } from './style.ts';
 import { assetLine, type AssetType, type Category, importAsset, type License, searchAssets, updateAsset } from './library.ts';
 import { analyzeReference } from './analyze.ts';
 import { episodeFilePath, getEpisode, listEpisodes, updateEpisode } from './episodes.ts';
+import { insightsView, refreshInsights } from './insights.ts';
 import { publishPreview, startPublish } from './publish-jobs.ts';
+import { followBrandFonts, fontsOf, fontsText, importFont, type ImportResult, MAX_FONT_BYTES, removeFont, saveBrandFonts, sendFont, serveFonts, setBrandFonts, setFontLicense, useFonts, viewFont } from './fonts.ts';
 import { applyPack, applyRecipe, listPacks, packText, recipesJson, recipesText } from './packs.ts';
 
 type Params = Record<string, string>;
@@ -90,18 +92,23 @@ function sendFile(req: IncomingMessage, res: ServerResponse, path: string) {
   createReadStream(path).pipe(res);
 }
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  if (req.method === 'GET' || req.method === 'HEAD') return {};
+async function readRaw(req: IncomingMessage, max: number, tooBig: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > 2_000_000) throw new OpError('請求內容太大');
+    if (size > max) throw new OpError(tooBig);
     chunks.push(c as Buffer);
   }
-  if (!chunks.length) return {};
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (req.method === 'GET' || req.method === 'HEAD') return {};
+  const all = await readRaw(req, 2_000_000, '請求內容太大');
+  if (!all.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+    return JSON.parse(all.toString('utf8')) as Record<string, unknown>;
   } catch {
     throw new OpError('請求內容不是合法的 JSON');
   }
@@ -123,15 +130,16 @@ function jobView(j: Job | undefined) {
 
 export function startServer(studio: Studio) {
   const { store, jobs } = studio;
-  const routes: { method: string; pattern: RegExp; keys: string[]; handler: Handler }[] = [];
-  const route = (method: string, path: string, handler: Handler) => {
+  const routes: { method: string; pattern: RegExp; keys: string[]; handler: Handler; raw: boolean }[] = [];
+  /** raw：內容不是 JSON（上傳檔案），由 handler 自己讀 */
+  const route = (method: string, path: string, handler: Handler, raw = false) => {
     const keys: string[] = [];
     const pattern = new RegExp(`^${path.replace(/:(\w+)/g, (_, k: string) => (keys.push(k), '([^/]+)'))}$`);
-    routes.push({ method, pattern, keys, handler });
+    routes.push({ method, pattern, keys, handler, raw });
   };
 
   // ── 專案 ────────────────────────────────────────────────
-  route('GET', '/api/health', () => ({ ok: true, pid: process.pid, root: dirname(WEB_DIR) }));
+  route('GET', '/api/health', () => ({ ok: true, pid: process.pid, root: STUDIO_DIR }));
   route('GET', '/api/brand', () => loadBrand().shorts);
   // 品牌：色票、logo 網址、框式背景、結尾卡（編輯台「風格」分頁用）
   route('GET', '/api/brand-kit', ({ url: at }) => {
@@ -192,7 +200,7 @@ export function startServer(studio: Studio) {
       media: t.media,
       sentences: t.sentences.map((s) => ({
         id: s.id,
-        words: t.words.slice(s.from, s.to).map((w) => ({ id: w.id, text: w.text, start: w.start, end: w.end, kept: isWordKept(p, t, w) })),
+        words: t.words.slice(s.from, s.to).map((w) => ({ id: w.id, text: w.text, start: w.start, end: w.end, kept: isWordKept(p, t, w), ...(w.filler && { filler: w.filler }) })),
       })),
     }));
   });
@@ -236,7 +244,11 @@ export function startServer(studio: Studio) {
     const list = url.searchParams.get('list');
     const { fillers } = loadBrand(p.id);
     const words = list ? list.split(',').map((s) => s.trim()).filter(Boolean) : fillers;
-    return store.transcripts(p.id).flatMap((t) => findFillers(p, t, words));
+    return store.transcripts(p.id).flatMap((t) => {
+      // 量過邊界的（轉錄時聽出來的）排前面，清單比對到的同一個字就不重複列
+      const spots = list ? [] : fillerSpots(p, t), seen = new Set(spots.flatMap((s) => s.ref.split('-')));
+      return [...spots.map((s) => ({ ref: s.ref, text: s.text, context: `${s.sentence}：…【${s.text}】${s.after}…`, where: s.where })), ...findFillers(p, t, words).filter((h) => !h.ref.split('-').some((r) => seen.has(r)))];
+    });
   });
 
   // ── 剪輯（唯一寫入口） ─────────────────────────────────
@@ -297,11 +309,37 @@ export function startServer(studio: Studio) {
   // 自動發布（FB、IG、Threads）：預覽／進度、開始發布。只有使用者在編輯台按（x-studio 標頭、localhost 來源）；不做 MCP 工具
   route('GET', '/api/episodes/:id/publish', ({ params }) => publishPreview(params.id!));
   route('POST', '/api/episodes/:id/publish', ({ params, body }) => startPublish(params.id!, body));
+  // 成效（FB、IG）：看存好的、跟 Meta 要最新的（只讀，不改貼文）
+  route('GET', '/api/episodes/:id/insights', ({ params }) => insightsView(params.id!));
+  route('POST', '/api/episodes/:id/insights', ({ params }) => refreshInsights(params.id!));
   route('GET', '/api/packs', () => listPacks());
   route('GET', '/api/packs/:pack', ({ params, res }) => text(res, packText(params.pack!)));
   route('POST', '/api/projects/:id/pack', async ({ params, body }) => ({
     summary: await applyPack(studio, params.id!, body.pack === null ? null : String(body.pack ?? ''), author(body.by)),
   }));
+  // 自己匯入的字型：清單（附這支片缺哪些字）、匯入（編輯台上傳檔案，Claude 給本機路徑）、授權、用在哪裡、存進品牌
+  const imported = (r: ImportResult, project: string) => ('choose' in r ? r : { font: viewFont(r.font, project ? fontsOf(studio, project).chars : '') });
+  const faceOf = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+  const tooBig = `字體檔最大 ${MAX_FONT_BYTES / 1024 / 1024} MB`;
+  route('GET', '/api/projects/:id/fonts', ({ params }) => fontsOf(studio, params.id!).view);
+  route('GET', '/api/projects/:id/fonts.txt', ({ params, res }) => text(res, fontsText(studio, params.id!)));
+  route('POST', '/api/fonts/upload', async ({ req, url: at }) =>
+    imported(await importFont(await readRaw(req, MAX_FONT_BYTES, tooBig), at.searchParams.get('name') ?? '字型', faceOf(at.searchParams.get('face'))), at.searchParams.get('project') ?? ''), true);
+  route('POST', '/api/fonts/import', async ({ body }) => {
+    const file = expandPath(String(body.path ?? ''));
+    if (!/\.(ttf|otf|ttc|otc|woff2?)$/i.test(file) || !existsSync(file)) throw new OpError(`找不到字體檔：${file}（可以用 TTF、OTF、TTC、WOFF、WOFF2）`);
+    if (statSync(file).size > MAX_FONT_BYTES) throw new OpError(tooBig);
+    return imported(await importFont(readFileSync(file), basename(file), faceOf(body.face)), typeof body.project === 'string' ? body.project : '');
+  });
+  route('POST', '/api/fonts/:font/license', ({ params, body }) => {
+    const font = setFontLicense(params.font!, body.ok === true, author(body.by), typeof body.note === 'string' ? body.note : undefined);
+    return { summary: font.license ? `「${font.family}」已確認可以用在商業影片` : `「${font.family}」改成還沒確認授權，只能做預覽` };
+  });
+  route('POST', '/api/fonts/:font/remove', ({ params }) => ({ summary: removeFont(studio, params.font!) }));
+  route('POST', '/api/projects/:id/fonts', async ({ params, body }) => useFonts(studio, params.id!, body.fonts, author(body.by)));
+  route('POST', '/api/projects/:id/fonts/save', async ({ params, body }) => ({ summary: await saveBrandFonts(studio, params.id!, author(body.by)) }));
+  // 品牌的固定字型：每種用途直接指定一款；follow＝品牌後來改過，這支片換成現在的
+  route('POST', '/api/projects/:id/fonts/brand', async ({ params, body }) => ({ summary: await (body.follow ? followBrandFonts(studio, params.id!) : setBrandFonts(studio, params.id!, body.fonts)) }));
   // 固定片尾：看這支片用哪一款、審片檢查；幫品牌挑三款、選定
   route('GET', '/api/projects/:id/ending', ({ params }) => studio.ending(params.id!));
   route('GET', '/api/projects/:id/ending/check', ({ params }) => studio.endingCheck(params.id!));
@@ -541,6 +579,8 @@ export function startServer(studio: Studio) {
       // 擋 DNS rebinding：只接受 localhost／127.0.0.1
       if (host !== `localhost:${PORT}` && host !== `127.0.0.1:${PORT}`) return json(res, 403, { error: 'host not allowed' });
       const url = new URL(req.url ?? '/', `http://${host}`);
+      // 字體檔：輸出時的網頁在另一個連接埠，要在來源檢查之前處理（只讀、只給這台電腦的網頁）
+      if (sendFont(req, res, decodeURIComponent(url.pathname))) return;
       const origin = req.headers.origin;
       if (origin && origin !== `http://localhost:${PORT}` && origin !== `http://127.0.0.1:${PORT}`) {
         return json(res, 403, { error: 'origin not allowed' });
@@ -624,7 +664,7 @@ export function startServer(studio: Studio) {
           const m = r.pattern.exec(path);
           if (!m) continue;
           const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]!]));
-          const body = await readBody(req);
+          const body = r.raw ? {} : await readBody(req);
           const result = await r.handler({ req, res, params, url, body });
           if (!res.headersSent) json(res, 200, result ?? { ok: true });
           return;
@@ -643,6 +683,7 @@ export function startServer(studio: Studio) {
       else res.end();
     }
   });
+  serveFonts();
   server.listen(PORT, HOST);
   return server;
 }

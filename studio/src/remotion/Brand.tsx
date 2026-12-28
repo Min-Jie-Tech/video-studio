@@ -120,7 +120,7 @@ export const LogoOutro: React.FC<{ outro: NonNullable<ShortProps['outro']>; look
     ly = 380 * unit;
     sloganTop = ly + lh * s + 56 * unit;
     cardY = sloganTop + sloganH + GAP - 10 * unit; // slogan 的字在 84 高的框裡置中，下面多 10 空白，扣掉才看起來等距
-    lineY = cardY + cardH + GAP;
+    lineY = outro.cta ? cardY + cardH + GAP : cardY; // 沒有留言卡就往上遞補，不然會和追蹤按鈕疊在一起
     followY = outro.line ? lineY + lineH + GAP : cardY + cardH + GAP;
     // 五個平台的安全區：y 845 以下右邊 120 會被 TikTok、IG 的按讚欄蓋住
     cardL = 60 * unit;
@@ -186,7 +186,7 @@ export const LogoOutro: React.FC<{ outro: NonNullable<ShortProps['outro']>; look
   const tapAt = T.tap;
   const tap = frame >= tapAt && frame <= tapAt + 8 ? Math.sin(((frame - tapAt) / 8) * Math.PI) : 0;
   const cursorIn = clamp01((frame - T.cursor) / 12);
-  const followAt = outro.cta ? T.follow : 64;
+  const followAt = outro.cta ? T.follow : outro.line ? 82 : 64; // 等 LINE 卡停好才出現，不然卡片滑進來會掃過按鈕
   // 不淡入：結尾開始時內容已經結束，底下是黑的，淡入會先變灰
   return (
     <AbsoluteFill style={{ ...bg, overflow: 'hidden' }}>
@@ -385,7 +385,7 @@ export const LogoOutro: React.FC<{ outro: NonNullable<ShortProps['outro']>; look
             position: 'absolute',
             left: landscape ? cardL : 0,
             width: landscape ? cardW : width,
-            top: outro.cta || landscape ? followY : 0.6 * height,
+            top: outro.cta || outro.line || landscape ? followY : 0.6 * height,
             display: 'flex',
             justifyContent: 'center',
           }}
