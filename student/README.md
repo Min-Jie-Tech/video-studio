@@ -19,7 +19,7 @@
    `https://github.com/new?template_owner=Min-Jie-Tech&template_name=video-studio-starter&owner=@me&name=my-videos&visibility=private`
    確認寫的是 **Private**。
 3. **讓 Claude 讀寫這個專案**：開 <https://github.com/apps/claude/installations/new>，選自己的帳號 → Only select repositories → 選 `my-videos` → Install。沒做這一步，在 Claude 裡會看不到專案，或存不進去。
-4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
+4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。**先看輸入框下面的專案**：預設可能是 Start from scratch（不用專案），要點它換成 `my-videos`，不然 Claude 什麼都不知道。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
 
 之後每次：開新對話、傳影片、說「幫我剪」。給學員看的說明在他專案的 `README.md`。
 
@@ -27,6 +27,7 @@
 
 | 狀況 | 處理 |
 |---|---|
+| 說了「開始」，Claude 卻不知道要做什麼 | 沒選專案（還停在 Start from scratch）。開新對話，選 `my-videos` 再說一次 |
 | Claude 的 Code 裡看不到專案 | 第 3 步沒做，或沒選到這個專案 |
 | Claude 說存不進去 | 一樣是第 3 步；裝好後在同一個對話說「再存一次」 |
 | 過一天再回來，Claude 說原片不在 | 正常，電腦會被收走。再傳同一支影片就會接回去 |
