@@ -1,5 +1,5 @@
-64406fcd56fc4df91a50fe86a729bd2de5eeb3db
-# 2026-12-29 開場字卡不會蓋到額頭
+12fc367cea414bc87069c3823ff4863e7219ce30
+# 2026-12-29 錄得小聲會自動補足，改幾個字不會白白整支重算
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
@@ -11,7 +11,7 @@ a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
 2f5a4e2b393633a49495e2833ca6b45168f04dd9 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-cc0844e0d000531d6a8ffc38f5a28eacc4b3bf3a - DESIGN.md
+9d89f2709261f21bd10f9ee55d6b3c161c8102e1 - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
@@ -281,7 +281,7 @@ e271172a9ed0cddc895aabb6509f1c7d880b492d - studio/remotion-public/fonts/Manrope-
 b7c834b9d033a91dcab93daf404e076971beeca2 - studio/src/mcp/client.ts
 e0bfb7d01c5a8ec12b09cdff16a7ecc12c2ef0bc - studio/src/mcp/main.ts
 33a08e8cbbcfbe13d4e1d4945502f6857a6e047f - studio/src/media/analyze.ts
-27bdb9f88cc2d35eea2ac04ec726be656ddf3635 - studio/src/media/ffmpeg.ts
+1c36084f50f142143f2387476b3856297c97dcfb - studio/src/media/ffmpeg.ts
 785a7049f150c371e9ccac8dbf174df79433fcb9 - studio/src/model/anim.ts
 cbe6b053cfc653f3beca0f7d54eb4d523295376b - studio/src/model/arrange.ts
 30f2fc941a0d3cc20aa56c5954a33f0ffe9ae8e2 - studio/src/model/baked.ts
@@ -303,7 +303,7 @@ d5696f70221a478814d7f98b67aca8a513282058 - studio/src/model/capfx.ts
 bab689c89e5cf8e40dcb746a06257385c1c7e824 - studio/src/model/ops.ts
 bdf339ece727d427083604160667f8ec08b5c9cb - studio/src/model/overlap.ts
 3cd28b266dc9d9100e1344d27399000ffba60862 - studio/src/model/ownfont.ts
-879769964634bd0cedf86a7a8ceb1fa968fd6230 - studio/src/model/picture-keys.ts
+de63eda3939137b10113e77c4e6d129d7885e399 - studio/src/model/picture-keys.ts
 6d16a14830cb89c51e0b0cf2c189eee4b17fab92 - studio/src/model/position.ts
 5088dbb79b888239fda272e27c6434875c8c57b8 - studio/src/model/project.ts
 6de4c06f58e66c90e240574b51a2ccc0611675a6 - studio/src/model/reframe.ts
@@ -362,14 +362,14 @@ ff956e0875dda79b85b70465f943042a01a6a4d7 - studio/src/server/layout.ts
 77823d60d33de50f290847898d35fe8024de527a - studio/src/server/main.ts
 e12fe77f7e55e84966a92e4b65a1762976c644aa - studio/src/server/overlap.ts
 fc8e47974cbc481ca9c65d11ce70e3f27128a096 - studio/src/server/packs.ts
-80f15c74be072ee1fcd5b32f911a59df35931c02 - studio/src/server/parts.ts
+25caaa4c7da8db37c8172c323778b87f80ce4b98 - studio/src/server/parts.ts
 2b66432d0bbc229f4ac1a0f54387ceef8e81f56b - studio/src/server/paths.ts
 05b6fb623a75c7ac499bbfdc064eb4d3cb41d63b - studio/src/server/publish-jobs.ts
 3021f4deb7ea42beb3717e4f8a99edea55c52f4a - studio/src/server/publish.ts
 be699da5f46113e7cde3d2a82130611f5665bd68 - studio/src/server/remotion.ts
 c015fe193443c2537f96c5f729c43f3f3a6d5a41 - studio/src/server/social.ts
 2b2760937ff4beb713fa815abe0b4dc4af75282b - studio/src/server/store.ts
-017cea9fbdd2c24c9373c0b3eb040b504af16c08 - studio/src/server/studio.ts
+014b15faeeb99381a1843c83900e3b7ac3ba75e1 - studio/src/server/studio.ts
 1bb32f5d8f3bf020b3c6e40da26ce3eff79ce0ee - studio/src/server/style.ts
 e476428e9c74344d5d1b2ec6ea52471866143e70 - studio/src/server/tts.ts
 4af27572c1f8d0e99f42cf2bd17d2c28c338f62e - studio/src/server/tunnel.ts
@@ -415,7 +415,7 @@ a2483e9cb8d84805de1bba3ef4c5d79dd60a09a1 - studio/test/keeper.test.ts
 6d6957dd3e74aacb9adfb2b538e885390a66c646 - studio/test/kit-scene.test.ts
 1b2c8b8e089252928b2faba30bd51014678b7d03 - studio/test/kit-talk.test.ts
 219e5b7ff6f69c4f6e3fdb7c0340a15c177921bd - studio/test/layout.test.ts
-403e8a9fd2edd0029549fa55cb1e7909718388d0 - studio/test/loudness.test.ts
+fbc130ad332c0657ca2fcb0702295b26513b47df - studio/test/loudness.test.ts
 8d775ae36676cd56d088672ea5c91d3674fffdbe - studio/test/mcp-call.ts
 8e3bdb482a3b90e4f0cb49dc2e3ef31e5f83119e - studio/test/mcp-smoke.ts
 c0de7ea4e91433d5011b9277a4ecc6b9cfe52c1e - studio/test/media-back.test.ts
@@ -428,7 +428,7 @@ c0de7ea4e91433d5011b9277a4ecc6b9cfe52c1e - studio/test/media-back.test.ts
 3fa04a26dcce265d55072c1ebb98a6f47a0066e7 - studio/test/ownfont.test.ts
 23528873ac81d4fe54a44346d92ddb957f8c7c48 - studio/test/packs.test.ts
 00de02ebdf4627bceb862c85b23ac94b222975b2 - studio/test/parts-check.ts
-c564fa6e18760a1aa29972b74ee99963ca4cbc66 - studio/test/picture-keys.test.ts
+dc1a59a00ef3279081b4c55de2a3f3a42d5a3aae - studio/test/picture-keys.test.ts
 c0e580ad0ed1e12f4d58dba699d426b01d6db754 - studio/test/publish.test.ts
 8631bdf575bb01f48cb9c57eb95e46049bd44fb6 - studio/test/reframe.test.ts
 10e8d124b301113dc1116db65bfdaf572b094d3b - studio/test/remotion-recover.ts
