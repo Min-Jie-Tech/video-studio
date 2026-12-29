@@ -3,12 +3,17 @@ import type React from 'react';
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { type CaptionLook, fontStack, type ShortProps } from './props.ts';
 
+/** 晚一點才出現的 logo 用幾格淡入 */
+const WATERMARK_FADE = 8;
+
 export const Watermark: React.FC<{ mark: NonNullable<ShortProps['watermark']> }> = ({ mark }) => {
   const { width, height } = useVideoConfig();
+  const frame = useCurrentFrame(), { from } = mark;
+  if (from !== undefined && frame < from) return null;
   return (
     <Img
       src={mark.src}
-      style={{ position: 'absolute', left: mark.x * width, top: mark.y * height, width: mark.width * width, height: 'auto', opacity: mark.opacity }}
+      style={{ position: 'absolute', left: mark.x * width, top: mark.y * height, width: mark.width * width, height: 'auto', opacity: mark.opacity * (from === undefined ? 1 : Math.min(1, (frame - from + 1) / WATERMARK_FADE)) }}
     />
   );
 };

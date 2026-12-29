@@ -214,8 +214,8 @@ export type ShortProps = {
   stages?: { spans: StageView[]; look: StageLook };
   /** 閃白轉場、卡點閃白的顏色（品牌色）；沒有就是白色 */
   flashColor?: string;
-  /** 角落 logo 浮水印（位置、寬度是畫面比例） */
-  watermark?: { src: string; x: number; y: number; width: number; opacity: number };
+  /** 角落 logo 浮水印（位置、寬度是畫面比例）；from：第幾格才出現（開頭大字先用最上面的位置），沒有就從頭到尾 */
+  watermark?: { src: string; x: number; y: number; width: number; opacity: number; from?: number };
   /** 品牌結尾卡：接在內容後面（from 開始、frames 格），不蓋到內容 */
   outro?: {
     from: number;

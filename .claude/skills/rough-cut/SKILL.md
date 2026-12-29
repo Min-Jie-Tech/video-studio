@@ -178,7 +178,7 @@ learned:
 - **插照片**：有講到人、合照、現場，而使用者給了照片時，用 `kit/render-photo.mjs`（`kit/README.md`「照片運鏡」）：講到誰只亮誰，同一張照片再出現會換構圖。它說避不開路人時，交片要講。
 - 用 `preview_strip` 看一次爆字前後幾格，確認大字和字幕沒有重疊、推近後構圖還好。
 
-- **常駐標題**：口播、知識型影片在 hook 定案後加一個 template: headline 的文字項目（at: start、end: end），兩行內、用 `\n` 換行，關鍵字用【】包起來變色，例如「用 Claude【10 分鐘】\n剪好一支短影音」。不用給 pos：系統會放在臉的上面，被 logo 佔住就放到 logo 旁邊。說「蓋到臉」就是沒有地方放，改成一行、縮小，或只留前面幾秒。
+- **常駐標題**：口播、知識型影片在 hook 定案後加一個 template: headline 的文字項目（at: start、end: end；有開場字卡就從它退場後那句的第一個字開始，兩個大標題不要同時出現），兩行內、用 `\n` 換行，關鍵字用【】包起來變色，例如「用 Claude【10 分鐘】\n剪好一支短影音」。不用給 pos：系統會放在臉的上面，被 logo 佔住就放到 logo 旁邊。說「蓋到臉」就是沒有地方放，改成一行、縮小，或只留前面幾秒。
 - **花字與動畫**：`text_styles` 看可用的樣式和動畫。字卡預設用範本的樣子；風格包或使用者沒指定時，同一支片花字最多 2–3 種（例如標題 gradient、小標籤 news），不要每張都不同。重點字卡可以用 `items_edit` 的 style（例如 neon、depth、bubble）和 anim（例如 { in: "drop" }、{ in: "typewriter" }、{ loop: "breathe" }）；循環動畫只用在停留比較久的字卡。字幕的強調方式用 `captions_edit` 的 emphasis（口播大字幕常用 marker 或 pop）。爆字可以用 add_pops 的 style（例如 depth）。
 - **字卡位置**：hook 字卡、標題字卡預設用範本位置。會擋到臉或和爆字重疊時，用 `items_edit` 的 pos（中心點，畫面比例，例如 {x:0.5,y:0.22}）移開，必要時 scale 縮小；要留在 style.yaml 的安全區內。
 

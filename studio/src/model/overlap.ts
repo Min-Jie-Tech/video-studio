@@ -57,7 +57,7 @@ export function textElements(p: ShortProps): TextElement[] {
     const end = p.outro.from + p.outro.frames;
     for (const x of endingParts(p.outro.ending, p.fps)) out.push({ id: `ending:${x.part}`, name: PART_NAME[x.part], text: x.part === 'logo' ? 'logo' : x.text, start: p.outro.from + Math.max(1, x.at - Math.round(p.fps * 0.25)), end });
   }
-  if (p.watermark) add({ id: 'logo', name: '角落 logo', text: 'logo', start: 0, end: stop });
+  if (p.watermark) add({ id: 'logo', name: '角落 logo', text: 'logo', start: p.watermark.from ?? 0, end: stop });
   return out;
 }
 

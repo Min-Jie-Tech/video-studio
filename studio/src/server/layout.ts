@@ -132,6 +132,19 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone, facesAt: (start
   }
 
   let { y, issues } = arrange(els, zone);
+  // 開頭大字不蓋臉：角落 logo 佔住臉上面的位置時，大字先用，它退場 logo 才出現（大字不能縮小，放不到 logo 旁邊）
+  let markFrom: number | undefined;
+  const opener = props.frame ? undefined : els.find((e) => e.kind === 'hook' && e.movable && e.start < props.fps / 2);
+  const mark = els.find((e) => e.kind === 'logo');
+  if (opener && mark) {
+    const faces = facesAt(opener.start, opener.end), covers = (at: typeof y) => onFaces(faces, { ...opener, y: at.get(opener.id) ?? opener.y });
+    if (covers(y) > 0.1) {
+      mark.start = opener.end;
+      const next = arrange(els, zone);
+      if (covers(next.y) < covers(y)) [{ y, issues }, markFrom] = [next, opener.end];
+      else mark.start = 0;
+    }
+  }
   // 常駐標題不蓋臉：它停很久，臉上面被 logo 佔住就放到 logo 旁邊；沒有地方放就講出來
   const beside = new Map<string, { pos: { x: number; y: number }; scale: number }>();
   if (!props.frame) {
@@ -207,6 +220,7 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone, facesAt: (start
   return {
     ...props,
     visuals,
+    ...(wm && markFrom !== undefined && { watermark: { ...wm, from: markFrom } }),
     pops: props.pops.map((pop) => {
       const ny = moved(pop.id, props.effectLook.popY);
       return ny === undefined && !pop.fx ? pop : { ...pop, ...keepOf(pop), ...(ny !== undefined && { y: ny }) };

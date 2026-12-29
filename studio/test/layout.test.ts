@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyOp } from '../src/model/dispatch.ts';
 import { DEFAULT_FRAME, frameBox, frameGuides } from '../src/model/layout.ts';
+import { textElements } from '../src/model/overlap.ts';
 import { blockSpan, fitSize } from '../src/model/textmetrics.ts';
 import { DEFAULT_EFFECT_LOOK, DEFAULT_LOOK, DEFAULT_TEXT_LOOK, type ShortProps } from '../src/remotion/props.ts';
 import { cardBand, HOOK_RATIO, templateSpec } from '../src/remotion/styles.ts';
@@ -63,7 +64,7 @@ describe('開頭大字', () => {
   });
 });
 
-describe('常駐標題不蓋臉', () => {
+describe('字卡不蓋臉', () => {
   const zone = { top: 0.148, bottom: 0.167, left: 0.056, right: 0.056, column: { from: 0.44, width: 0.111 } };
   const wm = { x: 0.076, y: 0.16, width: 0.24, opacity: 0.9, src: 'logo.png' };
   const props = (over: Partial<ShortProps> = {}): ShortProps => ({
@@ -86,6 +87,20 @@ describe('常駐標題不蓋臉', () => {
     expect(card(arrangeLayout(props(), zone, () => [[0.2, 0.55, 0.5, 0.2]]))).toEqual(plain);
     const mine = props({ visuals: [{ ...card(props()), pos: { x: 0.5, y: 0.4 } }] });
     expect(card(arrangeLayout(mine, zone, () => near)).pos).toEqual({ x: 0.5, y: 0.4 });
+  });
+  it('開頭大字：logo 佔住臉上面，大字先用那裡，退場後 logo 才出現；不縮小', () => {
+    const opener = { visuals: [{ kind: 'text', id: 'i1', start: 0, end: 75, text: '剪了10支片\n【風格一致】嗎？', template: 'hook' }] } as Partial<ShortProps>;
+    const at = (p: ShortProps) => { const v = card(p); return { ...cardBox(v, p.textLook, p.look, 1080, 1920), y: v.y ?? p.textLook.hook.y }; };
+    const before = arrangeLayout(props(opener), zone), p = arrangeLayout(props(opener), zone, () => near);
+    expect(before.watermark).toEqual(wm);                       // 沒有臉：logo 從頭到尾，和以前一樣
+    expect(onFaces(near, at(before))).toBe(1);                  // 以前的位置會蓋到
+    expect(onFaces(near, at(p))).toBe(0);
+    expect(at(p).size).toBe(at(before).size);
+    expect(p.watermark).toEqual({ ...wm, from: 75 });
+    expect(p.layoutIssues).toEqual(before.layoutIssues);
+    expect(textElements(p).find((e) => e.id === 'logo')!.start).toBe(75);
+    expect(arrangeLayout(props(opener), zone, () => [[0.2, 0.55, 0.5, 0.2]]).watermark).toEqual(wm);   // 臉不在那裡
+    expect(arrangeLayout(props(opener), zone, () => [[0.1, 0.05, 0.8, 0.6]]).watermark).toEqual(wm);   // 讓了也沒用，就不動 logo
   });
   it('臉貼到最上面，哪裡都放不下：講出來；只停幾秒不算', () => {
     expect(arrangeLayout(props(), zone, () => tight).layoutIssues?.map((i) => i.message).join()).toContain('蓋到臉約 30 秒');
