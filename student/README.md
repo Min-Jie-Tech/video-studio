@@ -20,15 +20,22 @@
    確認寫的是 **Private**。
 3. **讓 Claude 讀寫這個專案**：開 <https://github.com/apps/claude/installations/new>，選自己的帳號 → **改選 Only select repositories**（預設是全部專案）→ 選 `my-videos` → 按綠色的 **Install & Authorize**。看到「GitHub App installed」就好了。沒做這一步，在 Claude 裡會看不到專案，或存不進去。
    **登入授權不等於安裝**：在 Claude 裡用 GitHub 登入過，只是讓 Claude 知道你是誰，還是看不到私人專案。確認方法：<https://github.com/settings/installations> 的清單裡要有 Claude；只出現在旁邊的「Authorized GitHub Apps」不算。
-4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。**先看輸入框下面的專案**：預設可能是 Start from scratch（不用專案），要點它換成 `my-videos`，不然 Claude 什麼都不知道。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
+4. **開始**：Claude App → Code → 選 `my-videos` → 說「**開始**」。**先看輸入框的專案**：預設是「**無存放庫**」（英文是 Start from scratch），要點它 →「所有存放庫」→ 選 `my-videos`，不然 Claude 什麼都不知道。每次開新對話都要看一眼。Claude 會問店名、logo、LINE、一句話，再做固定片尾，做完自動存好。
 
 之後每次：開新對話、傳影片、說「幫我剪」。給學員看的說明在他專案的 `README.md`。
+
+手機上怎麼按（2026-12-29 用 iPhone 走過）：
+
+- **傳影片**：輸入框的「＋」→「照片」→ 點影片 → 右上打勾 → 等縮圖上的圈圈消失 → 送出。2 分鐘的片用 Wi-Fi 不到 30 秒。
+- **回答問題**：點選項就會送出，也可以自己打字。
+- **存成片**：點開影片 → 分享鈕 → 等約 10 秒（在下載，畫面不會動，不要一直按）→「儲存影片」。第一次會問能不能加入照片，按「允許」。
+- **畫質**：App 傳影片時會自動壓成 720p，從「照片」或「檔案」傳都一樣。成品還是 1080×1920，但會比原片軟一點。
 
 常見狀況：
 
 | 狀況 | 處理 |
 |---|---|
-| 說了「開始」，Claude 卻不知道要做什麼 | 沒選專案（還停在 Start from scratch）。開新對話，選 `my-videos` 再說一次 |
+| 說了「開始」，Claude 卻不知道要做什麼 | 沒選專案（還停在「無存放庫」或 Start from scratch）。開新對話，選 `my-videos` 再說一次 |
 | Claude 的 Code 裡看不到專案，或跳出「Couldn't select …」 | 第 3 步沒做完（最常見：只登入授權過，沒有安裝），或沒選到這個專案 |
 | Claude 說存不進去 | 一樣是第 3 步；裝好後在同一個對話說「再存一次」 |
 | 過一天再回來，Claude 說原片不在 | 正常，電腦會被收走。再傳同一支影片就會接回去 |
