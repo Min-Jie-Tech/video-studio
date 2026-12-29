@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyOp } from '../src/model/dispatch.ts';
 import { DEFAULT_FRAME, frameBox, frameGuides } from '../src/model/layout.ts';
 import { blockSpan, fitSize } from '../src/model/textmetrics.ts';
-import { DEFAULT_LOOK, DEFAULT_TEXT_LOOK } from '../src/remotion/props.ts';
+import { DEFAULT_EFFECT_LOOK, DEFAULT_LOOK, DEFAULT_TEXT_LOOK, type ShortProps } from '../src/remotion/props.ts';
 import { cardBand, HOOK_RATIO, templateSpec } from '../src/remotion/styles.ts';
-import { clearOfFaces } from '../src/server/layout.ts';
+import { arrangeLayout, cardBox, clearOfFaces, onFaces } from '../src/server/layout.ts';
 import { fixture } from './fixture.ts';
 
 const zone = { top: 0.08, bottom: 0.22 };
@@ -60,5 +60,36 @@ describe('開頭大字', () => {
     expect(at([[0.2, 0.34, 0.6, 0.34]]) + 0.075).toBeLessThanOrEqual(0.34);
     expect(at([[0.2, 0.05, 0.6, 0.23]]) - 0.075).toBeGreaterThanOrEqual(0.28 - 0.005);
     expect(clearOfFaces([[0.92, 0.1, 0.08, 0.3]], 0.24, 0.4, 0.8, 0.15, 0.148, 0.44)).toBeCloseTo(0.24, 2);
+  });
+});
+
+describe('常駐標題不蓋臉', () => {
+  const zone = { top: 0.148, bottom: 0.167, left: 0.056, right: 0.056, column: { from: 0.44, width: 0.111 } };
+  const wm = { x: 0.076, y: 0.16, width: 0.24, opacity: 0.9, src: 'logo.png' };
+  const props = (over: Partial<ShortProps> = {}): ShortProps => ({
+    fps: 30, width: 1080, height: 1920, durationInFrames: 900, look: { ...DEFAULT_LOOK, safeLeft: 0.056, safeRight: 0.111, safeEdge: 0.056 }, textLook: DEFAULT_TEXT_LOOK, effectLook: DEFAULT_EFFECT_LOOK, pops: [], watermark: wm,
+    visuals: [{ kind: 'text', id: 'i2', start: 0, end: 900, text: 'AI剪片\n【品牌一致】更重要', template: 'headline' }], ...over,
+  }) as ShortProps;
+  const card = (p: ShortProps) => p.visuals[0] as Extract<ShortProps['visuals'][number], { kind: 'text' }>;
+  const near = [[0.03, 0.35, 0.56, 0.32]], tight = [[0.1, 0.16, 0.8, 0.5]];
+  it('臉上面被 logo 佔住：標題放到 logo 右邊，不疊 logo、不蓋臉、在安全區裡', () => {
+    const p = arrangeLayout(props(), zone, () => near), v = card(p), b = cardBox(v, p.textLook, p.look, 1080, 1920);
+    expect(onFaces(near, b)).toBe(0);
+    expect(b.x - b.w / 2).toBeGreaterThan(wm.x + wm.width);
+    expect(b.x + b.w / 2).toBeLessThanOrEqual(1 - zone.right + 0.001);
+    expect(b.y - b.h / 2).toBeGreaterThanOrEqual(zone.top - 0.001);
+    expect(p.layoutIssues).toEqual([]);
+  });
+  it('沒有臉、臉不在那裡、自己擺過位置：照原本的', () => {
+    const plain = card(arrangeLayout(props(), zone));
+    expect(plain.pos).toBeUndefined();
+    expect(card(arrangeLayout(props(), zone, () => [[0.2, 0.55, 0.5, 0.2]]))).toEqual(plain);
+    const mine = props({ visuals: [{ ...card(props()), pos: { x: 0.5, y: 0.4 } }] });
+    expect(card(arrangeLayout(mine, zone, () => near)).pos).toEqual({ x: 0.5, y: 0.4 });
+  });
+  it('臉貼到最上面，哪裡都放不下：講出來；只停幾秒不算', () => {
+    expect(arrangeLayout(props(), zone, () => tight).layoutIssues?.map((i) => i.message).join()).toContain('蓋到臉約 30 秒');
+    const short = props({ visuals: [{ ...card(props()), end: 75 }] });
+    expect(arrangeLayout(short, zone, () => tight).layoutIssues).toEqual([]);
   });
 });

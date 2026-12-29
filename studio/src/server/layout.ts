@@ -25,6 +25,19 @@ export function clearOfFaces(faces: readonly (readonly number[])[], want: number
   return best.y;
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+/** 常駐標題蓋到臉的時間佔幾成：碰到額頭一點點不算 */
+export const onFaces = (faces: readonly (readonly number[])[], b: Box) =>
+  faces.filter((f) => f[0]! < b.x + b.w / 2 && f[0]! + f[2]! > b.x - b.w / 2 && Math.min(b.y + b.h / 2, f[1]! + f[3]!) - Math.max(b.y - b.h / 2, f[1]!) > f[3]! * 0.1).length / Math.max(1, faces.length);
+
+/** 角落 logo 把標題擠到臉上時：改放在 logo 旁邊、和 logo 齊高，放不下就縮小一點；縮太多會看不清楚，回傳 null */
+export function besideLogo(b: Box, logo: readonly [number, number, number, number], zone: Pick<SafeZone, 'top' | 'left' | 'right'>): (Box & { k: number }) | null {
+  const [lx, ly, lw, lh] = logo, gap = 0.02;
+  const [from, to] = lx + lw / 2 < 0.5 ? [lx + lw + gap, 1 - zone.right] : [zone.left, lx - gap];
+  const k = Math.min(1, (to - from) / b.w);
+  return k < 0.7 ? null : { k, x: (from + to) / 2, y: Math.max(zone.top + (b.h * k) / 2, ly + lh / 2), w: b.w * k, h: b.h * k };
+}
+
 type Card = Extract<ShortProps['visuals'][number], { kind: 'text' }>;
 /** 一張字卡多大、放在哪裡（還沒自動移開之前）；字級 px，其他是畫面比例 */
 export function cardBox(v: Card, textLook: ShortProps['textLook'], look: ShortProps['look'], W: number, H: number) {
@@ -118,7 +131,26 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone, facesAt: (start
     els.push({ id: pop.id, kind: 'pop', text: pop.text, start: pop.start, end: pop.end, x: 0.5, y: props.effectLook.popY, w: b.w / W, h: b.h / H, movable: true });
   }
 
-  const { y, issues } = arrange(els, zone);
+  let { y, issues } = arrange(els, zone);
+  // 常駐標題不蓋臉：它停很久，臉上面被 logo 佔住就放到 logo 旁邊；沒有地方放就講出來
+  const beside = new Map<string, { pos: { x: number; y: number }; scale: number }>();
+  if (!props.frame) {
+    const titles = els.filter((e) => e.kind === 'headline' && e.movable).map((e) => ({ e, faces: facesAt(e.start, e.end) }));
+    const covers = ({ e, faces }: (typeof titles)[number]) => onFaces(faces, { ...e, y: y.get(e.id) ?? e.y });
+    for (const t of titles) {
+      const v = props.visuals.find((x): x is Card => x.kind === 'text' && x.id === t.e.id)!, now = covers(t);
+      const to = now > 0.1 && wm ? besideLogo(t.e, logoBox(wm, W, H), zone) : null;
+      if (!to || onFaces(t.faces, to) >= now) continue;
+      const { k, ...box } = to;
+      beside.set(v.id, { pos: { x: Math.round(to.x * 1e4) / 1e4, y: Math.round(to.y * 1e4) / 1e4 }, scale: Math.floor((cardBox(v, props.textLook, look, W, H).size * k * 1e3) / props.textLook.headline.size) / 1e3 });
+      Object.assign(t.e, box, { movable: false });
+    }
+    if (beside.size) ({ y, issues } = arrange(els, zone));
+    for (const t of titles) {
+      const seconds = (covers(t) * (t.e.end - t.e.start)) / props.fps;
+      if (seconds > 3) issues.push({ kind: 'overlap', ids: [t.e.id], at: t.e.start, message: `常駐標題「${t.e.text}」蓋到臉約 ${Math.round(seconds)} 秒，臉的上面放不下：改成一行、縮小（scale），或只留前面幾秒` });
+    }
+  }
   const moved = (id: string, base: number) => {
     const v = y.get(id);
     return v !== undefined && Math.abs(v - base) > 1e-4 ? v : undefined;
@@ -151,11 +183,12 @@ export function arrangeLayout(props: ShortProps, zone: SafeZone, facesAt: (start
 
   const visuals = props.visuals.map((v) => {
     if (v.kind !== 'text') return v;
-    const ny = v.pos ? undefined : moved(v.id, props.textLook[v.template].y);
-    const cy = v.pos?.y ?? ny ?? props.textLook[v.template].y;
+    const aside = beside.get(v.id);
+    const ny = v.pos || aside ? undefined : moved(v.id, props.textLook[v.template].y);
+    const cy = v.pos?.y ?? aside?.pos.y ?? ny ?? props.textLook[v.template].y;
     // 被排到影片上（例如被常駐標題擠下來）：改用壓在影片上的樣式
     const swap = v.videoSpec && backgroundAt(cy) === 'video';
-    const next = { ...v, ...keepOf(v), ...(ny !== undefined && { y: ny }), ...(swap && { styleSpec: v.videoSpec }) };
+    const next = { ...v, ...keepOf(v), ...aside, ...(ny !== undefined && { y: ny }), ...(swap && { styleSpec: v.videoSpec }) };
     const spec = next.styleSpec ?? templateSpec(v.template, props.textLook, look);
     check(v.id, KIND_NAME[v.template], v.text.replace(/\n/g, ' '), v.start, spec, cy, { highlight: v.text.includes('【') });
     return next;

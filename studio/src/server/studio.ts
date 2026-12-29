@@ -761,10 +761,10 @@ export class Studio {
     return entry;
   }
 
-  /** 替還沒追蹤的素材在背景跑主體追蹤（很快：19 秒的片約 2 秒） */
+  /** 替還沒追蹤的素材在背景跑主體追蹤（很快：19 秒的片約 2 秒）。換過電腦、接回原片的，資料檔不在了也要重做，不然字會忘記閃開臉 */
   ensureTracking(id: string) {
     const p = this.store.get(id);
-    const todo = Object.values(p.media).filter((m) => m.status === 'ready' && (m.tracked ?? 'none') === 'none');
+    const todo = Object.values(p.media).filter((m) => m.status === 'ready' && ((m.tracked ?? 'none') === 'none' || (m.tracked === 'ready' && !existsSync(join(projectDir(id), 'work', 'track', `${m.id}.json`)))));
     if (!todo.length) return;
     this.jobs.create('track', id, `追蹤人臉／主體 ${todo.map((m) => m.id).join('、')}`, async (update) => {
       for (const [i, m] of todo.entries()) {

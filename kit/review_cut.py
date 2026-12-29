@@ -4,6 +4,8 @@
   uv run --project kit python kit/review_cut.py <專案 id> [--video 影片] [--no-sheets]
 規格是 brand/quality.yaml 的 general，不套 OneClick 功能影片的規則。產出在 projects/<id>/qa/：
   report.md、report.json  自動品檢；有不通過的項目結束碼 1。提醒可以在 qa/waivers.yaml 寫理由放行
+                          成品還會看 qa/review.md：審片 Agent 判定不通過就擋下來。使用者知道剩什麼問題、說要先用，才寫
+                          `審片沒過: <他的原話>` 放行
   timeline.md             品牌、字幕、字卡、爆字、插入畫面、換畫面在幾秒（審片 Agent 照這份讀內容）
   sheet-overview.jpg      每 0.5 秒一格（超過 60 秒的片每 1 秒），紅色是平台會擋住的地方
   sheet-cuts.jpg          每次換畫面的前後 0.1 秒
@@ -209,6 +211,22 @@ def unshown(project, transcripts):
 
 def check_unshown(words, add):
     add('captions', not words, '講的字，字幕都有' if not words else f'有講、字幕卻沒有：{"、".join(f"「{w}」" for w in words[:8])}。是贅字、口誤才可以藏，不然補回來', 'warn')
+
+
+def check_review(d, waivers, add):
+    """成品要先過審片 Agent（qa/review.md）：改完沒有再審，留下來的還是「不通過」，一樣擋下來"""
+    path = os.path.join(d, 'qa', 'review.md')
+    text = ''
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+    verdict = re.search(r'^\W*判定\W*(不通過|通過)', text, re.M)
+    if not verdict:
+        return add('review', False, '沒有審片結果：還沒叫審片 Agent（video-reviewer）看過，使用者說不用審才可以跳過', 'warn')
+    if verdict[1] == '通過':
+        return add('review', True, '審片 Agent 看過，通過', 'fail')
+    msg = '審片沒過：照 qa/review.md「要改的地方」每一條都改、重新輸出預覽版、再叫審片 Agent 看一次，通過才能交'
+    add('review', False, msg, 'warn' if any(k in msg for k in waivers) else 'fail')
 
 
 def check_library(props, c, meta_of, add):
@@ -452,6 +470,8 @@ def main():
         results.append({'group': group, 'status': 'pass' if ok else level, 'msg': msg})
 
     later = changed_since(log, version) if version is not None else []
+    if not preview:
+        check_review(d, load_yaml(os.path.join(d, 'qa', 'waivers.yaml')), add)
     if later:
         add('output', False, f"影片是 v{version}，之後時間軸又改到 v{later[-1]['version']}：重新 render 再審", 'fail')
     dur = check_video(video, preview, props, style, c, add)
