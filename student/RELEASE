@@ -1,17 +1,17 @@
-db246b831f084e3efaaa1982eb98db094b407df1
-# 2026-12-28 新對話不會弄壞用字檔，審片員叫得到
+c3a34524772183a0850342a201de425c7b584386
+# 2026-12-29 審片沒過不能交片，標題不會蓋到臉
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
 7150f2ae8943ed6c00f479828f396b3b36120f10 - .claude/skills/oneclick-video/SKILL.md
 8b0146656909a25317f123d67dfe9c4cf8311f10 - .claude/skills/retro/SKILL.md
-a747601330a072d59fac25558cef1a99a1e86538 - .claude/skills/rough-cut/SKILL.md
+27de3a3a22077efcf021225901c36780a02fc8eb - .claude/skills/rough-cut/SKILL.md
 7e13b86f0a262232893cd3b4c9008aa2ecb873a8 - .claude/skills/talking-head/SKILL.md
 a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
-d1d14b6e991c8d885518723ced27b25177630069 - .gitignore
+2f5a4e2b393633a49495e2833ca6b45168f04dd9 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-3a6421176bb2075b054d00e00703b959b119ed6f - DESIGN.md
+0d6c83560963b67c16b7a1e4cc62a3caec118d00 - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
@@ -99,7 +99,7 @@ f966af98375cc635cb39fc0e0d84afd702ad92f9 - kit/render-html.mjs
 bb54a9ecd9cf975f8e4b1bacc040b0f44481157c - kit/render-photo.mjs
 83fe738a28d0d68ea5de6dc49e1babc41123b5ba - kit/render-scene.mjs
 0aaa47505040fc15e45689597c3f95114af156f4 - kit/render-talk.mjs
-6ac832fb0816142f217bf34716f6980c9ca34a2c - kit/review_cut.py
+a0917d7e4635db2978d12f9b841c6de90dc3b68f - kit/review_cut.py
 2def5a59d44552f74e0632d5991bbe925a173a75 - kit/review_sheets.py
 9e76387b15cbc68edcc4edee617e652a6436e52d - kit/scene/art.yaml
 1817a7e48a2dc2cbc2b836d382ea2eb37e2f8f1c - kit/scene/draw.js
@@ -115,6 +115,7 @@ a239109e4e044ab1e19d609334f5da46f9bfcce6 - kit/talk/fx.js
 e41910d90aa86ad93a785530e9f1ec7dad22bb9c - kit/talk/talk.html
 2b9076e3032743dbb067e04d82f3383dee28504a - kit/teaser.py
 4ffe457c306f7e8907bb70732d287553cff2aec6 - kit/tests/test_kit.py
+375c994573e29c78db7cd4a464f173df63ab1e24 - kit/tests/test_review_gate.py
 9c5a1f94d47c22c456e70890eaa9556a31e4fb64 - kit/tests/test_teaser.py
 3764a3c8d8c00fdbabbcb846273111d5ee0f60e3 - kit/uv.lock
 7e23f254df0a866653cf0b6bae65718d64952fac - library/lottie/bounce-dot.json
@@ -247,8 +248,8 @@ c3595aae447b00dc7b79d75a2eedd53cc949527c - sfx-local/prompts.json
 147d48bb950abbf7b21fd019bacbf22ab402836a - sfx-local/uv.lock
 60a60435fa1d765e2a545a82fa014cee431793ac - social/assets/tiktok-app-icon.png
 07a4d8b67aad2672f171569579e74e5ee7328be4 - social/keys.example.env
-1111a0bba3e07031e386f3392ed3a5a8f7cb62d8 - student/README.md
-3d4832a507ff1189794391609359d73bfef66e1a - student/RULES.md
+0668b73844cb67ff6acb4903c55420419ec8bb89 - student/README.md
+c0c7b919630f6adc2defd47ca15759d6fdd2f71f - student/RULES.md
 267e7b28e2e821c6d6a784464710262ff506b08e - student/get.mjs
 e32de766122563b0708e30dfc622ce4ff7be67bd - student/glossary.start.yaml
 79ceac4baca8f0ccfa66e844feac624b9ec45026 - student/lessons.start.md
@@ -356,7 +357,7 @@ acaccca52875341325eeaf0a562720dcbbe31fe1 - studio/src/server/http.ts
 61f6b51bd1bc7d1eb9fb773fe7fdc1da98cd5120 - studio/src/server/insights.ts
 732ae384adabc38ac4858692c8a0a69fc67e3e51 - studio/src/server/jobs.ts
 5a08af83d25751b74811f096df609fc7f3965b77 - studio/src/server/keeper.ts
-807703d9845ca26d474d2da1f650e6b9174b5c06 - studio/src/server/layout.ts
+af608b828842b59ef7ef9f62b64b2ad802d8af8a - studio/src/server/layout.ts
 66e913dfb0a83e21b02c5a324929f31013ddf1d5 - studio/src/server/library.ts
 77823d60d33de50f290847898d35fe8024de527a - studio/src/server/main.ts
 e12fe77f7e55e84966a92e4b65a1762976c644aa - studio/src/server/overlap.ts
@@ -368,7 +369,7 @@ fc8e47974cbc481ca9c65d11ce70e3f27128a096 - studio/src/server/packs.ts
 be699da5f46113e7cde3d2a82130611f5665bd68 - studio/src/server/remotion.ts
 c015fe193443c2537f96c5f729c43f3f3a6d5a41 - studio/src/server/social.ts
 2b2760937ff4beb713fa815abe0b4dc4af75282b - studio/src/server/store.ts
-4744d4e32d3c6bedf280b492e8b7576d65260131 - studio/src/server/studio.ts
+017cea9fbdd2c24c9373c0b3eb040b504af16c08 - studio/src/server/studio.ts
 1bb32f5d8f3bf020b3c6e40da26ce3eff79ce0ee - studio/src/server/style.ts
 e476428e9c74344d5d1b2ec6ea52471866143e70 - studio/src/server/tts.ts
 4af27572c1f8d0e99f42cf2bd17d2c28c338f62e - studio/src/server/tunnel.ts
@@ -413,7 +414,7 @@ a2483e9cb8d84805de1bba3ef4c5d79dd60a09a1 - studio/test/keeper.test.ts
 8b65543a092828bc0fd91b55e87ed011050a1a10 - studio/test/kit-photo.test.ts
 6d6957dd3e74aacb9adfb2b538e885390a66c646 - studio/test/kit-scene.test.ts
 1b2c8b8e089252928b2faba30bd51014678b7d03 - studio/test/kit-talk.test.ts
-97f0b1ca494f2d846b46f850b5a6d76b1764a96b - studio/test/layout.test.ts
+bbb14f0a693b8d0f4c654991e92c417188ba2304 - studio/test/layout.test.ts
 403e8a9fd2edd0029549fa55cb1e7909718388d0 - studio/test/loudness.test.ts
 8d775ae36676cd56d088672ea5c91d3674fffdbe - studio/test/mcp-call.ts
 8e3bdb482a3b90e4f0cb49dc2e3ef31e5f83119e - studio/test/mcp-smoke.ts
