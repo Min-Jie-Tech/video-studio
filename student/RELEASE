@@ -1,17 +1,17 @@
-c3a34524772183a0850342a201de425c7b584386
-# 2026-12-29 審片沒過不能交片，標題不會蓋到臉
+64406fcd56fc4df91a50fe86a729bd2de5eeb3db
+# 2026-12-29 開場字卡不會蓋到額頭
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
 7150f2ae8943ed6c00f479828f396b3b36120f10 - .claude/skills/oneclick-video/SKILL.md
 8b0146656909a25317f123d67dfe9c4cf8311f10 - .claude/skills/retro/SKILL.md
-27de3a3a22077efcf021225901c36780a02fc8eb - .claude/skills/rough-cut/SKILL.md
+cd038b9260581817bf558e51f41361f450afc560 - .claude/skills/rough-cut/SKILL.md
 7e13b86f0a262232893cd3b4c9008aa2ecb873a8 - .claude/skills/talking-head/SKILL.md
 a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
 2f5a4e2b393633a49495e2833ca6b45168f04dd9 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-0d6c83560963b67c16b7a1e4cc62a3caec118d00 - DESIGN.md
+cc0844e0d000531d6a8ffc38f5a28eacc4b3bf3a - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
@@ -301,7 +301,7 @@ d5696f70221a478814d7f98b67aca8a513282058 - studio/src/model/capfx.ts
 1efed94ac1e4535afd8ca225cba88083912a9fb1 - studio/src/model/layout.ts
 51aac1ed14814544f1cbaf948458d3e925982fb0 - studio/src/model/music.ts
 bab689c89e5cf8e40dcb746a06257385c1c7e824 - studio/src/model/ops.ts
-34d3f6742bb50657b44729a8b67c966586e45005 - studio/src/model/overlap.ts
+bdf339ece727d427083604160667f8ec08b5c9cb - studio/src/model/overlap.ts
 3cd28b266dc9d9100e1344d27399000ffba60862 - studio/src/model/ownfont.ts
 879769964634bd0cedf86a7a8ceb1fa968fd6230 - studio/src/model/picture-keys.ts
 6d16a14830cb89c51e0b0cf2c189eee4b17fab92 - studio/src/model/position.ts
@@ -318,7 +318,7 @@ c94b01837e4bcc3e0900e68c0b8e9ca3d8961bd9 - studio/src/model/textstyle.ts
 63b26484f72b32f78f8bbfce6c9d63ff534befb8 - studio/src/model/tracks.ts
 d799a068cdc3ac5913fda1265cf1bec0e1c23f9f - studio/src/model/transcript.ts
 3561047ae345e63a3491fdfb314365d265adc8c2 - studio/src/model/types.ts
-0b291ee6c987f05dfb94908949e0f8e1f1c27ad1 - studio/src/remotion/Brand.tsx
+41f0030e1e5bf49e2842fb35b499171f80ff3db5 - studio/src/remotion/Brand.tsx
 65939db8dfea5b54c69b0c496185f5644d16ff5b - studio/src/remotion/Captions.tsx
 cd069f5f6b072aff80463ad1be4966d58b587502 - studio/src/remotion/CaptionsFx.tsx
 a22295aa7874fdbe3197eb6a01c8078a32389cd6 - studio/src/remotion/CardFx.tsx
@@ -338,7 +338,7 @@ ccb22a944992dcd392ac3d3475ba2faf2ed573e9 - studio/src/remotion/capfx/engine.ts
 b2b7205ffea7f9f5f21c6a58c857801d2d1f7d2f - studio/src/remotion/ending/engine.ts
 ecd9bb2025f2f4a9ebaa956926c7e416ea2f0ee5 - studio/src/remotion/fonts.ts
 11f917b458af6d2cfaf774118e575f33503d2217 - studio/src/remotion/index.ts
-af331817d59002025b62367ce788824fddc02fb7 - studio/src/remotion/props.ts
+57ba16f61a2b14f5f4028e323a64f3bf6eff0a9d - studio/src/remotion/props.ts
 37449f0e6943c8c9317f095124de1369012eecb0 - studio/src/remotion/stage/art.ts
 4f8f099da986017dc934e767f5ddd1b80f0cf595 - studio/src/remotion/stage/engine.ts
 d006dddfb92e72f58d7a287b30d08aa92a95bf68 - studio/src/remotion/stage/taiwan.ts
@@ -357,7 +357,7 @@ acaccca52875341325eeaf0a562720dcbbe31fe1 - studio/src/server/http.ts
 61f6b51bd1bc7d1eb9fb773fe7fdc1da98cd5120 - studio/src/server/insights.ts
 732ae384adabc38ac4858692c8a0a69fc67e3e51 - studio/src/server/jobs.ts
 5a08af83d25751b74811f096df609fc7f3965b77 - studio/src/server/keeper.ts
-af608b828842b59ef7ef9f62b64b2ad802d8af8a - studio/src/server/layout.ts
+ff956e0875dda79b85b70465f943042a01a6a4d7 - studio/src/server/layout.ts
 66e913dfb0a83e21b02c5a324929f31013ddf1d5 - studio/src/server/library.ts
 77823d60d33de50f290847898d35fe8024de527a - studio/src/server/main.ts
 e12fe77f7e55e84966a92e4b65a1762976c644aa - studio/src/server/overlap.ts
@@ -414,7 +414,7 @@ a2483e9cb8d84805de1bba3ef4c5d79dd60a09a1 - studio/test/keeper.test.ts
 8b65543a092828bc0fd91b55e87ed011050a1a10 - studio/test/kit-photo.test.ts
 6d6957dd3e74aacb9adfb2b538e885390a66c646 - studio/test/kit-scene.test.ts
 1b2c8b8e089252928b2faba30bd51014678b7d03 - studio/test/kit-talk.test.ts
-bbb14f0a693b8d0f4c654991e92c417188ba2304 - studio/test/layout.test.ts
+219e5b7ff6f69c4f6e3fdb7c0340a15c177921bd - studio/test/layout.test.ts
 403e8a9fd2edd0029549fa55cb1e7909718388d0 - studio/test/loudness.test.ts
 8d775ae36676cd56d088672ea5c91d3674fffdbe - studio/test/mcp-call.ts
 8e3bdb482a3b90e4f0cb49dc2e3ef31e5f83119e - studio/test/mcp-smoke.ts
