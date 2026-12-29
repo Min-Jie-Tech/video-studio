@@ -141,14 +141,58 @@ export function framesToCheck(reused: readonly boolean[], total: number, max = 6
  */
 export function worstBlock(a: Uint8Array, b: Uint8Array, width: number, block = 8): number {
   if (a.length !== b.length || !a.length) return Infinity;
-  const height = a.length / width;
-  let worst = 0;
-  for (let y = 0; y + block <= height; y += block) {
-    for (let x = 0; x + block <= width; x += block) {
-      let sum = 0;
-      for (let j = 0; j < block; j++) for (let i = 0; i < block; i++) sum += a[(y + j) * width + x + i]! - b[(y + j) * width + x + i]!;
-      worst = Math.max(worst, Math.abs(sum) / (block * block));
-    }
-  }
-  return worst;
+  return blockDiffs(a, b, width, block).reduce((m, v) => Math.max(m, v), 0);
 }
+
+/** 每一小格的平均亮度差多少（由左到右、由上到下） */
+function blockDiffs(a: Uint8Array, b: Uint8Array, width: number, block: number): Float64Array {
+  const [cols, rows] = [Math.floor(width / block), Math.floor(a.length / width / block)];
+  const out = new Float64Array(cols * rows);
+  for (let y = 0; y < rows * block; y++) {
+    for (let x = 0; x < cols * block; x++) out[Math.floor(y / block) * cols + Math.floor(x / block)]! += a[y * width + x]! - b[y * width + x]!;
+  }
+  return out.map((v) => Math.abs(v) / (block * block));
+}
+
+export interface ClipDiff {
+  /** 差最多的那一小格差多少 */
+  worst: number;
+  /** 同一小格最長連續幾格都差超過 over */
+  longest: number;
+  /** 一格畫面裡最多有幾小格差超過 over */
+  most: number;
+}
+
+/** 同一小格連續差這麼多格，就是畫面真的不一樣（少了字、位置跑掉） */
+export const REAL_RUN = 8;
+/** 一格畫面裡超過這麼多小格不一樣，就是畫面真的不一樣（拿錯格、整塊沒畫） */
+export const REAL_BLOCKS = 24;
+
+/** 兩段灰階畫面（一格接一格，每格 size 個位元組）比：差多少、是不是持續、範圍多大。格數不一樣全部是無限大 */
+export function clipDiff(a: Uint8Array, b: Uint8Array, size: number, width: number, over: number, block = 8): ClipDiff {
+  if (a.length !== b.length || !a.length || a.length % size) return { worst: Infinity, longest: Infinity, most: Infinity };
+  const got: ClipDiff = { worst: 0, longest: 0, most: 0 };
+  let runs: Uint32Array | undefined;
+  for (let at = 0; at < a.length; at += size) {
+    const diffs = blockDiffs(a.subarray(at, at + size), b.subarray(at, at + size), width, block);
+    runs ??= new Uint32Array(diffs.length);
+    let count = 0;
+    for (let i = 0; i < diffs.length; i++) {
+      const bad = diffs[i]! > over;
+      runs[i] = bad ? runs[i]! + 1 : 0;
+      if (bad) count++;
+      got.worst = Math.max(got.worst, diffs[i]!);
+      got.longest = Math.max(got.longest, runs[i]!);
+    }
+    got.most = Math.max(got.most, count);
+  }
+  return got;
+}
+
+/**
+ * 分辨壓縮雜訊和真的畫錯。同樣的內容重新壓縮，每格分到的畫質不一樣，手在動的地方會有零星幾小格差到 20，
+ * 但是閃一下就過；真的畫錯會連續好幾格、或一次一大片。
+ * 2026-12-29 用真人片實測：壓得很差（crf 36）的雜訊最長連續 4 格、一格最多 5 小格；
+ * 改一個字、標題移 4 像素、店名沒畫都連續 60 格，慢一格的一次 270 小格。
+ */
+export const looksSame = (d: ClipDiff, frames: number) => d.longest < Math.min(REAL_RUN, frames) && d.most <= REAL_BLOCKS;

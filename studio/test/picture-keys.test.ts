@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync, existsSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { framesToCheck, type MainClip, PART_FRAMES, pictureParts, runsToDraw, soundParts, worstBlock } from '../src/model/picture-keys.ts';
+import { clipDiff, framesToCheck, looksSame, type MainClip, PART_FRAMES, pictureParts, runsToDraw, soundParts, worstBlock } from '../src/model/picture-keys.ts';
 import { DEFAULT_PROPS, type ShortProps } from '../src/remotion/props.ts';
 import { badTimes, joinParts, pruneParts, splitParts } from '../src/server/parts.ts';
 import { keyframesEvery } from '../src/server/remotion.ts';
@@ -122,6 +122,33 @@ describe('抽查', () => {
     for (let y = 8; y < 16; y++) for (let x = 8; x < 12; x++) missing[y * 64 + x] = 255;
     expect(worstBlock(a, missing, 64)).toBeGreaterThan(50);
     expect(worstBlock(a, new Uint8Array(3), 64)).toBe(Infinity);
+  });
+  describe('重畫一段再比：雜訊閃一下就過，真的畫錯會持續或一大片', () => {
+    const [W, H, N] = [64, 64, 30];
+    const clip = (paint: (frame: number, x: number, y: number) => number) =>
+      Uint8Array.from({ length: W * H * N }, (_, i) => paint(Math.floor(i / (W * H)), i % W, Math.floor(i / W) % H));
+    const base = clip(() => 100);
+    const compare = (b: Uint8Array) => clipDiff(base, b, W * H, W, 10);
+    const inBlock = (x: number, y: number, cx: number, cy: number) => Math.floor(x / 8) === cx && Math.floor(y / 8) === cy;
+    it('零星幾小格差到 20、每次幾格就過：一樣', () => {
+      const d = compare(clip((f, x, y) => (inBlock(x, y, f % 5, 2) || (f % 10 < 5 && inBlock(x, y, 6, 6)) ? 120 : 100)));
+      expect(d).toEqual({ worst: 20, longest: 5, most: 2 });
+      expect(looksSame(d, N)).toBe(true);
+    });
+    it('只有一小格，但是一直在（少一個標點）：不一樣', () => {
+      const d = compare(clip((_f, x, y) => (inBlock(x, y, 3, 3) ? 112 : 100)));
+      expect(d).toEqual({ worst: 12, longest: N, most: 1 });
+      expect(looksSame(d, N)).toBe(false);
+    });
+    it('只有一格，但是一大片（拿錯格）：不一樣', () => {
+      const d = compare(clip((f, x) => (f === 9 && x < 32 ? 112 : 100)));
+      expect(d).toEqual({ worst: 12, longest: 1, most: 32 });
+      expect(looksSame(d, N)).toBe(false);
+    });
+    it('最後一段很短時，從頭到尾都差就算不一樣；格數不一樣也是', () => {
+      expect(looksSame({ worst: 12, longest: 3, most: 1 }, 3)).toBe(false);
+      expect(looksSame(compare(base.slice(W * H)), N)).toBe(false);
+    });
   });
   it('格數不對、時間不對都抓得到', () => {
     const ok = range(0, 5).map((n) => n / 30);

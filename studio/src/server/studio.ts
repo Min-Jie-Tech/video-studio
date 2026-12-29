@@ -1959,7 +1959,7 @@ export class Studio {
             step(0.85, 0.05)(0);
             const seen = await checkReused(j, drawn, target);
             const all = j.props.durationInFrames;
-            if (drawn.frames < all) saved = `只重算 ${drawn.frames}/${all} 格，其餘沿用上次畫好的（抽查 ${seen.frames.length} 格一致）`;
+            if (drawn.frames < all) saved = `只重算 ${drawn.frames}/${all} 格，其餘沿用上次畫好的（抽查 ${seen.frames.length} 格一致${seen.confirmed.length ? `，其中 ${seen.confirmed.length} 格差得比較多，重畫那幾段確認過一樣` : ''}）`;
           }
           return target;
         } catch (err) {

@@ -453,6 +453,8 @@ export type LoudnessResult = {
   truePeak: number | null;
   /** 真峰值重做時，限幅在 AAC 的 0.5 dB 之外多壓低的量（dB）；0 表示一次就過 */
   extraHeadroomDb: number;
+  /** 限幅把響度壓低時，自動多補的增益（dB）；沒補就沒有 */
+  makeupDb?: number;
 };
 
 /** 限幅多壓超過這個量就警告：通常是有特別尖的音效，整支會被壓小 */
@@ -465,6 +467,23 @@ export const LOUDNESS_TOLERANCE_LU = 1;
  */
 export const TRUE_PEAK_WARN_SLACK_DB = 0.5;
 
+/** 成片比目標小聲超過這個量就自動多補 */
+export const MAKEUP_FROM_LU = 0.5;
+/** 最多多補這麼多：再多，講話會被壓得太扁 */
+export const MAKEUP_MAX_DB = 3;
+
+/**
+ * 輸出後量到的響度太小聲時，下一次總共要多補幾 dB；不用補、或不該補就回 null。
+ * 2026-12-29：手機錄的人聲很小（−24.8 LUFS），整段加 10.8 dB 後尖峰被限幅壓掉，成片只有 −15.3，品檢不過，雲端調了三次才過。
+ * 補 1 dB 大約只大聲 0.7 LU（其餘又被限幅壓掉），所以多給一點。
+ * 限幅已經為了真峰值多壓很多時不補：那是特別尖的音效，硬補只會把其他聲音一起壓扁，要調小音效（loudnessReport 會說）。
+ */
+export function nextMakeupDb(measuredLufs: number | null, lufs: number, currentDb: number, extraHeadroomDb: number): number | null {
+  if (measuredLufs == null || lufs - measuredLufs <= MAKEUP_FROM_LU) return null;
+  if (extraHeadroomDb > LIMITER_WARN_DB || currentDb >= MAKEUP_MAX_DB) return null;
+  return Math.min(MAKEUP_MAX_DB, Math.round((currentDb + (lufs - measuredLufs) * 1.4) * 10) / 10);
+}
+
 /**
  * render 訊息裡的響度那幾行：量到的值，以及限幅壓太多、響度偏離目標、真峰值沒壓住時的警告。
  * 2026-12-18 地圖片 v46：一個很尖的衝擊音讓限幅多壓了約 3 dB，成片 -16.3 LUFS、峰值 -4.6，訊息卻寫 -14。
@@ -473,7 +492,7 @@ export function loudnessReport(r: LoudnessResult, target: number, truePeakTarget
   const f = (v: number) => v.toFixed(1);
   if (r.after == null) return [`響度 ${Number.isFinite(r.before) ? f(r.before) : '?'} → 量不到（沒有聲音？）`];
   const lines = [
-    `響度 ${Number.isFinite(r.before) ? f(r.before) : '?'} → ${f(r.after)} LUFS（目標 ${target}）${r.truePeak != null ? `、真峰值 ${f(r.truePeak)} dBTP` : ''}`,
+    `響度 ${Number.isFinite(r.before) ? f(r.before) : '?'} → ${f(r.after)} LUFS（目標 ${target}）${r.truePeak != null ? `、真峰值 ${f(r.truePeak)} dBTP` : ''}${r.makeupDb ? `；原本偏小聲，已自動多補 ${f(r.makeupDb)} dB` : ''}`,
   ];
   const off = r.after - target;
   const tooLow = off < -LOUDNESS_TOLERANCE_LU;
@@ -481,7 +500,7 @@ export function loudnessReport(r: LoudnessResult, target: number, truePeakTarget
   if (r.extraHeadroomDb > LIMITER_WARN_DB) {
     lines.push(`⚠ 限幅壓了 ${f(r.extraHeadroomDb)} dB，成片 ${f(r.after)} LUFS${range}：檢查有沒有特別尖的音效（例如衝擊音），調小再輸出`);
   } else if (tooLow) {
-    lines.push(`⚠ 成片 ${f(r.after)} LUFS${range}：限幅壓掉太多，檢查有沒有特別尖的音效（例如衝擊音），調小再輸出`);
+    lines.push(`⚠ 成片 ${f(r.after)} LUFS${range}：${r.makeupDb ? '自動多補之後還是不夠' : '限幅壓掉太多'}，檢查有沒有特別尖的音效（例如衝擊音），調小再輸出`);
   } else if (Math.abs(off) > LOUDNESS_TOLERANCE_LU) {
     lines.push(`⚠ 成片 ${f(r.after)} LUFS，高於目標 ${target}`);
   }
@@ -499,19 +518,37 @@ export async function normalizeLoudness(input: string, output: string, lufs: num
   const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-af', `loudnorm=I=${lufs}:TP=${truePeak}:LRA=11:print_format=json`, '-f', 'null', '-']);
   const json = stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1);
   const m = JSON.parse(json) as Record<string, string>;
-  // AAC 壓縮後峰值可能冒得比預留的多：輸出後量一次，超過就多預留一點重做（最多再做兩次）
-  let extra = 0;
-  let measured: { lufs: number | null; truePeak: number | null };
-  for (let attempt = 0; ; attempt++) {
+  const before = Number(m.input_i);
+  type Try = { extra: number; makeup: number; lufs: number | null; truePeak: number | null };
+  const write = async (extra: number, makeup: number): Promise<Try> => {
     await run('ffmpeg', [
       '-y', '-hide_banner', '-loglevel', 'error', '-i', input,
-      '-af', loudnessFilter(Number(m.input_i), lufs, truePeak, extra),
+      // 多補的增益算在目標裡：限幅的上限不變
+      '-af', loudnessFilter(before, lufs + makeup, truePeak, extra),
       '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
     ]);
-    measured = await measureLoudness(output);
-    const next = nextHeadroomDb(measured.truePeak, truePeak, extra);
-    if (next == null || attempt === 2) break;
-    extra = next;
+    return { extra, makeup, ...(await measureLoudness(output)) };
+  };
+  // 輸出後量一次：真峰值冒得比預留的多就多預留一點，太小聲就多補一點，再重做
+  const tries: Try[] = [];
+  let peakRedo = 0;
+  for (let extra = 0, makeup = 0; tries.length < 6; ) {
+    const t = await write(extra, makeup);
+    tries.push(t);
+    const headroom = nextHeadroomDb(t.truePeak, truePeak, extra);
+    if (headroom != null) {
+      if (peakRedo++ === 2) break;
+      extra = headroom;
+      continue;
+    }
+    const more = nextMakeupDb(t.lufs, lufs, makeup, extra);
+    if (more == null) break;
+    makeup = more;
   }
-  return { before: Number(m.input_i), after: measured.lufs, truePeak: measured.truePeak, extraHeadroomDb: extra };
+  // 真峰值有壓住的裡面挑最接近目標的；都沒壓住就用最後一次
+  const last = tries.at(-1)!;
+  const off = (t: Try) => Math.abs((t.lufs ?? -Infinity) - lufs);
+  let best = tries.filter((t) => nextHeadroomDb(t.truePeak, truePeak, t.extra) == null).toSorted((a, b) => off(a) - off(b))[0] ?? last;
+  if (best !== last) best = await write(best.extra, best.makeup);
+  return { before, after: best.lufs, truePeak: best.truePeak, extraHeadroomDb: best.extra, ...(best.makeup && { makeupDb: best.makeup }) };
 }

@@ -6,13 +6,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { basename, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { concatList, run } from '../media/ffmpeg.ts';
-import { framesToCheck, type MainClip, PART_FRAMES, pictureParts, runsToDraw, soundParts, worstBlock } from '../model/picture-keys.ts';
+import { clipDiff, type ClipDiff, framesToCheck, looksSame, type MainClip, PART_FRAMES, pictureParts, runsToDraw, soundParts, worstBlock } from '../model/picture-keys.ts';
 import type { ShortProps } from '../remotion/props.ts';
 import { BASE_URL, PROJECTS_DIR } from './paths.ts';
 import { engineId, renderFrame, renderVideo } from './remotion.ts';
 
-/** 沿用的畫面和重畫的比，8×8 小格的平均亮度最多差多少（0–255）。壓縮造成的差別實測在 3 以下，少一個字會到 30 以上 */
+/**
+ * 沿用的畫面和重畫的比，8×8 小格的平均亮度最多差多少（0–255）。壓縮造成的差別實測在 6 以下，少一個字會到 30 以上。
+ * 介於兩者之間分不出來（2026-12-29 雲端的真人片差 10.2，整支重算多花 3 分鐘）：重畫那一段，看差異是閃一下還是持續（samePart）。
+ */
 const MAX_BLOCK_DIFF = 10;
+/** 差這麼多一定是畫面不一樣，不用再確認 */
+const SURE_BLOCK_DIFF = 30;
 const KEEP_DAYS = 3;
 const KEEP_BYTES = 400 * 1024 * 1024;
 
@@ -181,19 +186,48 @@ export function badTimes(pts: readonly number[], fps: number, total: number): st
 }
 
 const GRAY = { w: 272, h: 480 };
-const gray = (args: string[]) =>
+const gray = (args: string[], frames = 1) =>
   new Promise<Uint8Array>((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-v', 'error', ...args, '-frames:v', '1', '-vf', `scale=${GRAY.w}:${GRAY.h}:flags=area,format=gray`, '-f', 'rawvideo', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn('ffmpeg', ['-v', 'error', ...args, '-frames:v', String(frames), '-vf', `scale=${GRAY.w}:${GRAY.h}:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
     const chunks: Buffer[] = [];
     p.stdout.on('data', (d: Buffer) => chunks.push(d));
     p.on('error', reject);
     p.on('close', () => resolve(Buffer.concat(chunks)));
   });
+const seek = (frame: number, fps: number) => ['-ss', Math.max(0, (frame - 0.5) / fps).toFixed(4)];
 
-/** 抽查：沿用的段落挑幾格，用現在的內容重畫一次，要和接好的影片一樣。回傳看了幾格 */
-export async function checkReused(job: PartsJob, drawn: Drawn, video: string): Promise<{ frames: number[]; worst: number }> {
+/**
+ * 再確認一次：把這一格所在的整段（2 秒）照輸出的做法重畫，和接好的影片一格一格比。
+ * 單看一格分不出壓縮雜訊和真的畫錯，看一整段就分得出來（looksSame）。
+ */
+export async function samePart(job: PartsJob, frame: number, video: string): Promise<ClipDiff & { same: boolean }> {
+  const from = Math.floor(frame / PART_FRAMES) * PART_FRAMES;
+  const count = Math.min(job.props.durationInFrames, from + PART_FRAMES) - from;
+  const again = join(job.dir, `check-${process.pid}-${from}.mp4`);
+  try {
+    await renderVideo(job.props, again, {
+      scale: job.scale,
+      crf: job.crf,
+      part: { from, to: from + count - 1, every: PART_FRAMES },
+      ...(job.concurrency && { concurrency: job.concurrency }),
+      signal: job.signal,
+    });
+    const [a, b] = await Promise.all([gray(['-i', again], count), gray([...seek(from, job.props.fps), '-i', video], count)]);
+    const diff = clipDiff(a, b, GRAY.w * GRAY.h, GRAY.w, MAX_BLOCK_DIFF);
+    return { ...diff, same: a.length === count * GRAY.w * GRAY.h && looksSame(diff, count) };
+  } finally {
+    rmSync(again, { force: true });
+  }
+}
+
+/**
+ * 抽查：沿用的段落挑幾格，用現在的內容重畫一次，要和接好的影片一樣。
+ * 回傳看了幾格，以及哪幾格差得比較多、重畫整段確認過一樣。
+ */
+export async function checkReused(job: PartsJob, drawn: Drawn, video: string): Promise<{ frames: number[]; worst: number; confirmed: number[] }> {
   const frames = framesToCheck(drawn.reused, job.props.durationInFrames);
   let worst = 0;
+  const doubts: { frame: number; diff: number }[] = [];
   const next = frames.values();
   // 兩格一起算：比一格一格快，也不會佔滿電腦
   let stop = false;
@@ -204,10 +238,11 @@ export async function checkReused(job: PartsJob, drawn: Drawn, video: string): P
       const still = join(job.dir, `check-${process.pid}-${f}.png`);
       try {
         await renderFrame(job.props, f, still, job.scale, 'png');
-        const [a, b] = await Promise.all([gray(['-i', still]), gray(['-ss', Math.max(0, (f - 0.5) / job.props.fps).toFixed(4), '-i', video])]);
+        const [a, b] = await Promise.all([gray(['-i', still]), gray([...seek(f, job.props.fps), '-i', video])]);
         const diff = worstBlock(a, b, GRAY.w);
         worst = Math.max(worst, diff);
-        if (diff > MAX_BLOCK_DIFF) throw new Error(`沿用的第 ${f} 格和重畫的不一樣（差 ${diff.toFixed(1)}）`);
+        if (diff > SURE_BLOCK_DIFF) throw new Error(`沿用的第 ${f} 格和重畫的不一樣（差 ${diff.toFixed(1)}）`);
+        if (diff > MAX_BLOCK_DIFF) doubts.push({ frame: f, diff });
       } finally {
         rmSync(still, { force: true });
       }
@@ -219,7 +254,13 @@ export async function checkReused(job: PartsJob, drawn: Drawn, video: string): P
     throw err;
   })));
   for (const e of ends) if (e.status === 'rejected') throw e.reason;
-  return { frames, worst };
+  // 一段一段確認：每段重畫 2 秒，比整支重算快很多
+  for (const { frame, diff } of doubts) {
+    job.signal.throwIfAborted();
+    const again = await samePart(job, frame, video);
+    if (!again.same) throw new Error(`沿用的第 ${frame} 格和重畫的不一樣（差 ${diff.toFixed(1)}；重畫那一段，連續 ${again.longest} 格、一格最多 ${again.most} 小格不一樣）`);
+  }
+  return { frames, worst, confirmed: doubts.map((d) => d.frame) };
 }
 
 /** 記下最近用過的時間，清理時先丟最久沒用的 */

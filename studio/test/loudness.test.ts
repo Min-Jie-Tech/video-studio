@@ -8,7 +8,9 @@ import {
   loudnessFilter,
   loudnessReport,
   measureLufs,
+  MAKEUP_MAX_DB,
   nextHeadroomDb,
+  nextMakeupDb,
   normalizeLoudness,
   parseEbur128,
 } from '../src/media/ffmpeg.ts';
@@ -32,6 +34,16 @@ describe('響度標準化', () => {
     expect(nextHeadroomDb(null, -1.5, 0)).toBeNull();
     expect(nextHeadroomDb(-0.1, -1.5, 0)).toBe(1.7);
     expect(nextHeadroomDb(-1.2, -1.5, 1.7)).toBe(2.3);
+  });
+  it('輸出後比目標小聲超過 0.5 才多補，有上限', () => {
+    expect(nextMakeupDb(-14.5, -14, 0, 0)).toBeNull();
+    expect(nextMakeupDb(null, -14, 0, 0)).toBeNull();
+    expect(nextMakeupDb(-15.3, -14, 0, 0.8)).toBe(1.8);
+    expect(nextMakeupDb(-19, -14, 0, 0)).toBe(MAKEUP_MAX_DB);
+    expect(nextMakeupDb(-15, -14, MAKEUP_MAX_DB, 0)).toBeNull();
+  });
+  it('很尖的音效讓限幅多壓很多時不硬補', () => {
+    expect(nextMakeupDb(-16.3, -14, 0, 3.1)).toBeNull();
   });
 });
 
@@ -76,6 +88,12 @@ describe('render 訊息的響度', () => {
     );
     expect(loudnessReport({ before: -15, after: -14.9, truePeak: -1.6, extraHeadroomDb: 0 }, -14, -1.5)).toHaveLength(1);
   });
+  it('自動多補過要寫出來；補了還是不夠也要警告', () => {
+    expect(loudnessReport({ before: -24.8, after: -14.1, truePeak: -1.7, extraHeadroomDb: 0, makeupDb: 1.4 }, -14, -1.5)).toEqual([
+      '響度 -24.8 → -14.1 LUFS（目標 -14）、真峰值 -1.7 dBTP；原本偏小聲，已自動多補 1.4 dB',
+    ]);
+    expect(loudnessReport({ before: -30, after: -16, truePeak: -1.7, extraHeadroomDb: 0, makeupDb: 3 }, -14, -1.5)[1]).toMatch(/^⚠ 成片 -16\.0 LUFS，低於目標 -14：自動多補之後還是不夠/);
+  });
   it('真峰值重做三次還是超過品檢上限（目標再多 0.5）才警告', () => {
     expect(loudnessReport({ before: -10.7, after: -14, truePeak: -1.4, extraHeadroomDb: 0.8 }, -14, -1.5)).toHaveLength(1);
     expect(loudnessReport({ before: -10.7, after: -14, truePeak: -0.9, extraHeadroomDb: 2.3 }, -14, -1.5).at(-1)).toBe(
@@ -110,6 +128,21 @@ describe('normalizeLoudness 回傳量到的值', () => {
     expect(r.after).toBe(await measureLufs(out));
     expect(r.extraHeadroomDb).toBe(0);
     expect(loudnessReport(r, -14, -1.5)).toHaveLength(1);
+  }, 30_000);
+
+  it('錄得很小聲、尖峰又多的人聲：自動多補到目標附近，真峰值還是壓得住', async () => {
+    const out = join(dir, 'quiet.mp4');
+    // 像講話：一個字一個字的尖峰，平均很小聲
+    const src = synth('quiet', '0.65*sin(2*PI*220*t)*exp(-38*mod(t,0.25))');
+    const plain = join(dir, 'quiet-plain.mp4');
+    const before = await measureLufs(src);
+    execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-af', loudnessFilter(before!, -14, -1.5), '-c:a', 'aac', '-b:a', '192k', plain]);
+    expect(await measureLufs(plain)).toBeLessThan(-14.5);
+    const r = await normalizeLoudness(src, out, -14, -1.5);
+    expect(r.makeupDb).toBeGreaterThan(0);
+    expect(Math.abs(r.after! + 14)).toBeLessThanOrEqual(0.5);
+    expect(r.after).toBe(await measureLufs(out));
+    expect(r.truePeak).toBeLessThanOrEqual(-1.5);
   }, 30_000);
 
   it('很尖的方波脈衝（像衝擊音）：限幅多壓、成片低於目標，回報的是量到的值並警告', async () => {
