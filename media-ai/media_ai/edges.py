@@ -36,6 +36,8 @@ AFTER_PAUSE = ("那", "再來", "來", "好", "所以說")
 # 句子中間也可能是（「拍照，來恭喜他們」），但「我們來參加」是動詞：量好邊界，剪不剪看語意。
 # 後面有停頓、或在一句的最後（「隔天就會再來」「收藏起來」）是正常的詞尾，不是贅字
 MID = ("來",)
+# 比講話小聲這麼多，就只是氣音（dB）
+BREATH_DB = 20
 # 黏成一個詞的「那」：後面接這些才拆，「那個、那些、那邊、那麼、那是」不拆
 GLUED = re.compile(r"^那(?=我|你|妳|您|他|她|它|咱|這|大家|今天|現在|接下來|如果|其實|當然)")
 PUNCT = re.compile(r"[，。、！？；：,.!?;:…\s]+")
@@ -75,13 +77,43 @@ def quiet_runs(db: np.ndarray, start: float, end: float, line: float, at_least: 
     return [(x * HOP, y * HOP) for x, y in runs if (y - x) * HOP >= at_least]
 
 
+def breath_line(db: np.ndarray, at: float) -> float:
+    """
+    字尾多小聲就只是氣音。在安靜的地方錄，安靜線會比講話小聲 30 dB 以上，字講完後很輕的氣音過不了那條線，
+    被當成還在講話。只用在字尾：字頭的「ㄕ、ㄙ」本來就這麼小聲。
+    """
+    i = int(at / HOP)
+    voice = np.percentile(db[max(0, i - 400) : i + 400], 85)
+    return float(max(quiet_line(db, at), voice - BREATH_DB))
+
+
+def tail_end(db: np.ndarray, start: float, end: float) -> float:
+    """這段聲音（後面是停頓）講到哪裡：最後面的氣音不算"""
+    runs = quiet_runs(db, start, end, breath_line(db, start), 0.0)
+    return runs[-1][0] if runs and end - runs[-1][1] <= 0.03 else end
+
+
+def pauses_in(db: np.ndarray, start: float, end: float) -> list[tuple[float, float]]:
+    """
+    這段聲音裡的停頓：從講完（只剩氣音）的地方，到真的安靜的最後一刻。
+    開始看氣音線、結束看安靜線：下一個字很輕的字頭要留著。
+    """
+    line, out = quiet_line(db, start), []
+    for a, b in quiet_runs(db, start, end, breath_line(db, start), 0.15):
+        still = quiet_runs(db, a, b, line, 0.0)
+        # 真的安靜不到 0.15 秒的，加上氣音要夠長（會被剪掉的長度）才算，不然只是「特地」中間那一下閉口
+        if still and (max(y - x for x, y in still) >= 0.15 - 1e-6 or still[-1][1] - a >= 0.25):
+            out.append((a, still[-1][1]))
+    return out
+
+
 def pull_out_pauses(words: list[dict], db: np.ndarray) -> int:
     """停頓被算進字裡：把停頓還給字和字中間。停頓前面的聲音是上一個字的收尾"""
     n = 0
     for i, w in enumerate(words):
         if w["end"] - w["start"] < 0.3:
             continue
-        runs = quiet_runs(db, w["start"], w["end"], quiet_line(db, w["start"]), 0.15)
+        runs = pauses_in(db, w["start"], w["end"])
         if not runs:
             continue
         a, b = max(runs, key=lambda r: r[1] - r[0])
@@ -136,6 +168,25 @@ def trim_heads(words: list[dict], db: np.ndarray) -> int:
         start = runs[0][1] - 0.03
         if w["end"] - start >= 0.06:
             w["start"] = round(start, 3)
+            n += 1
+    return n
+
+
+def trim_tails(words: list[dict], db: np.ndarray) -> int:
+    """停頓前面的字標得太晚，最後面只剩氣音：往前移到講完的地方，留 30 毫秒給收尾。等字頭都修好再做"""
+    n = 0
+    for i, (w, after) in enumerate(zip(words, words[1:])):
+        gap = after["start"] - w["end"]
+        if w.get("filler") or gap < 0.08:
+            continue
+        if i and w["start"] - words[i - 1]["end"] > gap and db[int(w["start"] / HOP) : int(np.ceil(w["end"] / HOP))].max() < quiet_line(db, w["start"]) + 3:
+            # 整個字被標在停頓裡、離下一個字比較近（聲音算到下一個字去了）：靠過去
+            w["start"], w["end"] = round(after["start"] - 0.08, 3), after["start"]
+            n += 1
+            continue
+        end = tail_end(db, w["start"], w["end"]) + 0.03
+        if w["end"] - end >= 0.05 and end - w["start"] >= 0.08 * len(bare(w["text"])):
+            w["end"] = round(end, 3)
             n += 1
     return n
 
@@ -466,7 +517,7 @@ def main() -> None:
             Path(a.asks).write_text(json.dumps(ear.asks, ensure_ascii=False), "utf8")
             print(f"ASKS {len(ear.asks)}")
             return
-    pauses += trim_heads(words, db)
+    pauses += trim_heads(words, db) + trim_tails(words, db)
     for k, seg in enumerate(raw["segments"]):
         seg["words"] = [{x: v for x, v in w.items() if x not in ("seg", "head")} for w in words if w["seg"] == k]
         if seg["words"]:

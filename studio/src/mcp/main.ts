@@ -26,6 +26,7 @@ interface JobView {
 
 /** 工具最多等多久就先回覆（MCP 用戶端常見的逾時是 60 秒，留餘裕）；還沒完成就回傳工作 ID，用 job_status 再查 */
 const WAIT_MS = 45_000;
+const MAX_WAIT_S = 50;
 
 const server = new McpServer(
   { name: 'studio', version: '0.1.0' },
@@ -70,7 +71,7 @@ function jobText(j: JobView): string {
   if (j.status === 'done') return [j.result?.summary ?? `${j.label}：完成`, j.result?.url ? `檔案：${j.result.url}` : ''].filter(Boolean).join('\n');
   if (j.status === 'error') return `${j.label} 失敗：${j.error}`;
   if (j.status === 'canceled') return `${j.label}：已取消（${j.message}）`;
-  return `${j.label}：${j.message}（${Math.round(j.progress * 100)}%）。還在執行，稍後用 job_status 查詢 job=${j.id}`;
+  return `${j.label}：${j.message}（${Math.round(j.progress * 100)}%）。還在執行。直接再叫 job_status（job=${j.id}），一做完就會回，一次最多等 ${MAX_WAIT_S} 秒；不要用 sleep 等，會等過頭`;
 }
 
 interface EndingReport {
@@ -137,8 +138,11 @@ tool(
   },
 );
 
-tool('job_status', '查詢背景工作（匯入、轉錄、輸出）', { job: z.string(), wait_s: z.number().optional() }, async (a) =>
-  jobText(await api<JobView>('GET', `/api/jobs/${enc(a.job)}${q({ wait_ms: Math.min(50, a.wait_s ?? 45) * 1000 })}`)),
+tool(
+  'job_status',
+  '等背景工作（匯入、轉錄、輸出）：一做完就回；還沒好就再叫一次，不用自己 sleep',
+  { job: z.string(), wait_s: z.number().optional().describe(`最多等幾秒，上限 ${MAX_WAIT_S}`) },
+  async (a) => jobText(await api<JobView>('GET', `/api/jobs/${enc(a.job)}${q({ wait_ms: Math.min(MAX_WAIT_S, a.wait_s ?? MAX_WAIT_S) * 1000 })}`)),
 );
 
 tool(

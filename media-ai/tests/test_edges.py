@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from media_ai.edges import CpuListener, HOP, RATE, Answers, candidates, loudness, measure, pick, pull_out_pauses, split_glued, trim_heads, valley
+from media_ai.edges import CpuListener, HOP, RATE, Answers, candidates, loudness, measure, pick, pull_out_pauses, split_glued, trim_heads, trim_tails, valley
 
 
 def word(text, start, end, **more):
@@ -70,6 +70,51 @@ def test_pause_in_the_middle_keeps_every_sound():
     db = loudness(tone((0.5, 1.4), (1.57, 2.4)))
     ws = [word("的", 0.7, 1.0), word("品", 1.0, 1.75), word("牌", 1.75, 2.0)]
     assert pull_out_pauses(ws, db) == 0
+
+
+def breathy(*parts):
+    """(秒數, 大小) 接起來：講話 1、氣音 0.02（小 34 dB，比安靜線大聲）、安靜 0。底噪很小，像在安靜的房間錄"""
+    rng = np.random.default_rng(1)
+    return np.concatenate([rng.normal(0, max(0.2 * size, 0.0004), int(round(sec * RATE))).astype(np.float32) for sec, size in parts])
+
+
+def test_breath_after_a_word_is_a_pause():
+    """「內容（氣音 0.4 秒）…導致」：氣音比安靜線大聲，還是停頓，字在講完的地方結束"""
+    db = loudness(breathy((1.0, 1), (0.4, 0.02), (0.3, 0), (1.5, 1)))
+    ws = [word("內", 0.5, 0.75), word("容", 0.75, 1.4), word("導", 1.7, 1.9), word("致", 1.9, 2.1)]
+    assert trim_tails(ws, db) == 1
+    assert abs(ws[1]["end"] - 1.03) < 0.03 and ws[0]["end"] == 0.75 and ws[2]["start"] == 1.7
+    assert trim_tails(ws, db) == 0
+
+
+def test_breath_and_a_short_silence_inside_a_word():
+    """「性（氣音）（安靜 0.1 秒）跟」：真的安靜的很短，加上氣音就是停頓；「跟」從出聲的地方開始"""
+    db = loudness(breathy((0.5, 0), (0.5, 1), (0.35, 0.02), (0.1, 0), (1.5, 1)))
+    ws = [word("性", 0.7, 0.95), word("跟", 0.95, 1.8), word("輸出", 1.8, 2.2)]
+    assert pull_out_pauses(ws, db) == 1
+    assert abs(ws[0]["end"] - 1.0) < 0.03 and abs(ws[1]["start"] - 1.45) < 0.03
+    # 「特地」中間閉口 0.1 秒：不是停頓
+    db = loudness(breathy((0.5, 0), (0.5, 1), (0.05, 0.02), (0.1, 0), (1.5, 1)))
+    ws = [word("特地", 0.8, 1.4), word("指出", 1.4, 1.9)]
+    assert pull_out_pauses(ws, db) == 0
+
+
+def test_soft_start_of_the_next_word_is_kept():
+    """「的…是」：「是」的字頭（ㄕ）和氣音一樣小聲，在安靜後面，要留給「是」"""
+    db = loudness(breathy((1.0, 1), (0.3, 0), (0.12, 0.02), (1.5, 1)))
+    ws = [word("的", 0.7, 1.0), word("是", 1.0, 1.7), word("要", 1.7, 1.9)]
+    assert pull_out_pauses(ws, db) == 1
+    assert abs(ws[1]["start"] - 1.3) < 0.03
+    trim_heads(ws, db), trim_tails(ws, db)
+    assert ws[1]["start"] < 1.32
+
+
+def test_word_placed_in_the_middle_of_a_long_pause():
+    """「的……所以在」：「所以」整個被標在停頓裡，靠到「在」前面，前面的停頓才剪得掉"""
+    db = loudness(breathy((1.0, 1), (0.9, 0), (1.0, 1)))
+    ws = [word("的", 0.7, 1.0), word("所以", 1.1, 1.5), word("在", 1.5, 2.1)]
+    pull_out_pauses(ws, db), trim_heads(ws, db), trim_tails(ws, db)
+    assert abs(ws[2]["start"] - 1.88) < 0.03 and ws[1]["end"] == ws[2]["start"] and abs(ws[1]["start"] - 1.8) < 0.03
 
 
 def test_short_word_after_pause_starts_at_its_sound():
