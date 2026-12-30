@@ -1,5 +1,5 @@
-12fc367cea414bc87069c3823ff4863e7219ce30
-# 2026-12-29 錄得小聲會自動補足，改幾個字不會白白整支重算
+a8b58dd879beb6d6a91554985b7eeb10243938c3
+# 2026-12-30 字幕中間不會空一格，開場字卡第一格就看得到
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
@@ -11,11 +11,11 @@ a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
 2f5a4e2b393633a49495e2833ca6b45168f04dd9 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-9d89f2709261f21bd10f9ee55d6b3c161c8102e1 - DESIGN.md
+87dd227bcd26d0702cc1fc8213298ee342af077d - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
-da821de5159f8371d1b2b187732a3205554b2c84 - brand/captions.md
+5041aaf5e568df368b2a08bd2071a5b90e767f7e - brand/captions.md
 09d6108a3455a0da870c7f8b375a4fec0057ebf2 - brand/cover.md
 261292ee2c14d26efcaee209e89a6f361af672da - brand/glossary.yaml
 7d187b04426ee10a337aa2adc5e130c987c2706c - brand/lessons.md
@@ -282,12 +282,12 @@ b7c834b9d033a91dcab93daf404e076971beeca2 - studio/src/mcp/client.ts
 e0bfb7d01c5a8ec12b09cdff16a7ecc12c2ef0bc - studio/src/mcp/main.ts
 33a08e8cbbcfbe13d4e1d4945502f6857a6e047f - studio/src/media/analyze.ts
 1c36084f50f142143f2387476b3856297c97dcfb - studio/src/media/ffmpeg.ts
-785a7049f150c371e9ccac8dbf174df79433fcb9 - studio/src/model/anim.ts
+c7a9f2e5ed3c996ad022ab70a378eb98d7a15c5d - studio/src/model/anim.ts
 cbe6b053cfc653f3beca0f7d54eb4d523295376b - studio/src/model/arrange.ts
 30f2fc941a0d3cc20aa56c5954a33f0ffe9ae8e2 - studio/src/model/baked.ts
 d4cb73430d8ca88432e03f46102b79fb409f8d4a - studio/src/model/beats.ts
 24d6eb0e0d643f00e8675eb82da4f91a6f6e9a8c - studio/src/model/brand.ts
-d5696f70221a478814d7f98b67aca8a513282058 - studio/src/model/capfx.ts
+fb8ae4f57c6733dbf4d4ab287a3567c4086c1c62 - studio/src/model/capfx.ts
 07edec6d10cce39fba6e9ad03af95b1d7bb927a3 - studio/src/model/captions.ts
 5a66018719ed450af1c359196d2f05057eebd95e - studio/src/model/channels.ts
 1c2063d7a1710f457fc2839579f3e6cd5c2f2f94 - studio/src/model/color.ts
@@ -332,8 +332,8 @@ caf1db88c8b1a34a3df1dbe676428fcb3d9a4c03 - studio/src/remotion/Cover.tsx
 c012b1cd6cba177f5155438c50a9fc56be45c6a3 - studio/src/remotion/Short.tsx
 cec5d1e96362fc9b5f1761159a960820dc0fa9ba - studio/src/remotion/Styled.tsx
 82d791f6b5c281189e4e09189f51f3f267d033bc - studio/src/remotion/capfx/card.ts
-ccb22a944992dcd392ac3d3475ba2faf2ed573e9 - studio/src/remotion/capfx/engine.ts
-832205d902c35500e0f2f54f3ddc6cfd0a38f0af - studio/src/remotion/capfx/pose.ts
+a9b8bd24502836d0fb348506f669ec4727ede9d7 - studio/src/remotion/capfx/engine.ts
+7fb215e9b3ccd17d92cd8e2025dbf83fbe5f71e3 - studio/src/remotion/capfx/pose.ts
 7d75f8a123a6fee293198b8ce899069e4af88d59 - studio/src/remotion/capfx/wordfx.ts
 b2b7205ffea7f9f5f21c6a58c857801d2d1f7d2f - studio/src/remotion/ending/engine.ts
 ecd9bb2025f2f4a9ebaa956926c7e416ea2f0ee5 - studio/src/remotion/fonts.ts
@@ -388,7 +388,7 @@ c1c9b22f439425b08bddd7d5a8cc0506650feec2 - studio/test/audio-offset.test.ts
 52986d344dcee45d3ca284974093cfcd46d8428c - studio/test/brand.test.ts
 cff37b63f3f18d124197dc6a9fd6645fcd56752e - studio/test/browser.test.ts
 53abc5e207dd8b759eaca4e6d384719db46ac8d9 - studio/test/capfx-gallery.ts
-eb46fee40283aab27a4b49c6f842fd91da6a3adb - studio/test/capfx.test.ts
+96b993ccf4898737beb8467aee937a9e06f9daa7 - studio/test/capfx.test.ts
 174de2a00667dc33ee2820c5068ea417d4263ef3 - studio/test/captions.test.ts
 d797c82ecc0a1fd6227fb8123db2eda66dcdc271 - studio/test/cardfx-gallery.ts
 79da1517243706a3746c83b48928b850dc8e0fb8 - studio/test/cardfx.test.ts
@@ -406,7 +406,7 @@ c038545491f68309cf276eed167513388e39e6b5 - studio/test/fixture.ts
 457ffdc0a4c08ff64bcc71511bd640ee45dbe715 - studio/test/focus.test.ts
 fda22f29a6f1f831cf549e069a659a55f94e8202 - studio/test/frame-accuracy.ts
 bcb56e5de5816b65fee3842597508f7862e871ca - studio/test/frames.ts
-cc07c2a228b05a155ffa811ea5cb95a0ac842302 - studio/test/gallery-pages.ts
+9b12c465d02299571037c52bc49cdbb1fdc0cd51 - studio/test/gallery-pages.ts
 32d76c4014215744caecadac54c609801b0e42a0 - studio/test/grade.test.ts
 57eb6991c3df3598f648f9ccbbcda2b7a4f318c9 - studio/test/insights.test.ts
 50fc00061ccc5b60b769d31b90e6e7eb0833073f - studio/test/jobs.test.ts
@@ -445,7 +445,7 @@ ee70cfa20a057e4dfca1e28304f4e98b2e5e3e43 - studio/test/render-ending.test.ts
 95ff49a226a959d5bb2626713872a6b769d4068f - studio/test/student.test.ts
 b8c4a50d62742d88fa64a71d6bd1a59610a0fe85 - studio/test/textmetrics.test.ts
 9ce44144f221f93948f05722850b89cbeef23f73 - studio/test/textpos.test.ts
-11e601ac814a622a1483539614c56491d3c4beff - studio/test/textstyle.test.ts
+fc77c25257c16824f8708fa47e6ab3843605878f - studio/test/textstyle.test.ts
 ac21051ab3b9bdceef002047c12cc88ff576fff2 - studio/test/tracks.test.ts
 872d15e73258c8b06651c3c49e61bd4c27fd01a1 - studio/test/transitions.test.ts
 c20d5798287008c91d6adcd6747ea258d70b2f3d - studio/test/watchdog.test.ts
