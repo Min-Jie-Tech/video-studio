@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.." || exit 1
 
 missing=0
 cloud=""
+wsl=""
 ok()   { echo "✓ $1"; }
 need() { echo "✗ $1"; echo "    怎麼做：$2"; missing=$((missing + 1)); }
 opt()  { echo "－ $1"; [ -n "${2:-}" ] && echo "    需要時：$2"; }
@@ -16,14 +17,22 @@ has()  { command -v "$1" >/dev/null 2>&1; }
 echo "【電腦】"
 if [ "$(uname -s)" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
   ok "Apple 晶片的 Mac（macOS $(sw_vers -productVersion)）"
+elif [ "$(uname -s)" = Linux ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || uname -r | grep -qi microsoft; }; then
+  cloud=1; wsl=1; ok "Windows 的 WSL2（${WSL_DISTRO_NAME:-Linux}）"
+  case "$PWD" in /mnt/[a-z]/*) need "專案放在 Windows 的硬碟，會很慢、檔案權限會出錯" "放到 Ubuntu 的家目錄，見 docs/SETUP.md「Windows」";; esac
+  ram_gb=$(awk '/^MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo)
+  if [ "$ram_gb" -ge 10 ]; then ok "WSL2 可用記憶體 ${ram_gb} GB"; else opt "WSL2 只分到 ${ram_gb} GB 記憶體，輸出影片可能會失敗" "調到 12 GB，見 docs/SETUP.md「Windows」"; fi
 elif [ "$(uname -s)" = Linux ]; then
   cloud=1; ok "Linux（雲端電腦）"
+elif case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) true;; *) false;; esac; then
+  echo "✗ Windows 不能直接用，要在 WSL2 裡面跑：照 docs/SETUP.md 的「Windows」做一次設定"
+  exit 1
 else
-  echo "✗ 這台不是 Apple 晶片的 Mac，也不是雲端電腦：這台不能用"
+  echo "✗ 這台不是 Apple 晶片的 Mac，也不是 Windows（WSL2）或雲端電腦：這台不能用"
   exit 1
 fi
 # 雲端缺的東西用同一支指令一次裝好
-hint() { if [ -n "$cloud" ]; then echo "studio/bin/cloud-setup"; else echo "$1"; fi; }
+hint() { if [ -n "$wsl" ]; then echo "studio/bin/wsl-setup"; elif [ -n "$cloud" ]; then echo "studio/bin/cloud-setup"; else echo "$1"; fi; }
 free_gb=$(df -Pk . | awk 'NR==2 {print int($4 / 1048576)}')
 if [ "${free_gb:-0}" -ge 10 ]; then ok "硬碟剩 ${free_gb} GB"; else need "硬碟只剩 ${free_gb} GB" "清出 10 GB 以上（套件約 2.5 GB、語音模型約 1.6 GB，再加影片）"; fi
 
@@ -32,15 +41,15 @@ echo "【工具】"
 if [ -n "$cloud" ]; then :; elif has brew; then ok "Homebrew"; else need "沒有 Homebrew" "使用者自己照 https://brew.sh 安裝（會要電腦密碼）"; fi
 if has node; then
   major=$(node -p 'process.versions.node.split(".")[0]')
-  if [ "$major" -ge 22 ]; then ok "Node $(node -v)"; else need "Node $(node -v) 太舊（要 22 以上）" "brew install node"; fi
-else need "沒有 Node" "brew install node"; fi
+  if [ "$major" -ge 22 ]; then ok "Node $(node -v)"; else need "Node $(node -v) 太舊（要 22 以上）" "$(hint "brew install node")"; fi
+else need "沒有 Node" "$(hint "brew install node")"; fi
 if has ffmpeg && has ffprobe; then ok "ffmpeg"; else need "沒有 ffmpeg" "$(hint "brew install ffmpeg")"; fi
-if has uv; then ok "uv（管理 Python，不用自己裝 Python）"; else need "沒有 uv" "brew install uv"; fi
+if has uv; then ok "uv（管理 Python，不用自己裝 Python）"; else need "沒有 uv" "$(hint "brew install uv")"; fi
 
 echo
 echo "【專案】"
 if [ -x studio/node_modules/.bin/tsx ]; then ok "studio 套件"; else need "studio 套件還沒裝" "$(hint "(cd studio && npm ci)")"; fi
-if [ -n "$cloud" ]; then :; elif [ -f studio/web/dist/main.js ]; then ok "編輯台"; else need "編輯台還沒建置" "(cd studio && npm run build:web)"; fi
+if [ -n "$cloud" ] && [ -z "$wsl" ]; then :; elif [ -f studio/web/dist/main.js ]; then ok "編輯台"; else need "編輯台還沒建置" "(cd studio && npm run build:web)"; fi
 if [ -x media-ai/.venv/bin/python ]; then ok "media-ai（語音轉字幕）"; else need "media-ai 還沒裝" "$(hint "uv sync --project media-ai")"; fi
 if [ -x kit/.venv/bin/python ]; then ok "kit（品牌、檢查工具）"; else need "kit 還沒裝" "$(hint "uv sync --project kit")"; fi
 pack=$(sed -n 's/^default_pack:[[:space:]]*\([A-Za-z0-9._-]*\).*/\1/p' brand/local.yaml 2>/dev/null)
@@ -52,7 +61,7 @@ echo
 echo "【第一次用到會自動下載】"
 hub="${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub}"
 if [ -n "$cloud" ]; then
-  if [ -s "${MEDIA_AI_MODELS:-$HOME/.cache/video-studio/models}/whisper-large-v3-turbo-int8/model.bin" ]; then ok "語音模型"; else opt "語音模型（約 0.8 GB）" "studio/bin/cloud-setup"; fi
+  if [ -s "${MEDIA_AI_MODELS:-$HOME/.cache/video-studio/models}/whisper-large-v3-turbo-int8/model.bin" ]; then ok "語音模型"; else opt "語音模型（約 0.8 GB）" "$(hint "")"; fi
 elif ls "$hub"/models--mlx-community--whisper-large-v3-turbo/snapshots/*/config.json >/dev/null 2>&1; then ok "語音模型"; else opt "語音模型（約 1.6 GB，第一次轉字幕時下載）"; fi
 if [ -d studio/node_modules/.remotion/chrome-headless-shell ] || { [ -n "$cloud" ] && { ls -d /opt/pw-browsers/chromium_headless_shell-* >/dev/null 2>&1 || has google-chrome || has chromium; }; }; then ok "輸出影片用的 Chrome"; else opt "輸出影片用的 Chrome（第一次輸出時下載）"; fi
 
@@ -60,7 +69,7 @@ echo
 echo "【選用】剪片、上字幕都不需要"
 if [ -f voice-cloud/keys.env ]; then ok "AI 配音設定檔"; else opt "AI 配音沒設定" "docs/SETUP.md 第 4 節"; fi
 if [ -f social/keys.env ]; then ok "自動發布設定檔"; else opt "自動發布沒設定" "docs/SETUP.md 第 6 節"; fi
-if [ -n "$cloud" ]; then opt "人像去背只能在 Mac 上做，雲端先不要用"; elif xcode-select -p >/dev/null 2>&1; then ok "Xcode 命令列工具（人像去背）"; else opt "沒有 Xcode 命令列工具，不能做人像去背" "xcode-select --install"; fi
+if [ -n "$cloud" ]; then opt "人像去背只能在 Mac 上做，這裡先不要用"; elif xcode-select -p >/dev/null 2>&1; then ok "Xcode 命令列工具（人像去背）"; else opt "沒有 Xcode 命令列工具，不能做人像去背" "xcode-select --install"; fi
 if [ -f studio/remotion-public/fonts/StudioRound.ttf ] && [ -f studio/remotion-public/fonts/StudioSerif.ttf ] && [ -f studio/remotion-public/fonts/StudioHand.ttf ]; then ok "圓體、宋體、手寫字型"; else opt "圓體、宋體、手寫字型沒下載" "$(hint "docs/SETUP.md 第 5 節")"; fi
 music=$(ls library/music/*.mp3 2>/dev/null | wc -l | tr -d ' ')
 if [ "$music" -gt 0 ]; then ok "配樂 $music 首"; else opt "還沒有配樂（授權不允許放進專案）" "用自己的音樂檔，或照 docs/SETUP.md 第 5 節下載"; fi

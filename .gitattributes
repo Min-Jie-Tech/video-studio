@@ -1,0 +1,3 @@
+# Windows 的 git 會把換行改成 CRLF，WSL2 裡的 bash 就跑不動
+*.sh text eol=lf
+studio/bin/* text eol=lf

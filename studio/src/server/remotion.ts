@@ -23,6 +23,7 @@ import type { RulerProps } from '../remotion/FontRuler.tsx';
 import type { ProbeProps } from '../remotion/Probe.tsx';
 import type { ShortProps } from '../remotion/props.ts';
 import { findBrowser } from './browser.ts';
+import { renderTabs } from './host.ts';
 import { Keeper } from './keeper.ts';
 import { STUDIO_DIR } from './paths.ts';
 import { isBrowserBroken, retryOnStall, StallError, withWatchdog } from './watchdog.ts';
@@ -216,6 +217,7 @@ export async function renderVideo(props: ShortProps, output: string, opts: Video
       ? ({ codec: 'prores', proResProfile: '4444', pixelFormat: 'yuva444p10le', imageFormat: 'png', muted: true } as const)
       : // 沒寫 colorSpace 的話，顏色照舊電視的規格轉、又沒標示，播放時會偏亮偏濃
         ({ codec: 'h264', crf: opts.crf ?? 18, imageFormat: 'jpeg', jpegQuality: 92, colorSpace: 'bt709' } as const);
+  const tabs = renderTabs(opts.concurrency);
   const inputProps: ShortProps = opts.soundOnly ? { ...props, soundOnly: true } : props;
   await withBrowser(
     opts.soundOnly ? '混音' : '合成影片',
@@ -235,7 +237,7 @@ export async function renderVideo(props: ShortProps, output: string, opts: Video
         outputLocation: target,
         ...format,
         scale: opts.scale ?? 1,
-        ...(opts.concurrency && { concurrency: opts.concurrency }),
+        ...(tabs && { concurrency: tabs }),
         ...(part && {
           frameRange: [part.from, part.to] as [number, number],
           muted: true,

@@ -8,7 +8,9 @@
 
 > 沒有電腦、只用手機（Claude App 的 Code 分頁）：不用照這份裝，照 [student/README.md](../student/README.md) 建一份自己的專案就好，見 DESIGN.md 14.26、14.28。
 
-- **Mac，Apple 晶片（M 系列）**：轉錄用 mlx-whisper，只能在 Apple 晶片上跑。
+> Windows 電腦：這一節和第 2 節不用做，改照下面的[「Windows」](#windows用-wsl2)。
+
+- **Mac，Apple 晶片（M 系列）**：轉錄用 mlx-whisper，只能在 Apple 晶片上跑（Intel 的 Mac 不能用）。
 - [Homebrew](https://brew.sh)，再裝：
   ```bash
   brew install node ffmpeg uv
@@ -21,6 +23,46 @@
   xcode-select --install
   ```
   第一次用到去背時，`kit/render-talk.mjs` 會自動編譯 `kit/segment/segment.swift`（編好的檔在 `kit/segment/.bin/`，不進 GitHub）。
+
+## Windows（用 WSL2）
+
+不能直接裝在 Windows 上，要裝在 WSL2（Windows 內建的 Linux 環境）裡。需要 Windows 10 或 11、記憶體 16 GB 以上、硬碟剩 15 GB 以上。
+
+> 2026-12-30 做好，在 Ubuntu 24.04 容器裡測過安裝；**還沒在真的 Windows 電腦上從頭到尾跑過**。第一位用的人遇到問題請告訴維護者。
+
+1. **裝 Ubuntu**：用系統管理員身分打開 PowerShell，執行下面這行，重開機後照畫面設定 Ubuntu 的帳號密碼。
+   ```powershell
+   wsl --install -d Ubuntu-24.04
+   ```
+2. **調高記憶體**：WSL2 預設只用電腦一半的記憶體，輸出影片可能不夠。16 GB 的電腦調到 12 GB：用記事本建立 `C:\Users\<你的名字>\.wslconfig`（檔名後面不能有 `.txt`），內容如下，存檔後在 PowerShell 執行 `wsl --shutdown`。
+   ```ini
+   [wsl2]
+   memory=12GB
+   ```
+3. **下載專案、安裝**：打開「Ubuntu」，一行一行執行。會問一次 Ubuntu 的密碼；約下載 2 GB，中斷了可以重跑最後一行。
+   ```bash
+   cd ~ && sudo apt-get update && sudo apt-get install -y git
+   ```
+   ```bash
+   git clone https://github.com/Min-Jie-Tech/video-studio.git
+   ```
+   ```bash
+   cd video-studio && studio/bin/wsl-setup
+   ```
+   專案要放在 Ubuntu 自己的家目錄，不要放在 `C:`（`/mnt/c`）。
+4. **用 Claude 打開**：在 Windows 的 Claude App「Code」分頁開新的工作階段，在「Runs on」→「Other machines」選 Ubuntu，資料夾選 `/home/<帳號>/video-studio`，允許 `studio` MCP 伺服器，再輸入 `/getting-started`。（官方說明：[Claude Code Desktop in WSL](https://code.claude.com/docs/en/desktop-wsl)）
+
+用的時候：
+- **給影片**：直接貼 Windows 的路徑就好，例如 `C:\Users\小明\Videos\a.mp4`；編輯台選檔案也會從 Windows 的使用者資料夾開始。
+- **編輯台**：在 Windows 的瀏覽器開 http://localhost:7788 。Claude 關掉一陣子後 WSL2 可能會自己停，網頁就打不開；回 Claude 做任何剪輯動作會再啟動。
+- **拿成片**：在編輯台下載，或在檔案總管的網址列輸入 `\\wsl.localhost\Ubuntu-24.04\home\<帳號>\video-studio\projects`。
+
+和 Mac 不一樣的地方：
+- 不能把人去背（真人片的去背效果、融進動畫的人），也沒有草稿配音。
+- 聽稿子用一般處理器算，會比 Mac 慢。
+- AI 旁白（第 4 節）可以用：先照 [Google 的說明](https://cloud.google.com/sdk/docs/install#deb)在 Ubuntu 裡裝 `gcloud`。
+- 自動發布要用到 `cloudflared` 時，照 [Cloudflare 的說明](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)裝 Linux 版。
+- `kit/demo-login.mjs`（錄 demo 系統前登入）要在 Ubuntu 裡另外裝 Google Chrome。
 
 ## 2. 安裝
 

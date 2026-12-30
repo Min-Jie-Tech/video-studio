@@ -13,8 +13,9 @@ function findChrome() {
   if (existsSync(base)) {
     for (const plat of readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
       for (const sub of readdirSync(join(base, plat), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-        const bin = join(base, plat, sub, 'chrome-headless-shell');
-        if (existsSync(bin)) return bin;
+        // Linux 的 ARM 版檔名是 headless_shell
+        const bin = ['chrome-headless-shell', 'headless_shell'].map((n) => join(base, plat, sub, n)).find((f) => existsSync(f));
+        if (bin) return bin;
       }
     }
   }

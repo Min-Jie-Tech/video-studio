@@ -12,9 +12,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import urllib.request
 import wave
+from functools import lru_cache
 from pathlib import Path
 
 DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -66,6 +68,7 @@ def cpu_model_dir(model: str = DEFAULT_MODEL, sources: Path = SOURCES) -> str:
     return str(folder)
 
 
+@lru_cache(maxsize=1)
 def cpu_model(model: str = DEFAULT_MODEL):
     from faster_whisper import WhisperModel
 
@@ -78,6 +81,14 @@ def read_wav(path: str):
 
     with wave.open(path) as w:
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+
+
+def read_any(path: str):
+    """什麼格式都用 ffmpeg 轉成 16kHz 單聲道再讀（faster-whisper 自己的讀檔和新版 PyAV 不合，會直接失敗）"""
+    import numpy as np
+
+    cmd = ["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+    return np.frombuffer(subprocess.run(cmd, check=True, stdout=subprocess.PIPE).stdout, np.int16).astype(np.float32) / 32768
 
 
 def clock(t: float) -> str:
@@ -109,3 +120,14 @@ def listen_on_cpu(audio: str, model: str, language: str, prompt: str) -> dict:
             }
         )
     return {"language": info.language, "segments": segments}
+
+
+def hear(audio: str, prompt: str, language: str = "zh", model: str = DEFAULT_MODEL) -> list[str]:
+    """只要聽到什麼字、不要時間（檢查配音念得清不清楚用）；聲音檔什麼格式都可以"""
+    if on_cpu():
+        found, _ = cpu_model(model).transcribe(read_any(audio), language=language, beam_size=1, initial_prompt=prompt, condition_on_previous_text=False)
+        return [s.text for s in found]
+    import mlx_whisper
+
+    said = mlx_whisper.transcribe(audio, path_or_hf_repo=model, language=language, initial_prompt=prompt, condition_on_previous_text=False)
+    return [s["text"] for s in said["segments"]]

@@ -5,10 +5,10 @@
  *
  * 連結 TikTok（只要一次，在自己的終端機跑，會打開瀏覽器授權）：npm run social -- --tiktok-login
  * 連結 YouTube（只要一次，同上）：npm run social -- --youtube-login
- * 從剪貼簿存一個值（macOS）：npm run social -- --paste META_USER_TOKEN
+ * 從剪貼簿存一個值：npm run social -- --paste META_USER_TOKEN
  *   先在網頁按複製鈕，再跑這行；直接寫進 keys.env，不經過文字編輯器（避免沒存檔、貼錯行、引號被換成彎引號），也不印出內容。
  */
-import { execFileSync } from 'node:child_process';
+import { clipboard, openUrl } from '../server/host.ts';
 import { FB_SCOPES, INSIGHT_SCOPES, PASTE_KEYS, readKeys, saveKeys, setupFacebook, setupThreads, setupTikTok, setupYouTube, THREADS_SCOPES, TIKTOK_REDIRECT, tiktokLogin, validateKeyValue, YT_REDIRECT, youtubeLogin } from '../server/social.ts';
 
 const line = (ok: boolean, text: string) => console.log(`${ok ? '✓' : '✗'} ${text}`);
@@ -19,7 +19,13 @@ function pasteFromClipboard(key: string) {
     process.exit(1);
   }
   readKeys(); // 沒有 keys.env 就先提示
-  const value = execFileSync('pbpaste', { encoding: 'utf8' }).trim();
+  let value: string;
+  try {
+    value = clipboard();
+  } catch {
+    console.log('✗ 讀不到這台電腦的剪貼簿：用編輯器打開 social/keys.env 自己貼上');
+    process.exit(1);
+  }
   const problem = validateKeyValue(key, value);
   if (problem) {
     console.log(`✗ 剪貼簿裡的東西不像 ${key}：${problem}（長度 ${value.length}）。請在網頁按複製鈕後再跑一次`);
@@ -36,7 +42,7 @@ async function main() {
     console.log(`打開瀏覽器到 TikTok 授權（轉回 ${TIKTOK_REDIRECT}），請登入要發片的 TikTok 帳號、按允許…`);
     const r = await tiktokLogin(readKeys(), saveKeys, (url) => {
       try {
-        execFileSync('open', [url]);
+        openUrl(url);
       } catch {
         console.log(`沒辦法自動打開瀏覽器，請手動打開：\n${url}`);
       }
@@ -48,7 +54,7 @@ async function main() {
     console.log(`打開瀏覽器到 Google 授權（轉回 ${YT_REDIRECT}），請用 OneClick 的 Google 帳號登入、選 OneClick 的 YouTube 頻道、按允許…`);
     const r = await youtubeLogin(readKeys(), saveKeys, (url) => {
       try {
-        execFileSync('open', [url]);
+        openUrl(url);
       } catch {
         console.log(`沒辦法自動打開瀏覽器，請手動打開：\n${url}`);
       }

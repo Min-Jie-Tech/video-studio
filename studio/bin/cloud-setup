@@ -1,7 +1,7 @@
 #!/bin/bash
 # 把雲端電腦（Claude Code 的雲端，Ubuntu）準備好：裝套件、字型、聽寫模型。可以重跑，做過的會跳過。
 #   studio/bin/cloud-setup
-# 只從雲端預設連得到的地方下載：npm、PyPI、GitHub。Mac 用 /getting-started，不用這支。
+# 只從雲端預設連得到的地方下載：npm、PyPI、GitHub。Mac 用 /getting-started，不用這支；Windows 的 WSL2 用 wsl-setup（它會呼叫這支）。
 set -u
 export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$0")/../.." || exit 1
@@ -44,4 +44,4 @@ step 品檢工具 uv sync --project kit
 step 聽寫模型 speech
 collect
 rm -rf "$logs"
-[ "$failed" = 0 ] && echo "雲端準備好了" || { echo "有東西沒裝好，看上面的 ✗"; exit 1; }
+[ "$failed" = 0 ] && echo "✓ 剪片工具都準備好了" || { echo "有東西沒裝好，看上面的 ✗"; exit 1; }

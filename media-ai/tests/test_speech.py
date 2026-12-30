@@ -44,5 +44,16 @@ class Speech(unittest.TestCase):
             self.assertTrue(speech.on_cpu())
 
 
+    def test_hear_works_on_both_engines(self):
+        cpu = mock.Mock()
+        cpu.transcribe.return_value = ([mock.Mock(text="老闆"), mock.Mock(text="早安")], None)
+        with mock.patch.object(speech, "on_cpu", return_value=True), mock.patch.object(speech, "cpu_model", return_value=cpu), mock.patch.object(speech, "read_any", return_value="聲音"):
+            self.assertEqual(speech.hear("a.wav", "提示"), ["老闆", "早安"])
+        mac = mock.Mock()
+        mac.transcribe.return_value = {"segments": [{"text": "老闆"}]}
+        with mock.patch.object(speech, "on_cpu", return_value=False), mock.patch.dict(sys.modules, {"mlx_whisper": mac}):
+            self.assertEqual(speech.hear("a.wav", "提示"), ["老闆"])
+
+
 if __name__ == "__main__":
     unittest.main()

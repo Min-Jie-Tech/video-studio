@@ -1,6 +1,8 @@
 # Video Studio
 
-> **第一次用**（需要 Apple 晶片的 Mac 和 [Claude Code](https://claude.com/claude-code)）：
+> **第一次用**（需要 [Claude Code](https://claude.com/claude-code)，和 Apple 晶片的 Mac 或 Windows）：
+>
+> Windows 先照 [docs/SETUP.md 的「Windows」](docs/SETUP.md#windows用-wsl2)設定（裝在 WSL2 裡），再從第 3 步開始。
 >
 > 1. 下載：`git clone https://github.com/Min-Jie-Tech/video-studio.git`
 > 2. 用 Claude Code 打開 `video-studio` 資料夾

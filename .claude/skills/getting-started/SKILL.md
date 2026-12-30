@@ -17,7 +17,9 @@ studio/bin/doctor
 ```
 
 - 「✓ Linux（雲端電腦）」：缺的東西跑一次 `studio/bin/cloud-setup` 就裝好，不用問、不用做第 2 步；人像去背不能用。
-- 不是 Apple 晶片的 Mac，也不是雲端電腦：直接說這台電腦不能用，停在這裡。
+- 「✓ Windows 的 WSL2」：有「✗」就跑 `studio/bin/wsl-setup`（可以重跑），不用做第 2 步的 1–3，第 4、5 點照做。它說需要 Ubuntu 的密碼時，請使用者打開 Ubuntu 視窗自己跑那一行。使用者給的 `C:\…` 路徑可以直接交給 studio 工具；你自己要讀那個檔案時用 `wslpath -u '<路徑>'` 換。人像去背不能用。
+- 「Windows 不能直接用」：帶使用者照 `docs/SETUP.md` 的「Windows」一步一步設定。要重開機、改在 WSL 裡開工作階段，這個工作階段到這裡為止，先把後面的步驟講清楚。
+- 其他電腦（例如 Intel 的 Mac）：直接說這台電腦不能用，停在這裡；可以改用手機或瀏覽器的雲端版（`student/README.md`）。
 - 「✗」是必要的，做第 2 步。「－」是選用或之後會自動下載的，不用處理，也不要唸給使用者聽。
 - 「✓ 品牌：…」：品牌選過了，跳過第 3 步（使用者說要換才重做）。
 
@@ -96,4 +98,4 @@ uv run --project kit python kit/new_brand.py create <英文代號> --name '<品�
 git pull --rebase --autostash
 ```
 
-再跑 `studio/bin/doctor`、`(cd studio && npm ci && npm run build:web)`、兩個 `uv sync`，最後重啟服務（`studio/bin/studio-restart`；先確認沒有影片正在輸出）。他的品牌、專案、單集都不在 git 裡，不會被動到；自己的習慣和用字寫在 `brand/lessons.local.md`、`brand/glossary.local.yaml`，不會和更新衝突。
+再跑 `studio/bin/doctor`、`(cd studio && npm ci && npm run build:web)`、兩個 `uv sync`，Windows 的 WSL2 改成只跑 `studio/bin/wsl-setup`。最後重啟服務（`studio/bin/studio-restart`；先確認沒有影片正在輸出）。他的品牌、專案、單集都不在 git 裡，不會被動到；自己的習慣和用字寫在 `brand/lessons.local.md`、`brand/glossary.local.yaml`，不會和更新衝突。

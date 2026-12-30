@@ -1,0 +1,71 @@
+#!/bin/bash
+# 把 Windows 的 WSL2（Ubuntu）準備好：系統套件、Node、uv，再裝剪片工具、字型、聽寫模型、編輯台、算圖的瀏覽器。
+# 可以重跑，做過的會跳過。
+#   studio/bin/wsl-setup
+# 在 Ubuntu 的視窗裡跑（裝系統套件要輸入 Ubuntu 的密碼）。步驟見 docs/SETUP.md「Windows」。
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+cd "$(dirname "$0")/../.." || exit 1
+stop() { echo "✗ $1"; [ -n "${2:-}" ] && echo "    怎麼做：$2"; exit 1; }
+# Windows 裝的 Node 在 WSL 裡也找得到（/mnt/c/…），但不能用，不算
+has() { local p; p=$(command -v "$1" 2>/dev/null) && case "$p" in /mnt/*) return 1;; esac; }
+
+kernel=$(uname -r)
+[ "$(uname -s)" = Linux ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || [[ "$kernel" == *[Mm]icrosoft* ]]; } || stop "這支是給 Windows 的 WSL2 用的" "Mac 用 /getting-started，雲端用 studio/bin/cloud-setup"
+[[ "$kernel" == *-Microsoft ]] && stop "這是 WSL 1，要 WSL 2 才能用" "在 PowerShell 執行 wsl --set-version ${WSL_DISTRO_NAME:-Ubuntu} 2"
+command -v apt-get >/dev/null || stop "只支援 Ubuntu（或 Debian）" "在 PowerShell 執行 wsl --install -d Ubuntu-24.04"
+case "$PWD" in /mnt/[a-z]/*) stop "專案放在 Windows 的硬碟（$PWD），會很慢、檔案權限也會出錯" "放到 Ubuntu 自己的資料夾：cd ~ && git clone https://github.com/Min-Jie-Tech/video-studio.git";; esac
+
+# 1. 系統套件：ffmpeg，和算圖的瀏覽器要用的程式庫（Ubuntu 24.04 起有些名稱後面多了 t64）
+want="curl ca-certificates git xz-utils ffmpeg libnss3 libdbus-1-3 libxrandr2 libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 libgbm1 libcairo2 libpango-1.0-0"
+installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "ok installed"; }
+missing=""
+for p in $want; do installed "$p" || missing="$missing $p"; done
+renamed=""
+for p in libasound2 libatk1.0-0 libatk-bridge2.0-0 libcups2; do installed "$p" || installed "${p}t64" || renamed="$renamed $p"; done
+if [ -n "$missing$renamed" ]; then
+  as_root=""
+  if [ "$(id -u)" != 0 ]; then
+    as_root=sudo
+    sudo -n true 2>/dev/null || [ -t 0 ] || stop "要裝系統套件，需要 Ubuntu 的密碼" "請使用者打開 Ubuntu 視窗自己執行：cd $PWD && studio/bin/wsl-setup"
+  fi
+  echo "安裝系統套件（可能會問 Ubuntu 的密碼）…"
+  $as_root apt-get update -qq || stop "連不到 Ubuntu 的套件網站" "確認網路後再跑一次"
+  for p in $renamed; do if apt-cache show "${p}t64" >/dev/null 2>&1; then missing="$missing ${p}t64"; else missing="$missing $p"; fi; done
+  # shellcheck disable=SC2086
+  $as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $missing >/dev/null || stop "系統套件裝不起來" "看上面的錯誤訊息"
+fi
+echo "✓ 系統套件"
+
+# 2. Node 22（Ubuntu 內建的太舊）：官方的壓縮檔，核對指紋，放在自己的家目錄
+if ! has node || ! has npm || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+  case "$(uname -m)" in x86_64) arch=x64;; aarch64) arch=arm64;; *) stop "不支援這種處理器：$(uname -m)";; esac
+  tmp=$(mktemp -d); from=https://nodejs.org/dist/latest-v22.x
+  curl -fsSL --retry 3 "$from/SHASUMS256.txt" -o "$tmp/sums" || stop "下載不到 Node" "確認網路後再跑一次"
+  file=$(awk '{print $2}' "$tmp/sums" | grep "^node-v22.*-linux-$arch\.tar\.xz$")
+  [ -n "$file" ] && curl -fsSL --retry 3 "$from/$file" -o "$tmp/$file" || stop "下載不到 Node" "確認網路後再跑一次"
+  (cd "$tmp" && grep " $file\$" sums | sha256sum -c --quiet) || stop "下載的 Node 不完整" "再跑一次"
+  home="$HOME/.local/share/video-studio-node"
+  mkdir -p "$HOME/.local/bin" && rm -rf "$home" && mkdir -p "$home" && tar -xJf "$tmp/$file" -C "$home" --strip-components=1 || stop "Node 解不開"
+  for b in node npm npx; do ln -sf "$home/bin/$b" "$HOME/.local/bin/$b"; done
+  rm -rf "$tmp"; hash -r
+fi
+echo "✓ Node $(node -v)"
+
+# 3. uv（管理 Python）
+if ! has uv; then
+  curl -fsSL --retry 3 https://astral.sh/uv/install.sh | sh >/dev/null 2>&1; hash -r
+  has uv || stop "uv 裝不起來" "確認網路後再跑一次"
+fi
+echo "✓ uv"
+
+# 4. 和雲端電腦一樣的部分：剪片工具、字型、品檢工具、聽寫模型
+echo "安裝剪片工具、字型、聽寫模型（第一次約下載 2 GB，要等幾分鐘）…"
+studio/bin/cloud-setup || exit 1
+
+# 5. 編輯台；算圖的瀏覽器先下載好並試開（缺程式庫的話現在就知道，不用等到輸出）
+(cd studio && npm run --silent build:web >/dev/null 2>&1) || stop "編輯台建置失敗" "在 studio/ 執行 npm run build:web 看錯誤"
+echo "✓ 編輯台"
+(cd studio && node --import tsx src/tools/check-browser.ts) || stop "算圖的瀏覽器打不開" "看上面的錯誤訊息"
+echo
+studio/bin/doctor

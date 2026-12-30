@@ -120,7 +120,7 @@ tool('project_summary', '專案摘要：素材、長度、轉錄狀態、最近�
 tool(
   'media_import',
   '匯入影片（只引用原檔、不複製）。產生代理檔與轉錄音訊，預設整段放上主軌。原片不見了（換電腦、雲端電腦被回收）時，把同一支影片再匯入同一個專案就會接回去，時間軸不動',
-  { project, path: z.string().describe('絕對路徑或 ~/ 開頭'), append: z.boolean().optional() },
+  { project, path: z.string().describe('絕對路徑或 ~/ 開頭；WSL2 可以直接給 Windows 的路徑（C:\\…）'), append: z.boolean().optional() },
   async (a) => {
     const j = await api<JobView>('POST', `/api/projects/${enc(a.project)}/import`, { path: a.path, append: a.append, by: 'claude', wait_ms: WAIT_MS });
     return jobText(j);

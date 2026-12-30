@@ -116,8 +116,8 @@ def main():
         tp = os.path.join(out, 'timing.json')
         prev = {str(x['id']): x for x in json.load(open(tp, encoding='utf-8'))} if os.path.exists(tp) else {}
 
-    import mlx_whisper
-    from media_ai.transcribe import BASE_PROMPT, DEFAULT_MODEL, make_converter
+    from media_ai.speech import hear
+    from media_ai.transcribe import BASE_PROMPT, make_converter
     cc = make_converter('s2twp')
     engine = None if args.reuse and not redo else ENGINES[cfg.get('engine', 'gemini')](cfg)
     asr_prompt = BASE_PROMPT + cfg.get('asr_prompt', '會提到OneClick。')
@@ -139,9 +139,7 @@ def main():
         for k in range(cfg['max_attempts']):
             take = os.path.join(out, 'takes', f"{line['id']}-{k}.wav")
             engine.synth(line, take, k)
-            r = mlx_whisper.transcribe(take, path_or_hf_repo=DEFAULT_MODEL, language='zh',
-                                       initial_prompt=asr_prompt, condition_on_previous_text=False)
-            heard = ''.join(cc.convert(s['text']) for s in r['segments'])
+            heard = ''.join(cc.convert(s) for s in hear(take, asr_prompt))
             score = difflib.SequenceMatcher(None, clean(line['text']), clean(heard)).ratio()
             if duration(take) > expected * 2.2 + 1.5:  # 太長多半是重複念或多念東西
                 score -= 0.2

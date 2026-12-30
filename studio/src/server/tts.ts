@@ -22,6 +22,7 @@ export interface TtsOptions {
 export async function synthesize(text: string, out: string, opts: TtsOptions = {}) {
   const voice = opts.voice ?? 'Meijia';
   if (!(VOICES as readonly string[]).includes(voice)) throw new OpError(`聲線只能是 ${VOICES.join('、')}`);
+  if (process.platform !== 'darwin') throw new OpError('草稿配音用的是 Mac 內建的聲音，這台電腦沒有。發布用的旁白用 voice-cloud/narrate.py（Gemini）');
   const rate = Math.max(90, Math.min(360, Math.round(opts.rate ?? 190)));
   let spoken = text.trim();
   if (!spoken) throw new OpError('配音文字是空的');

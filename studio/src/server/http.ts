@@ -20,6 +20,7 @@ import { loadBrand } from './style.ts';
 import { assetLine, type AssetType, type Category, importAsset, type License, searchAssets, updateAsset } from './library.ts';
 import { analyzeReference } from './analyze.ts';
 import { episodeFilePath, getEpisode, listEpisodes, updateEpisode } from './episodes.ts';
+import { hostOf, mountRoot } from './host.ts';
 import { insightsView, refreshInsights } from './insights.ts';
 import { publishPreview, startPublish } from './publish-jobs.ts';
 import { fileStamp } from './parts.ts';
@@ -546,9 +547,13 @@ export function startServer(studio: Studio) {
 
   // ── 本機檔案瀏覽器（限家目錄） ─────────────────────────
   route('GET', '/api/fs', ({ url }) => {
-    const home = homedir();
-    const target = resolve(expandPath(url.searchParams.get('path') || join(home, 'Movies')));
-    if (relative(home, target).startsWith('..')) throw new OpError('只能瀏覽家目錄裡的資料夾');
+    // WSL2：影片通常在 Windows 那邊，沒指定就從那裡開始；其他 Linux 沒有 Movies 就從家目錄開始
+    const own = homedir();
+    const windows = hostOf() === 'wsl' ? `${mountRoot()}c/Users` : null;
+    const start = [windows, join(own, 'Movies')].find((d) => d && existsSync(d)) ?? own;
+    const target = resolve(expandPath(url.searchParams.get('path') || start));
+    const home = [own, windows].find((d) => d && !relative(d, target).startsWith('..'));
+    if (!home) throw new OpError('只能瀏覽家目錄裡的資料夾');
     if (!existsSync(target) || !statSync(target).isDirectory()) throw new OpError(`不是資料夾：${target}`);
     // accept=music：音樂檔和影片都列（影片會取出聲音）
     const music = url.searchParams.get('accept') === 'music';

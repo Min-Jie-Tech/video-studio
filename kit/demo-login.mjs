@@ -22,7 +22,7 @@ export const cookieFileFor = (base) => {
   return AS ? f.replace(/\.json$/, `-${AS}.json`) : f;
 };
 const PROFILE = join(ROOT, 'studio', '.cache', 'demo-login-profile' + (AS ? `-${AS}` : ''));
-const CHROME = process.env.CHROME_GUI_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME_GUI_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -32,6 +32,7 @@ import { frameBox, frameGuides, mainAspect } from '../model/layout.ts';
 import { PLATFORMS, type SafeZone, zoneFor } from '../model/safezone.ts';
 import { retroDiff, retroText } from '../model/retro.ts';
 import type { AudioLayer, EndingProps, FrameProps, ShortProps, VideoSource, VisualLayer } from '../remotion/props.ts';
+import { fromWindowsPath, hostOf, mountRoot } from './host.ts';
 import { isOver, type Job, JobManager } from './jobs.ts';
 import { checkReused, cutKey, type Drawn, drawPicture, drawSound, fileStamp, joinParts, type PartsJob, pruneParts } from './parts.ts';
 import { toFcpxml, toSrt } from './export.ts';
@@ -66,7 +67,7 @@ const originKey = (file: string) => {
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
 
 export function expandPath(p: string): string {
-  const s = p.trim();
+  const s = hostOf() === 'wsl' ? fromWindowsPath(p, mountRoot()).trim() : p.trim();
   if (s === '~' || s.startsWith('~/')) return join(homedir(), s.slice(1));
   return isAbsolute(s) ? s : resolve(s);
 }

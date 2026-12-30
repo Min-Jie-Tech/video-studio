@@ -68,5 +68,6 @@
 - 額度紀錄：`cd studio && npm run usage`。
 - 參考影片分析結果在 `references/<檔名>/`（report.md、report.json、sheet.jpg）。
 - 學員專案（只用手機剪片的人，一人一份私人專案）在 `student/`（DESIGN.md 14.28、`student/README.md`）：推上 `main` 學員還拿不到，測過再用 `node student/release.mjs '說明'` 標正式版；品牌檔案的格式不要改，要改就附自動轉換；改到學員會用的流程，`student/RULES.md` 一起改（全文會印給 Claude，連開工狀態要在 10,000 字內）。
+- Windows 用 WSL2 跑（DESIGN.md 14.29、`docs/SETUP.md`「Windows」）：裝法是 `studio/bin/wsl-setup`，其他和雲端走同一套 Linux 的做法；和作業系統有關的指令（開網頁、剪貼簿、Windows 路徑）放 `studio/src/server/host.ts`，不要直接呼叫 `open`、`pbpaste`。
 - 雲端（Linux，手機的 Claude Code）也要能跑（DESIGN.md 14.26）：新功能不能只有 Mac 做得到；Mac 專用的要有雲端的替代，或清楚說不能做。改了 `media-ai/` 的聽寫後在 Mac 用雲端的引擎比對一次。
 - 節拍偵測：`uv run --project media-ai python -m media_ai.beats <音樂檔>`（在 media-ai/ 裡執行）；結果快取在 `studio/.cache/beats/`。

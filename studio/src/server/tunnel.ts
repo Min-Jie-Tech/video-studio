@@ -129,7 +129,7 @@ export async function startTunnel(port: number, probePath: string, timeoutMs = 6
     child.stderr!.on('data', onData);
     child.on('error', (e) => {
       clearTimeout(timer);
-      reject(new Error(`開不了 cloudflared（${bin}）：${e.message}。安裝：brew install cloudflared`));
+      reject(new Error(`開不了 cloudflared（${bin}）：${e.message}。安裝：Mac 用 brew install cloudflared，WSL2 看 docs/SETUP.md「Windows」`));
     });
     child.on('exit', (code) => {
       clearTimeout(timer);
