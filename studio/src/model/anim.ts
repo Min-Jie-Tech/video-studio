@@ -70,12 +70,19 @@ const easeOutBounce = (t: number) => {
   return n * (t -= 2.625 / d) * t + 0.984375;
 };
 
-/** 某一格（從項目開始算）的動畫狀態；duration 是項目總格數 */
-export function animFrame(spec: AnimSpec, frame: number, duration: number, fps: number): AnimFrame {
+/** 影片第 0 格就在的字，進場從這裡開始：已經快到定位，只剩最後一下 */
+const OPENING_FROM = 0.6;
+
+/**
+ * 某一格（從項目開始算）的動畫狀態；duration 是項目總格數。
+ * opening：影片第 0 格就在的字。第一格常被拿去當封面，進場不能從看不見開始（打字機例外，本來就是一個字一個字出來）
+ */
+export function animFrame(spec: AnimSpec, frame: number, duration: number, fps: number, opening = false): AnimFrame {
   const f: AnimFrame = { opacity: 1, tx: 0, ty: 0, scale: 1, rotate: 0, blur: 0, reveal: 1 };
   const inLen = Math.max(1, Math.round((spec.in === 'typewriter' ? 0.8 : spec.in === 'drop' ? 0.5 : 0.35) * fps));
   const outLen = Math.max(1, Math.round(0.25 * fps));
-  const tIn = clamp01(frame / inLen);
+  const p = clamp01(frame / inLen);
+  const tIn = opening && spec.in !== 'typewriter' ? OPENING_FROM + (1 - OPENING_FROM) * p : p;
   const tOut = clamp01((duration - frame) / outLen);
 
   switch (spec.in ?? 'none') {
@@ -116,6 +123,11 @@ export function animFrame(spec: AnimSpec, frame: number, duration: number, fps: 
       break;
     case 'none':
       break;
+  }
+
+  if (opening) {
+    f.opacity = 1;
+    f.blur = 0;
   }
 
   switch (spec.out ?? 'fade') {

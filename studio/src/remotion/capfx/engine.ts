@@ -1,7 +1,7 @@
 // 字幕「隨內容變化」的畫圖引擎（canvas）。兩層分開：
 //   演法（ACT）由內容決定：劃掉、蓋章、數字滾上來…；質感（TONES）由產業決定：字型、進場、重點底、劃掉的筆、徽章、警告的樣子。
 // 畫面只看影格，同一格每次畫出來都一樣；編輯台預覽、預覽圖、輸出共用這一份。
-import { ACTS, behindLayout, type CaptionProbe, CARRY, countGhosts, countSettle, fitY, type FxBehind, type FxChip, type FxColors, type FxPage, type FxToken, type InkProbe, isWordFx, rowHeight, SIDE, type ToneId, TRAIL, turnAt, type WordFxAct } from '../../model/capfx.ts';
+import { ACTS, behindLayout, type CaptionProbe, CARRY, countGhosts, countSettle, fitY, type FxBehind, type FxChip, type FxColors, type FxPage, type FxToken, type InkProbe, isWordFx, rowHeight, rowTimes, SIDE, type ToneId, TRAIL, turnAt, type WordFxAct } from '../../model/capfx.ts';
 import { contrast } from '../../model/color.ts';
 import { NOTO, ownOf, type OwnFonts, ownPad, ownStack } from '../../model/ownfont.ts';
 import { MIN_GAP } from '../../model/textmetrics.ts';
@@ -39,6 +39,10 @@ interface Box {
   left: number;
   beats: number[];
   noMark?: boolean;
+  /** 下面還有一行字：往下垂的裝飾（游標）不畫，不然會蓋到 */
+  below?: boolean;
+  /** 唸到之前就已經站在這裡了：唸到時彈一下就好，不重新進場 */
+  stands?: boolean;
   /** 四周還空著多少（px）：旁邊沒有字就是無限大。進場會放大的，不能超過這個範圍 */
   room?: { left: number; side: number; up: number; edge: number };
 }
@@ -528,9 +532,19 @@ const ENTER: Record<Enter, (t: number, b: Box) => number> = {
   cut: (t) => clamp(t * 30 + 0.35),
 };
 
+/** 已經站著的詞，唸到的時候彈一下：旁邊、上下行空多少就彈多大 */
+function nudge(t: number, b: Box) {
+  const { side, up } = b.room ?? OPEN;
+  const z = 1 + Math.min(0.08, (side * 2) / b.w, (up * 2) / b.s) * Math.sin(prog(t, 0, 0.24) * Math.PI);
+  const cx = b.x + b.w / 2;
+  c.translate(cx, b.y);
+  c.scale(z, z);
+  c.translate(-cx, -b.y);
+  return 1;
+}
 function group(b: Box, t: number, fn: () => void, o: { enter?: Enter; tilt?: number } = {}) {
   c.save();
-  c.globalAlpha *= ENTER[o.enter ?? T.enter](t, b);
+  c.globalAlpha *= b.stands ? nudge(t, b) : ENTER[o.enter ?? T.enter](t, b);
   const tilt = o.tilt ?? T.tilt;
   if (tilt && b.hit) turn(b, tilt);
   fn();
@@ -591,7 +605,7 @@ const MARK: Record<Mark, (b: Box, p: number, seed: number, col: string) => Ink> 
       c.fillRect(x - r, y - r, r * 2, r * 2);
       c.strokeRect(x - r, y - r, r * 2, r * 2);
     }
-    if (!cursor) {
+    if (!cursor || b.below) {
       c.restore();
       return {};
     }
@@ -1387,10 +1401,12 @@ const ACT: Record<Exclude<FxToken['act'], 'step'>, Act> = {
   // 語氣：小小的手寫字，旁邊幾撇
   mood: (b, t) => {
     const p = out3(prog(t, -0.03, 0.35));
+    const room = b.room ?? OPEN;
     c.save();
-    turn(b, 5);
+    // 手寫字的筆畫比較高、還會上下飄 3px，歪的幅度要算進去，不然字長的時候會碰到上下行
+    turn({ ...b, room: { ...room, up: room.up - 3 - b.s * 0.08 } }, 5);
     c.globalAlpha *= p;
-    c.translate(0, (1 - p) * -Math.min(b.s * 0.4, (b.room ?? OPEN).up) + Math.sin(now * 3) * 3);
+    c.translate(0, (1 - p) * -Math.min(b.s * 0.4, room.up) + Math.sin(now * 3) * 3);
     text(b, b.x, b.y, { fill: tint(B.accent, 0.15) });
     c.restore();
     for (let i = 0; i < 3; i++) {
@@ -1552,19 +1568,22 @@ function rows(page: Pick<FxPage, 'rows' | 'end'>, s: FxScene, cy: number, frame:
   const calm: (() => void)[] = [];
   const crowd = page.rows.length > 1 || s.carried === true;
   page.rows.forEach((r, i) => {
-    const first = Math.min(...r.map((k) => k.start));
+    const times = rowTimes(r);
     const skip = typeof s.probe?.row === 'number' && s.probe.row !== i;
     let n = 0;
-    for (const { k, b } of skip ? [] : row(r, cx, y + hs[i]! / 2, base, s.maxWidth, page.end, fps, left)) {
-      const at = k.act === 'calm' ? first : k.start;
+    for (const [j, { k, b }] of (skip ? [] : row(r, cx, y + hs[i]! / 2, base, s.maxWidth, page.end, fps, left)).entries()) {
+      const { at, stands } = times[j]!;
       const from = n;
       n += [...k.text].length;
       if (frame < at || k.act === 'step' || (trail && !(isWordFx(k.act) && ACTS[k.act].fx.ends === 'gone'))) continue;
       if (crowd && b.room) b.room.up = Math.max(0, hs[i]! / 2 - b.s * (0.46 + Math.max(face(b).sw, face(b).ow ?? 0)));
-      const act = k.act;
+      if (stands) b.stands = true;
+      if (i < page.rows.length - 1) b.below = true;
+      // 還沒唸到的重點詞：先畫字，不鋪底
+      const act = stands && !settled && frame < k.start ? 'big' : k.act;
       const draw = () => {
         ord = from;
-        ACT[act](b, settled ? 99 : (frame - at) / fps);
+        ACT[act](b, settled ? 99 : (frame - (stands ? k.start : at)) / fps);
       };
       if (k.act === 'calm') calm.push(draw);
       else draw();

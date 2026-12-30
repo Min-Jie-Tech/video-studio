@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACT_IDS, ACTS, behindLayout, countGhosts, countSettle, fitsFx, fxCues, guessRun, guessTone, HAND_FONT, isBright, isWordFx, lostFx, oneRow, pageBox, placeBehind, planFx, settleShots, shadeFaces, stepNumber, TONE_FONTS, TONE_IDS, TRAIL, turnAt } from '../src/model/capfx.ts';
+import { ACT_IDS, ACTS, behindLayout, countGhosts, countSettle, fitsFx, fxCues, guessRun, guessTone, HAND_FONT, isBright, isWordFx, lostFx, oneRow, pageBox, placeBehind, planFx, rowTimes, settleShots, shadeFaces, stepNumber, TONE_FONTS, TONE_IDS, TRAIL, turnAt } from '../src/model/capfx.ts';
 import { buildCaptionPages, type CaptionPage, type CaptionWord } from '../src/model/captions.ts';
 import { applyOp } from '../src/model/dispatch.ts';
 import { MARGIN } from '../src/model/picture-keys.ts';
@@ -154,6 +154,29 @@ describe('同一個鏡頭的字幕同一個高度', () => {
   it('手動指定的高度不動，同一個鏡頭的其他頁跟著它', () => {
     const r = settleShots([item(one('A', 0.5), 's'), item(one('B'), 's')], o);
     expect(r.map((g) => g.y)).toEqual([0.5, 0.5]);
+  });
+});
+
+describe('一行裡每個詞什麼時候出現', () => {
+  const at = (r: [Parameters<typeof rowTimes>[0][number]['act'], number][]) => rowTimes(r.map(([act, start]) => ({ act, start }))).map((x) => (x.stands ? `站${x.at}` : x.at));
+  it('重點詞後面還有字：先站著，唸到才演，中間不空一格', () => {
+    expect(at([['calm', 0], ['mark', 30], ['calm', 45]])).toEqual([0, '站0', 0]);
+    expect(at([['calm', 0], ['big', 20], ['calm', 30], ['mark', 40], ['calm', 50]])).toEqual([0, '站0', 0, '站0', 0]);
+  });
+  it('重點詞在一行的最前面、最後面照舊：唸到才出現', () => {
+    expect(at([['calm', 0], ['mark', 30]])).toEqual([0, 30]);
+    expect(at([['mark', 12], ['calm', 30]])).toEqual([12, 12]);
+  });
+  it('要唸到才能出現的（數字、人名…）：後面的字等它一起出來', () => {
+    expect(at([['calm', 0], ['count', 30], ['calm', 45]])).toEqual([0, 30, 30]);
+    // 後面的重點詞也跟著等，不會先飄在空的地方
+    expect(at([['calm', 0], ['name', 30], ['calm', 45], ['mark', 60], ['calm', 70]])).toEqual([0, 30, 30, '站30', 30]);
+  });
+  it('不管怎麼排，前面的字沒出來，後面的字也不會先出來', () => {
+    for (const a of ACT_IDS) for (const b of ACT_IDS) {
+      const t = rowTimes([{ act: 'calm', start: 0 }, { act: a, start: 10 }, { act: 'calm', start: 20 }, { act: b, start: 30 }, { act: 'calm', start: 40 }]).map((x) => x.at);
+      expect(t).toEqual([...t].sort((x, y) => x - y));
+    }
   });
 });
 

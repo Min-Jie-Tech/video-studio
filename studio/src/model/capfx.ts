@@ -139,6 +139,21 @@ export const PLATED: ReadonlySet<CaptionAct> = new Set(['mark', 'alert', 'count'
 export const SIDE: Partial<Record<CaptionAct, readonly [number, number]>> = { quote: [0.55, 0.55], cta: [1.75, 2.15], list: [1.1, 0], ask: [0, 0.35], relief: [0, 0.3], mark: [0.34, 0.34], mood: [0.7, 0], alert: [0.46, 0.28], count: [0.24, 0.24], stamp: [0.35, 0.35], term: [0.3, 0.3], fracture: [0.12, 0.12], slice: [0.16, 0.16], glitch: [0.2, 0.2], metal: [0.06, 0.06] };
 /** 重點詞的字比較大、描邊比較厚的調性，一行要更高 */
 const TALL: Partial<Record<ToneId, number>> = { food: 1.24, promo: 1.2, edu: 1.08 };
+/** 字本身照樣擺著的演法：還沒唸到時可以先用平常的樣子站著，唸到才鋪底、放大 */
+const STANDS: ReadonlySet<CaptionAct> = new Set(['mark', 'big', 'alert', 'versus', 'strike']);
+/**
+ * 同一行每個詞第幾格出現。平講的字一行一起出現，重點詞唸到才演；重點詞後面還有字時，中間不能空一塊，不然像掉字：
+ * 能先站著的（重點詞、放大…）跟著整行一起出現（stands）；要唸到才能出現的（數字、人名…），它後面的字等它一起出來。
+ */
+export function rowTimes(r: readonly Pick<FxToken, 'act' | 'start'>[]): { at: number; stands: boolean }[] {
+  let from = Math.min(...r.map((k) => k.start));
+  return r.map((k, i) => {
+    if (k.act === 'calm') return { at: from, stands: false };
+    if (k.start > from && STANDS.has(k.act) && r.slice(i + 1).some((x) => x.act === 'calm')) return { at: from, stands: true };
+    from = Math.max(from, k.start);
+    return { at: k.start, stands: false };
+  });
+}
 /** 一行多高（px）；base 是平講的字級 */
 export const rowHeight = (r: readonly FxToken[], base: number, tone: ToneId) =>
   Math.max(...r.map((k) => k.size * base * (k.act === 'calm' ? 1 : (TALL[tone] ?? 1)) * (tone === 'promo' && PLATED.has(k.act) ? 2.1 : (ROOM[k.act] ?? 1.24))));

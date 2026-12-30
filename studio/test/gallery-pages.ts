@@ -14,3 +14,11 @@ export const pages: FxPage[] = acts.map((act, i) => {
   if (!('own' in ACTS[act])) mid.unshift(token(`l${i}`, '歌桶', 'calm', s, s + 6, 0.95));
   return { id: act, start: s, end: e, rows: [[token(`a${i}`, '礎橘歌桶', 'calm', s, s + 6, 0.95)], mid, [token(`b${i}`, '還倒灌嗎', 'calm', s + 24, s + 36, 0.95)]] } as FxPage;
 });
+
+// 重點詞夾在同一行中間、過一陣子才唸到：前後的字、站著等的樣子、唸到那一下，都不能碰到
+const between: readonly CaptionAct[] = ['mark', 'big', 'alert', 'versus', 'strike', 'mood', 'name'];
+between.forEach((act, i) => {
+  const s = (acts.length + i) * LEN;
+  const row = [token(`m${i}`, '歌桶', 'calm', s, s + 24, 1), token(`n${i}`, WORD[act] ?? '還倒灌', act, s + 24, s + 36, Math.min(1.4, ACTS[act].size)), token(`o${i}`, '礎橘', 'calm', s + 36, s + 48, 1)];
+  pages.push({ id: `${act}-between`, start: s, end: s + LEN, rows: [[token(`p${i}`, '礎橘歌桶', 'calm', s, s + 6, 0.95)], row, [token(`q${i}`, '還倒灌嗎', 'calm', s, s + 6, 0.95)]] });
+});

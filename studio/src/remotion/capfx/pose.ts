@@ -43,7 +43,7 @@ export function cardPlace(l: Card, frame: number, { width, height, fps }: Size, 
   // 太長就縮小：字寬加上底框留白、描邊
   const size = fitSize(t.size * (l.scale ?? 1), band.fit * width, () => blockSpan(l.text, spec, l.wide));
   // 只指定部分動畫（例如只改循環）時，其他沿用範本預設
-  const f = animFrame({ ...TEMPLATE_ANIM[l.template], ...l.anim, ...(l.fx && fxAnim(l.fx, l.anim?.in)) }, frame, duration, fps);
+  const f = animFrame({ ...TEMPLATE_ANIM[l.template], ...l.anim, ...(l.fx && fxAnim(l.fx, l.anim?.in)) }, frame, duration, fps, l.start === 0);
   const [font, extra] = [ownStack(own, 'main', fontStack(caption)), ownPad(own, 'main')];
   const lineHeight = l.template === 'headline' ? 1.2 : 1.15;
   const place = { f, size, spec, lineHeight, font, extra, left, right };

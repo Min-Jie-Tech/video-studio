@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { animFrame } from '../src/model/anim.ts';
+import { ANIM_IN, animFrame } from '../src/model/anim.ts';
 import { applyOp } from '../src/model/dispatch.ts';
 import { DEFAULT_TEXT_STYLES, mergeTextStyles, styleExtent } from '../src/model/textstyle.ts';
 import { fixture } from './fixture.ts';
@@ -29,6 +29,20 @@ describe('文字動畫', () => {
     expect(r).toEqual([0, 0.25, 0.5, 1]);
   });
 
+  it('影片第 0 格就在的字：第一格就完整看得到、快到定位，之後照樣動完', () => {
+    for (const i of ANIM_IN.filter((x) => x !== 'typewriter')) {
+      const f = animFrame({ in: i }, 0, 90, FPS, true);
+      expect([i, f.opacity, f.blur, f.reveal]).toEqual([i, 1, 0, 1]);
+      expect(Math.abs(f.scale - 1)).toBeLessThan(0.06);
+      expect(Math.abs(f.tx) + Math.abs(f.ty)).toBeLessThan(0.4);
+      expect(animFrame({ in: i }, 45, 90, FPS, true)).toEqual(animFrame({ in: i }, 45, 90, FPS));
+      // 出場照舊
+      expect(animFrame({ in: i, out: 'fade' }, 90, 90, FPS, true).opacity).toBe(0);
+    }
+    // 不是開場的照舊從看不見開始；打字機本來就是一個字一個字出來
+    expect(animFrame({ in: 'pop' }, 0, 90, FPS).opacity).toBe(0);
+    expect(animFrame({ in: 'typewriter' }, 0, 90, FPS, true).reveal).toBe(0);
+  });
   it('出場：最後一格消失；縮小、往下滑、放大消失', () => {
     expect(animFrame({ out: 'fade' }, 90, 90, FPS).opacity).toBe(0);
     expect(animFrame({ out: 'shrink' }, 89, 90, FPS).scale).toBeLessThan(0.7);
