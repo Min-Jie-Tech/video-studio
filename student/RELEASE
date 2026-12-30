@@ -1,17 +1,17 @@
-a8b58dd879beb6d6a91554985b7eeb10243938c3
-# 2026-12-30 字幕中間不會空一格，開場字卡第一格就看得到
+c574a15f225a4c2793146208ef5ae48971fce83a
+# 2026-12-30 改幾個字不用整支重算，停頓剪得更乾淨，推近不切到臉
 d958f38007cfb9749a5123d716d2a8bc58db4930 - .claude/agents/video-reviewer.md
 9f18ecfeac4d381a10d15b0766a772c99f542a2e - .claude/skills/getting-started/SKILL.md
 b6624a87e73a02783caa8446ec3d6e424bd38492 - .claude/skills/my-ending/SKILL.md
 7150f2ae8943ed6c00f479828f396b3b36120f10 - .claude/skills/oneclick-video/SKILL.md
 8b0146656909a25317f123d67dfe9c4cf8311f10 - .claude/skills/retro/SKILL.md
-cd038b9260581817bf558e51f41361f450afc560 - .claude/skills/rough-cut/SKILL.md
+79ac6371a2a9a4633a5a9b4c641675d80e9902c5 - .claude/skills/rough-cut/SKILL.md
 7e13b86f0a262232893cd3b4c9008aa2ecb873a8 - .claude/skills/talking-head/SKILL.md
 a3b45ba7e3bbf67db05e9d461f4c2b964120edac - .claude/skills/trend-scan/SKILL.md
 2f5a4e2b393633a49495e2833ca6b45168f04dd9 - .gitignore
 98ccb47372084dc13d5710cb06076d008c9e15a4 - .mcp.json
 28f55938527212d011f6ba722a9e98080cd44004 - CLAUDE.md
-87dd227bcd26d0702cc1fc8213298ee342af077d - DESIGN.md
+fb3f630745da080ee172a6c1d438490ea8301582 - DESIGN.md
 2dc018245fabcb4375d7073e13a8b7761eddd249 - LICENSE
 c7e15399e2380d3fc53baef89589866dd62a38d9 - README.md
 b3e8b00e61ae0142825b93b6bbb5034b65d9f237 - brand/caption.md
@@ -214,7 +214,7 @@ a8c567e45a624803143d1e531bcd26bba1c2386b - library/sticker/dot.png.asset.json
 05c6c2f81e98c0ec8037123ff0b44769c59eba61 - library/transition/light-sweep.mp4.asset.json
 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 - media-ai/media_ai/__init__.py
 e209f351d4ff2e4c4ee4972cd0bb82daadb77b35 - media-ai/media_ai/beats.py
-46460d4c6810530c046a048c44185a4244a080e1 - media-ai/media_ai/edges.py
+40ef73abc5fb0680561d52f2bd4b0fc825f646da - media-ai/media_ai/edges.py
 4cdf89a445b7e84d2352700309440f8428be5f71 - media-ai/media_ai/faces/LICENSE
 519a20a3dc372f45b3b68e6eee1c7db30c6dd69a - media-ai/media_ai/faces/README.md
 f9beb3044f3791affe1c2f0932af31927e2e4705 - media-ai/media_ai/faces/yunet.onnx
@@ -226,7 +226,7 @@ d5286fe903a713bc6658d03c4a1eb11f124aaac7 - media-ai/media_ai/speech.py
 f248606ac2bffd7aac5a142afff28550e56b63c7 - media-ai/media_ai/transcribe.py
 d09310723e29fe2d931089fbebe0055587a829ac - media-ai/models.json
 16630bf93b59cffc3062405a306446789d132127 - media-ai/pyproject.toml
-2fd0b4a384f3da62d3d9263e94a2589e90aa0dd3 - media-ai/tests/test_edges.py
+a2d661b1239bb38d0151e81d15730ce1140707ff - media-ai/tests/test_edges.py
 a4f8aa41edafa8ad53b7a73eae8a148e2f5935d6 - media-ai/tests/test_photo.py
 274d4923bdd5ea8c0cd0bfb86bf99759b92da22e - media-ai/tests/test_script_align.py
 575da30b2c1a07ed4fbe6a97b3138ed29f7213d2 - media-ai/tests/test_speech.py
@@ -279,7 +279,7 @@ e271172a9ed0cddc895aabb6509f1c7d880b492d - studio/remotion-public/fonts/Manrope-
 773e5e85a1395b4ea14ba0fbad35cf0e6f6b085d - studio/remotion-public/fonts/NotoSansTC-OFL.txt
 94d1bf7b52481343e2983fb7751e8b7abe1ea07b - studio/remotion-public/fonts/NotoSerifTC-OFL.txt
 b7c834b9d033a91dcab93daf404e076971beeca2 - studio/src/mcp/client.ts
-e0bfb7d01c5a8ec12b09cdff16a7ecc12c2ef0bc - studio/src/mcp/main.ts
+9120c7bd833c402cb7eeaa3c09dd1c4d69620c6d - studio/src/mcp/main.ts
 33a08e8cbbcfbe13d4e1d4945502f6857a6e047f - studio/src/media/analyze.ts
 1c36084f50f142143f2387476b3856297c97dcfb - studio/src/media/ffmpeg.ts
 c7a9f2e5ed3c996ad022ab70a378eb98d7a15c5d - studio/src/model/anim.ts
@@ -295,6 +295,7 @@ fb8ae4f57c6733dbf4d4ab287a3567c4086c1c62 - studio/src/model/capfx.ts
 81febabea5b237faaec6ca1c2d4bcf57e819f795 - studio/src/model/effects.ts
 4416d5f26674d0c6685e27a07da6c7fd6a695a7a - studio/src/model/ending.ts
 752b419094f4aa9d801f37ec2fe2d6aa0d1dabc7 - studio/src/model/episode-stages.ts
+d57c3eed1582f7a7b3ef2cfee75f0161832a28d5 - studio/src/model/face-room.ts
 18f5360f99220abf04f72ee36b0fd82f19569054 - studio/src/model/focus.ts
 8ef28b4e3df57725b98c4f6afdf0a39b93315717 - studio/src/model/fontfile.ts
 80b9fe2ed57d0eefe8829f2aa11dbfc5267ea388 - studio/src/model/insights.ts
@@ -307,7 +308,7 @@ de63eda3939137b10113e77c4e6d129d7885e399 - studio/src/model/picture-keys.ts
 6d16a14830cb89c51e0b0cf2c189eee4b17fab92 - studio/src/model/position.ts
 5088dbb79b888239fda272e27c6434875c8c57b8 - studio/src/model/project.ts
 6de4c06f58e66c90e240574b51a2ccc0611675a6 - studio/src/model/reframe.ts
-3bf769a8345984a1925779f2d510895ae7cff1bc - studio/src/model/reorder.ts
+cc200754152afd8dd9f9199a52cde64cc5cf2d6a - studio/src/model/reorder.ts
 72fadeb3fba020f6b122f22ac024fccaa429d475 - studio/src/model/retro.ts
 57fee502b581c01aab709fc05ac64ba59e79ce52 - studio/src/model/safezone.ts
 8d450fb79ce467cecae123a5509bdcdf39a1543a - studio/src/model/sfx.ts
@@ -316,14 +317,14 @@ fab5e1392f03d733a64611c7c5ebaae42fde689f - studio/src/model/snap.ts
 021cf8f5974b543c09d094c01105781b7e2c4dd6 - studio/src/model/textmetrics.ts
 c94b01837e4bcc3e0900e68c0b8e9ca3d8961bd9 - studio/src/model/textstyle.ts
 63b26484f72b32f78f8bbfce6c9d63ff534befb8 - studio/src/model/tracks.ts
-d799a068cdc3ac5913fda1265cf1bec0e1c23f9f - studio/src/model/transcript.ts
+f752490da2705b56dd7fafff1784719a30b0a253 - studio/src/model/transcript.ts
 3561047ae345e63a3491fdfb314365d265adc8c2 - studio/src/model/types.ts
 41f0030e1e5bf49e2842fb35b499171f80ff3db5 - studio/src/remotion/Brand.tsx
 65939db8dfea5b54c69b0c496185f5644d16ff5b - studio/src/remotion/Captions.tsx
-cd069f5f6b072aff80463ad1be4966d58b587502 - studio/src/remotion/CaptionsFx.tsx
+16a4927cbf40d35f950b1b2c7a094dedffa6edd3 - studio/src/remotion/CaptionsFx.tsx
 a22295aa7874fdbe3197eb6a01c8078a32389cd6 - studio/src/remotion/CardFx.tsx
 caf1db88c8b1a34a3df1dbe676428fcb3d9a4c03 - studio/src/remotion/Cover.tsx
-83e37deae5d6fea6f57f45cf2573e6edef78458d - studio/src/remotion/Effects.tsx
+f2ceaa8a150e95f8b4c29c22cbb5d31bc33d7383 - studio/src/remotion/Effects.tsx
 835be9e332a295c8e0cb2a626ff4e8e58214b273 - studio/src/remotion/Ending.tsx
 4514b21bce3ff88b8ad10b895d389240113485bc - studio/src/remotion/FontRuler.tsx
 4a804adcdd8bf5a481883a05d051424c6b3778c5 - studio/src/remotion/Layers.tsx
@@ -332,13 +333,13 @@ caf1db88c8b1a34a3df1dbe676428fcb3d9a4c03 - studio/src/remotion/Cover.tsx
 c012b1cd6cba177f5155438c50a9fc56be45c6a3 - studio/src/remotion/Short.tsx
 cec5d1e96362fc9b5f1761159a960820dc0fa9ba - studio/src/remotion/Styled.tsx
 82d791f6b5c281189e4e09189f51f3f267d033bc - studio/src/remotion/capfx/card.ts
-a9b8bd24502836d0fb348506f669ec4727ede9d7 - studio/src/remotion/capfx/engine.ts
+375ce3fa415eb5b8bb7240822a681f67e7e968df - studio/src/remotion/capfx/engine.ts
 7fb215e9b3ccd17d92cd8e2025dbf83fbe5f71e3 - studio/src/remotion/capfx/pose.ts
 7d75f8a123a6fee293198b8ce899069e4af88d59 - studio/src/remotion/capfx/wordfx.ts
 b2b7205ffea7f9f5f21c6a58c857801d2d1f7d2f - studio/src/remotion/ending/engine.ts
 ecd9bb2025f2f4a9ebaa956926c7e416ea2f0ee5 - studio/src/remotion/fonts.ts
 11f917b458af6d2cfaf774118e575f33503d2217 - studio/src/remotion/index.ts
-57ba16f61a2b14f5f4028e323a64f3bf6eff0a9d - studio/src/remotion/props.ts
+0f15392979046ccc62d4908eae2f3b81957117b9 - studio/src/remotion/props.ts
 37449f0e6943c8c9317f095124de1369012eecb0 - studio/src/remotion/stage/art.ts
 4f8f099da986017dc934e767f5ddd1b80f0cf595 - studio/src/remotion/stage/engine.ts
 d006dddfb92e72f58d7a287b30d08aa92a95bf68 - studio/src/remotion/stage/taiwan.ts
@@ -353,7 +354,7 @@ e9ad9821cabe0f3c2d16c9294f486e2130344db4 - studio/src/server/ending.ts
 efc20e46c2e627a018b0318cc1e6686fc471a540 - studio/src/server/episodes.ts
 6d3dd15ddafb7f9ee2bb38499894d862c0a561e3 - studio/src/server/export.ts
 9d5f846dda108829df69c56669f9180cf41ac85c - studio/src/server/fonts.ts
-acaccca52875341325eeaf0a562720dcbbe31fe1 - studio/src/server/http.ts
+bda5ac6356c605a824671b4043a763858661d3d5 - studio/src/server/http.ts
 61f6b51bd1bc7d1eb9fb773fe7fdc1da98cd5120 - studio/src/server/insights.ts
 732ae384adabc38ac4858692c8a0a69fc67e3e51 - studio/src/server/jobs.ts
 5a08af83d25751b74811f096df609fc7f3965b77 - studio/src/server/keeper.ts
@@ -362,14 +363,14 @@ ff956e0875dda79b85b70465f943042a01a6a4d7 - studio/src/server/layout.ts
 77823d60d33de50f290847898d35fe8024de527a - studio/src/server/main.ts
 e12fe77f7e55e84966a92e4b65a1762976c644aa - studio/src/server/overlap.ts
 fc8e47974cbc481ca9c65d11ce70e3f27128a096 - studio/src/server/packs.ts
-25caaa4c7da8db37c8172c323778b87f80ce4b98 - studio/src/server/parts.ts
+ffc327bdd13951391b36847fe51102f4a3978821 - studio/src/server/parts.ts
 2b66432d0bbc229f4ac1a0f54387ceef8e81f56b - studio/src/server/paths.ts
 05b6fb623a75c7ac499bbfdc064eb4d3cb41d63b - studio/src/server/publish-jobs.ts
 3021f4deb7ea42beb3717e4f8a99edea55c52f4a - studio/src/server/publish.ts
 be699da5f46113e7cde3d2a82130611f5665bd68 - studio/src/server/remotion.ts
 c015fe193443c2537f96c5f729c43f3f3a6d5a41 - studio/src/server/social.ts
 2b2760937ff4beb713fa815abe0b4dc4af75282b - studio/src/server/store.ts
-014b15faeeb99381a1843c83900e3b7ac3ba75e1 - studio/src/server/studio.ts
+582a5fde9924885891c74af572b8e40bb472b86a - studio/src/server/studio.ts
 1bb32f5d8f3bf020b3c6e40da26ce3eff79ce0ee - studio/src/server/style.ts
 e476428e9c74344d5d1b2ec6ea52471866143e70 - studio/src/server/tts.ts
 4af27572c1f8d0e99f42cf2bd17d2c28c338f62e - studio/src/server/tunnel.ts
@@ -402,6 +403,8 @@ ea018576a8f2f59b423c027857087e32129d96e7 - studio/test/effects.test.ts
 21f31626601c3464a67fec1af099ffb07e799497 - studio/test/episode-format.test.ts
 f8760edafa18caffeb2044c0a6cfd39097a2e2c5 - studio/test/episodes.test.ts
 80c55244362228809e27631c6964bd555495754e - studio/test/export.test.ts
+f694c69fbb2c77d60b414793aa7d801f1a10d693 - studio/test/face-room.test.ts
+2f66c458719d1a65900316a6b3bd680cbed8c2d0 - studio/test/file-stamp.test.ts
 c038545491f68309cf276eed167513388e39e6b5 - studio/test/fixture.ts
 457ffdc0a4c08ff64bcc71511bd640ee45dbe715 - studio/test/focus.test.ts
 fda22f29a6f1f831cf549e069a659a55f94e8202 - studio/test/frame-accuracy.ts
@@ -419,7 +422,7 @@ fbc130ad332c0657ca2fcb0702295b26513b47df - studio/test/loudness.test.ts
 8d775ae36676cd56d088672ea5c91d3674fffdbe - studio/test/mcp-call.ts
 8e3bdb482a3b90e4f0cb49dc2e3ef31e5f83119e - studio/test/mcp-smoke.ts
 c0de7ea4e91433d5011b9277a4ecc6b9cfe52c1e - studio/test/media-back.test.ts
-36437a627043fae40c132c441ff40ba18fac4103 - studio/test/model.test.ts
+0911194ffe30982218f6a874db08196064beec9e - studio/test/model.test.ts
 06139d64301761df7fa1bfce9686f69f4bc2aa84 - studio/test/music.test.ts
 833cc152bf833a3c0ff8c165cbd7c8b50c753336 - studio/test/odd-fonts.ts
 04e37c5e5348eca560be6d316ec33ce193f52de6 - studio/test/overlap.test.ts
@@ -433,7 +436,7 @@ c0e580ad0ed1e12f4d58dba699d426b01d6db754 - studio/test/publish.test.ts
 8631bdf575bb01f48cb9c57eb95e46049bd44fb6 - studio/test/reframe.test.ts
 10e8d124b301113dc1116db65bfdaf572b094d3b - studio/test/remotion-recover.ts
 ee70cfa20a057e4dfca1e28304f4e98b2e5e3e43 - studio/test/render-ending.test.ts
-14cd3492bf9a0b61a33a433126ae837a46786454 - studio/test/reorder.test.ts
+cd5b9f332e1036190495c2068918520d833a7ffa - studio/test/reorder.test.ts
 0fe7c06029f6bc33b8a87a4b970d77417cd7d7a1 - studio/test/retro.test.ts
 5eb4907dc0ed8720a4d7cf660b82cc27f8f75499 - studio/test/segments.test.ts
 733b9981907cd376b715f65903d8a644f4ed0823 - studio/test/sfx.test.ts
