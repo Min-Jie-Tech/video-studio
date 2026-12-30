@@ -98,7 +98,29 @@ def pull_out_pauses(words: list[dict], db: np.ndarray) -> int:
         elif before >= 0.1 and after < 0.06:  # 停頓在後面
             w["end"] = round(a, 3)
             n += 1
+        elif b - a >= 0.2 and before > 0.25:  # 停頓夾在中間：字是其中一邊，另一邊是隔壁字的聲音
+            n += pause_in_the_middle(words, i, db, a, b)
     return n
+
+
+def pause_in_the_middle(words: list[dict], i: int, db: np.ndarray, a: float, b: float) -> int:
+    """
+    停頓前後都有聲音。多半是上一個字的尾音（或氣音）→ 停頓 → 這個字，所以字從停頓後面開始；
+    前面明顯比較大聲，或後面短到唸不完這個字，才是字在前面。另一邊的聲音交給隔壁的字，隔壁沒有緊接著就不動：
+    聲音沒有字認領，去停頓時會被剪掉。
+    """
+    w = words[i]
+    top = lambda x, y: float(db[int(x / HOP) : max(int(x / HOP) + 1, int(np.ceil(y / HOP)))].max())
+    prev, after = (words[i - 1] if i else None), (words[i + 1] if i + 1 < len(words) else None)
+    if top(w["start"], a) >= top(b, w["end"]) + 6 or w["end"] - b < 0.05 * len(bare(w["text"])):
+        if not after or after["start"] - w["end"] >= 0.05:
+            return 0
+        w["end"], after["start"] = round(a, 3), round(b, 3)
+    else:
+        if not prev or w["start"] - prev["end"] >= 0.05:
+            return 0
+        prev["end"], w["start"] = round(a, 3), round(b, 3)
+    return 1
 
 
 def trim_heads(words: list[dict], db: np.ndarray) -> int:

@@ -102,6 +102,9 @@ describe('arrange：調整講話的順序', () => {
     const v1 = go(p, t, ['S004']).project.tracks.V1;
     expect(v1[0]!.out).toBe(hold - 51); // 60 格的停留收成 9 格
     expect(v1.at(-1)!.out).toBe(550 + 60);
+    // 後面接片尾：新的最後一句只多留 0.25 秒
+    p.settings.brand = { outro: true };
+    expect(go(p, t, ['S004']).project.tracks.V1.at(-1)!.out).toBe(550 + 25);
   });
 
   it('先放預告：另外切出來的一小段（m2）排到最前面，正片一句不少', () => {

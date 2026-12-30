@@ -43,7 +43,8 @@ export const Camera: React.FC<{
 }> = ({ framing, punches, anchorY, transitions, beatHits = [], children }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const base = framing.find((f) => frame >= f.from && frame < f.from + f.duration)?.scale ?? 1;
+  const shot = framing.find((f) => frame >= f.from && frame < f.from + f.duration);
+  const base = shot?.scale ?? 1;
   const punch = punches.reduce((m, p) => Math.max(m, punchAt(frame, p)), 0);
   let scale = base * (1 + punch);
   let x = 0;
@@ -81,7 +82,7 @@ export const Camera: React.FC<{
     <AbsoluteFill
       style={{
         transform: `translate(${x}%, ${y}%) scale(${scale})`,
-        transformOrigin: `50% ${anchorY * 100}%`,
+        transformOrigin: `${(shot?.x ?? 0.5) * 100}% ${anchorY * 100}%`,
         filter: blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : undefined,
       }}
     >

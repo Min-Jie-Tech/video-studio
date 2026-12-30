@@ -192,6 +192,14 @@ export function runToRange(t: Transcript, run: WordRun, fps: number, settings: S
   return [start, Math.max(start, end)];
 }
 
+/** 後面接片尾時，最後一句講完留多久：自己拿手機錄的人講完 0.35 秒就會起身、按停止（2026-12-30 量的） */
+export const HOLD_BEFORE_ENDING_MS = 250;
+/** 最後一句講完後留多久（秒）。沒有片尾時留長一點（預設 0.6 秒），影片才不會突然斷掉；有片尾就接過去 */
+export function endHold(s: Settings): number {
+  const hold = s.endHoldMs ?? 600;
+  return (s.brand?.outro ? Math.min(hold, HOLD_BEFORE_ENDING_MS) : hold) / 1000;
+}
+
 /** 字和字之間超過 maxGap 的停頓，以及開頭和結尾的空白；skip 的字當成沒有講話，一起剪 */
 export function silenceRanges(t: Transcript, fps: number, settings: Settings, durationFrames: number, skip: readonly string[] = []): Range[] {
   const words = skip.length ? t.words.filter((w) => !skip.includes(w.id)) : t.words;
@@ -211,8 +219,8 @@ export function silenceRanges(t: Transcript, fps: number, settings: Settings, du
     const b = toFrame(cur.start - padHead, fps);
     if (b > a) ranges.push([a, b]);
   }
-  // 結尾多留一點（預設 0.6 秒），最後一句的字幕和動畫才不會被切掉
-  const tailStart = toFrame(last.end + Math.max(padTail, (settings.endHoldMs ?? 600) / 1000), fps);
+  // 結尾多留一點，最後一句的字幕和動畫才不會被切掉
+  const tailStart = toFrame(last.end + Math.max(padTail, endHold(settings)), fps);
   if (tailStart < durationFrames) ranges.push([tailStart, durationFrames]);
   return ranges;
 }

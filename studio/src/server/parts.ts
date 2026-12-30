@@ -2,7 +2,7 @@
 // 輸出時指紋一樣的直接沿用，其他的重畫，再不重新壓縮地接起來；聲音另外算一條。
 // 接好後一定檢查：格數、每一格的時間，並抽幾格沿用的畫面重畫一次來比。任何一項不對就丟例外，由呼叫端改成整支重算。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { concatList, run } from '../media/ffmpeg.ts';
@@ -22,10 +22,27 @@ const KEEP_DAYS = 3;
 const KEEP_BYTES = 400 * 1024 * 1024;
 
 const sha = (v: unknown) => createHash('sha1').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 20);
-export const fileStamp = (path: string) => {
+const stamps = new Map<string, Promise<string>>();
+/**
+ * 檔案的指紋：只看內容，不看修改時間。雲端電腦閒置後醒來，會把使用者傳的影片重新放一次，
+ * 內容一樣、時間變新；看時間的話，改幾個字也會整支重畫（2026-12-30 實測多等 5 分鐘）。
+ * 修改時間只用來決定要不要重讀：沒變就用上次讀的結果。
+ */
+export function fileStamp(path: string): Promise<string> {
   const st = statSync(path);
-  return `${st.size}-${Math.round(st.mtimeMs)}`;
-};
+  const key = `${path}|${st.ino}|${st.size}|${st.mtimeMs}`;
+  const known = stamps.get(key);
+  if (known) return known;
+  const reading = (async () => {
+    const hash = createHash('sha1');
+    for await (const chunk of createReadStream(path, { highWaterMark: 4 * 1024 * 1024 })) hash.update(chunk as Buffer);
+    return `${st.size}-${hash.digest('hex').slice(0, 20)}`;
+  })();
+  stamps.set(key, reading);
+  // 讀到一半失敗的不要記住，下次再讀
+  reading.catch(() => stamps.delete(key));
+  return reading;
+}
 /** 剪接和接片段的程式改了，以前的就不能沿用。服務啟動時讀一次，和正在跑的程式一致 */
 const CODE = sha(['../media/ffmpeg.ts', './parts.ts', './remotion.ts', '../model/picture-keys.ts'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n'));
 let ffmpegVersion: Promise<string> | undefined;
@@ -33,11 +50,12 @@ const ffmpegId = () => (ffmpegVersion ??= run('ffmpeg', ['-version']).then((r) =
 
 /** 剪接檔的指紋：同樣的片段設定、素材、尺寸 */
 export async function cutKey(spec: unknown, sources: readonly string[]) {
-  return sha([CODE, await ffmpegId(), spec, [...new Set(sources)].map((f) => [f, fileStamp(f)])]);
+  const files = await Promise.all([...new Set(sources)].map(async (f) => [f, await fileStamp(f)]));
+  return sha([CODE, await ffmpegId(), spec, files]);
 }
 
 /**
- * 把內容裡的素材網址換成「路徑＋檔案大小和修改時間」：檔案換過就算不一樣；服務開在別的埠也算一樣。
+ * 把內容裡的素材網址換成「路徑＋檔案內容的指紋」：檔案換過就算不一樣；服務開在別的埠也算一樣。
  * 問不到（服務沒開）就給一個不會重複的值，等於不沿用。
  */
 async function stamper(value: unknown): Promise<(v: unknown) => string> {

@@ -12,7 +12,7 @@ import { type BakedText, bakedText, coversAll, mediaIdOf, type TextScan } from '
 import { ACTS, byShot, type CaptionAct, cardNeeds, cardTurn, fxCues, isWordFx, lostFx, MAX_WORD_FX, settleShots, shadeFaces } from '../model/capfx.ts';
 import { centeredGainDb, channelNote, mainChannel } from '../model/channels.ts';
 import { avoidY, clearY, cropLeft, cropXExpr, type ReframeKeys, reframeKeys, type TrackData, visibleFraction, xAt } from '../model/reframe.ts';
-import { buildPops, buildTransitions, computeFraming, effectLines, effectSettings } from '../model/effects.ts';
+import { buildPops, buildTransitions, computeFraming, effectLines, type EffectRules, effectSettings } from '../model/effects.ts';
 import { layersOf, mainAudioOf, naturalFrames, resolveAnchor, resolveItems, speechSpans, trackLines } from '../model/tracks.ts';
 import { appendMedia, layout, OpError, timelineDuration, timelineToSource } from '../model/ops.ts';
 import { resolvePosition, sentenceAt } from '../model/position.ts';
@@ -23,7 +23,8 @@ import { ANIM_IN, ANIM_LOOP, ANIM_NAMES, ANIM_OUT, animText } from '../model/ani
 import { advance, plainLines } from '../model/textmetrics.ts';
 import { BEAT_KIND_NAMES, type BeatMark, beatGrid, buildBeatHits, type MusicPlacement } from '../model/beats.ts';
 import { suggestSections } from '../model/music.ts';
-import { buildFocus } from '../model/focus.ts';
+import { faceExtent, faceFocus, faceFraming } from '../model/face-room.ts';
+import { buildFocus, type FocusSpan } from '../model/focus.ts';
 import { resolveCta } from '../model/brand.ts';
 import { WIDE_ZONE } from '../model/ending.ts';
 import { EMPHASIS, EMPHASIS_NAMES } from '../model/textstyle.ts';
@@ -353,7 +354,7 @@ export class Studio {
           }
         : null,
       look,
-      framing: computeFraming(p, fx.rules).map(({ from, duration, scale }) => ({ from, duration, scale })),
+      framing: this.faceFramings(p, fx.rules, pops, (a, b) => Boolean(frame) || stage.spans.some((s) => s.start < b && s.end > a)),
       punches: pops.filter((e) => e.zoom).map((e) => ({ start: e.start, end: e.end, amount: fx.rules.punchAmount })),
       pops: pops.map(({ id, start, end, text, style, fx: act }) => {
         const spec = brand.textStyles[style ?? fx.popStyle ?? ''];
@@ -370,11 +371,12 @@ export class Studio {
       transitions: buildTransitions(p).map(({ at, type, frames }) => ({ at, type, frames })),
       grain: effectSettings(p).grain ?? 0,
       vignette: effectSettings(p).vignette ?? 0,
-      focus: buildFocus(p, transcripts),
+      focus: [],
       beats: grid,
       beatHits: buildBeatHits(p, transcripts, grid),
       ...(kit?.flash && { flashColor: kit.flash }),
     };
+    props.focus = frame ? buildFocus(p, transcripts) : this.faceFocuses(p, buildFocus(p, transcripts), props.framing);
     if (stage.spans.length) {
       props.stages = this.stageView(p, stage.spans, props, brand);
       // 動畫自己會打開、收回，那裡不再疊轉場
@@ -876,6 +878,20 @@ export class Studio {
         this.queuedCaptions.delete(id);
       }
     });
+  }
+
+  /** 跳剪推近：人靠一邊時往臉那一邊放大，臉不會被推出畫面。off：這段不調（框式版型、示意動畫） */
+  private faceFramings(p: Project, rules: EffectRules, pops: readonly { start: number; end: number; zoom: boolean }[], off: (from: number, to: number) => boolean): ShortProps['framing'] {
+    return computeFraming(p, rules).map(({ from, duration, scale, manual }) => {
+      const end = from + duration, punch = pops.some((e) => e.zoom && e.start < end && e.end > from) ? rules.punchAmount : 0;
+      if ((scale <= 1 && !punch) || off(from, end)) return { from, duration, scale };
+      return { from, duration, ...faceFraming(scale, manual, faceExtent(this.facesIn(p, from, end)), punch) };
+    });
+  }
+
+  /** 推近臉的倍率和位置收到臉不出畫面、下巴不壓到字幕；推近按鈕、產品的不動 */
+  private faceFocuses(p: Project, spans: FocusSpan[], framing: ShortProps['framing']): FocusSpan[] {
+    return spans.map((f) => faceFocus(f, faceExtent(this.facesIn(p, f.start, f.end)), Math.max(1, ...framing.filter((x) => x.from < f.end && x.from + x.duration > f.start).map((x) => x.scale))));
   }
 
   /** 這段時間臉的中心（輸出畫面的比例）；沒有臉回傳 null。推近時對準用 */
@@ -1445,7 +1461,16 @@ export class Studio {
     const p = this.store.get(id);
     const { rules, maxPopsPer10s } = loadBrand(id).effects;
     const seconds = timelineDuration(p) / p.fps;
-    const lines = effectLines(p, this.store.transcripts(id), rules);
+    const transcripts = this.store.transcripts(id);
+    const lines = effectLines(p, transcripts, rules);
+    // 臉靠邊時實際推近的和設定的不一樣，要講清楚
+    const shown = this.shortProps(p), wants = computeFraming(p, rules);
+    const less = [
+      ...wants.flatMap((f, i) => (shown.framing[i]!.scale < f.scale ? [`${f.clip} ×${shown.framing[i]!.scale}`] : [])),
+      ...buildFocus(p, transcripts).flatMap((f) => { const got = shown.focus?.find((x) => x.id === f.id); return got && got.zoom < f.zoom ? [`${f.id} ${got.zoom}×`] : []; }),
+    ];
+    const moved = shown.framing.filter((f) => f.x !== undefined).length;
+    if (moved || less.length) lines.push(`臉靠邊：${[moved && `${moved} 段往臉那一邊放大`, less.length && `收小到 ${less.join('、')}`].filter(Boolean).join('；')}，臉才不會被切掉、下巴不會壓到字幕（自動，不用改）`);
     lines.push(`（爆字建議上限：每 10 秒 ${maxPopsPer10s} 個，這支片約 ${Math.max(1, Math.round((seconds / 10) * maxPopsPer10s))} 個）`);
     return lines.join('\n');
   }
@@ -1921,12 +1946,13 @@ export class Studio {
       const crf = preview ? 24 : 18;
       // 背景先跑的少用一點電腦，使用者正在編輯台看片
       const slow = opts.ahead ? { concurrency: 3 } : {};
+      const stamp = new Map(await Promise.all([...new Set(segments.map((s) => s.src))].map(async (f) => [f, await fileStamp(f)] as const)));
       let at = 0;
       const mainClips = segments.map((s) => {
         const from = at;
         at += s.frames;
         const { channel, gainDb, ...picture } = s;
-        return { from, frames: s.frames, data: { ...picture, file: fileStamp(s.src) }, ...((channel || gainDb) && { sound: [channel, gainDb] }) };
+        return { from, frames: s.frames, data: { ...picture, file: stamp.get(s.src) }, ...((channel || gainDb) && { sound: [channel, gainDb] }) };
       });
       const { segments: _segments, ...size } = spec;
       const partsJob = (muteBgm: boolean): PartsJob => ({

@@ -63,7 +63,8 @@ export const fontStack = (look: Pick<CaptionLook, 'fontFamily' | 'latin'>) =>
   `${look.latin ? `'${look.latin.family}', ` : ''}'${look.fontFamily}', 'Noto Sans TC', 'PingFang TC', sans-serif`;
 
 /** 每段時間軸的基本縮放（跳剪交替推近） */
-export type FramingSpan = { from: number; duration: number; scale: number };
+/** x：放大時左右不動的那一點（畫面比例），沒有就是正中間；人靠一邊時往臉那邊放大（model/face-room.ts） */
+export type FramingSpan = { from: number; duration: number; scale: number; x?: number };
 /** 爆字時鏡頭快速推近再拉回 */
 export type Punch = { start: number; end: number; amount: number };
 export type PopText = {

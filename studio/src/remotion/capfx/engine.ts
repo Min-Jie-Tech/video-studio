@@ -1676,7 +1676,7 @@ function drawPage(s: FxScene, fx: { behind: readonly FxBehind[]; maxHeight?: num
 }
 
 /** 人後大字：先畫字，再用去背遮罩把人的地方挖掉，字就像在人後面。zoom 是鏡頭這時的縮放（字反向縮回來，不會被放大到出界） */
-export function drawBehind(ctx: Ctx, s: FxScene, b: FxBehind, mask: CanvasImageSource, frame: number, fps: number, zoom: number, anchorY: number) {
+export function drawBehind(ctx: Ctx, s: FxScene, b: FxBehind, mask: CanvasImageSource, frame: number, fps: number, zoom: number, anchorX: number, anchorY: number) {
   begin(ctx, { ...s, colors: { ...s.colors, onLight: false } }, frame / fps);
   const { token: k } = b;
   const t = (frame - k.start) / fps;
@@ -1684,9 +1684,9 @@ export function drawBehind(ctx: Ctx, s: FxScene, b: FxBehind, mask: CanvasImageS
   const y = b.y * H;
   const parts = behindLayout(k.text, W, b.em);
   c.save();
-  c.translate(W / 2, anchorY * H);
+  c.translate(anchorX * W, anchorY * H);
   c.scale(1 / zoom, 1 / zoom);
-  c.translate(-W / 2, -anchorY * H);
+  c.translate(-anchorX * W, -anchorY * H);
   c.globalAlpha *= 1 - prog(frame / fps, b.end / fps - 0.18, 0.18);
   parts.forEach((q, i) => {
     const at = t - i * 0.14;

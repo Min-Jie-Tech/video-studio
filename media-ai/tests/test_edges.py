@@ -44,6 +44,34 @@ def test_word_that_is_almost_all_pause():
     assert ws[0]["end"] <= ws[1]["start"] < ws[1]["end"] <= ws[2]["start"] < ws[2]["end"]
 
 
+def test_pause_in_the_middle_of_a_word():
+    """「今天（氣音）…出了」：停頓夾在「出」中間，字從停頓後面開始，前面的聲音留給「今天」"""
+    db = loudness(np.concatenate([tone((0.5, 1.0), total=1.0), 0.2 * tone((0.0, 0.4), total=0.4), tone((0.6, 1.6), total=2.6)]))
+    ws = [word("今天", 0.5, 1.0), word("出", 1.0, 2.15), word("了", 2.15, 2.4)]
+    assert pull_out_pauses(ws, db) == 1
+    assert abs(ws[0]["end"] - 1.4) < 0.04 and abs(ws[1]["start"] - 2.0) < 0.04
+    assert ws[1]["end"] == ws[2]["start"] == 2.15
+
+
+def test_pause_in_the_middle_word_is_before_it():
+    """停頓後面短到唸不完三個字：字在前面，後面的聲音是下一個字的開頭"""
+    db = loudness(tone((0.5, 1.3), (1.65, 2.4)))
+    ws = [word("看", 0.7, 1.0), word("如果你", 1.0, 1.75), word("今天", 1.75, 2.1)]
+    assert pull_out_pauses(ws, db) == 1
+    assert ws[0]["end"] == 1.0 and abs(ws[1]["end"] - 1.3) < 0.04 and abs(ws[2]["start"] - 1.65) < 0.04
+
+
+def test_pause_in_the_middle_keeps_every_sound():
+    """隔壁的字沒有緊接著，那段聲音沒有字認領就會被剪掉：不動"""
+    db = loudness(tone((0.4, 0.6), (1.0, 1.4), (2.0, 2.6)))
+    ws = [word("好", 0.4, 0.6), word("出", 1.0, 2.15), word("了", 2.15, 2.4)]
+    assert pull_out_pauses(ws, db) == 0 and ws[1]["start"] == 1.0
+    # 很短的停頓（塞音前面本來就會停一下）也不動
+    db = loudness(tone((0.5, 1.4), (1.57, 2.4)))
+    ws = [word("的", 0.7, 1.0), word("品", 1.0, 1.75), word("牌", 1.75, 2.0)]
+    assert pull_out_pauses(ws, db) == 0
+
+
 def test_short_word_after_pause_starts_at_its_sound():
     db = loudness(tone((0.5, 1.0), (1.4, 2.4)))
     ws = [word("我們的", 0.5, 1.0), word("老", 1.25, 1.48), word("闆", 1.48, 1.7)]

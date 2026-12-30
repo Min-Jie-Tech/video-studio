@@ -64,7 +64,8 @@ export const BehindText: React.FC<{ fx: FxTrack; own?: OwnFonts | undefined; loo
   const fonts = useFonts(useMemo(() => [...lookFonts(look), ...fx.fonts, ...ownSpecs(own)], [look, fx.fonts, own]));
   const scene = useScene(fx, own, look, zone, undefined);
   const hit = fx.behind.find((b) => b.mask && frame >= b.token.start && frame < b.end);
-  const zoom = framing.find((f) => frame >= f.from && frame < f.from + f.duration)?.scale ?? 1;
+  const shot = framing.find((f) => frame >= f.from && frame < f.from + f.duration);
+  const [zoom, anchorX] = [shot?.scale ?? 1, shot?.x ?? 0.5];
   useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx || !hit?.mask) return;
@@ -75,7 +76,7 @@ export const BehindText: React.FC<{ fx: FxTrack; own?: OwnFonts | undefined; loo
     img.onload = () => {
       if (live) {
         ctx.clearRect(0, 0, width, height);
-        drawBehind(ctx, scene, hit, img, frame, fps, zoom, anchorY);
+        drawBehind(ctx, scene, hit, img, frame, fps, zoom, anchorX, anchorY);
       }
       continueRender(wait);
     };
@@ -85,7 +86,7 @@ export const BehindText: React.FC<{ fx: FxTrack; own?: OwnFonts | undefined; loo
       live = false;
       continueRender(wait);
     };
-  }, [hit, frame, fps, scene, width, height, zoom, anchorY, fonts]);
+  }, [hit, frame, fps, scene, width, height, zoom, anchorX, anchorY, fonts]);
   if (!hit) return null;
   return (
     <AbsoluteFill>

@@ -4,7 +4,7 @@ import { clipFrames, OpError, type OpResult } from './ops.ts';
 import { captionSettings, importedBefore, timelineWords } from './captions.ts';
 import { effectSettings } from './effects.ts';
 import { layersOf } from './tracks.ts';
-import { joinWords, parseRefs, toFrame } from './transcript.ts';
+import { endHold, joinWords, parseRefs, toFrame } from './transcript.ts';
 import type { Author, Clip, Project, Transcript, Word } from './types.ts';
 
 /** 錄影的一段：一句話，或一句話裡被指定的幾個字；沒有逐字稿的素材整支算一段 */
@@ -47,7 +47,7 @@ function settleTail(before: Project, q: Project, ts: readonly Transcript[]) {
   const was = before.tracks.V1.at(-1);
   const now = q.tracks.V1.at(-1);
   if (!was || !now || (was.media === now.media && was.out === now.out)) return;
-  const { padTailMs, padHeadMs, endHoldMs = 600 } = q.settings;
+  const { padTailMs, padHeadMs } = q.settings;
   const lastWord = (c: Clip) => ts.find((t) => t.media === c.media)?.words.filter((w) => inside(w, c.in, c.out, q.fps)).at(-1);
   const old = q.tracks.V1.find((c) => c.media === was.media && c.out === was.out);
   const oldWord = old && lastWord(old);
@@ -60,7 +60,7 @@ function settleTail(before: Project, q: Project, ts: readonly Transcript[]) {
     next ? toFrame(next.start - padHeadMs / 1000, q.fps) : q.media[now.media]!.durationFrames,
     ...q.tracks.V1.filter((c) => c !== now && c.media === now.media && c.in >= now.out).map((c) => c.in),
   );
-  now.out = Math.max(now.out, Math.min(limit, toFrame(word.end + endHoldMs / 1000, q.fps)));
+  now.out = Math.max(now.out, Math.min(limit, toFrame(word.end + endHold(q.settings), q.fps)));
 }
 
 /**

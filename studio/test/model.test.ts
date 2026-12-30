@@ -297,4 +297,15 @@ describe('結尾保留', () => {
     expect(tail(0)).toEqual([512, 1000]);
     expect(tail(undefined)).toEqual([560, 1000]);
   });
+
+  it('後面接片尾就少留（0.25 秒），才不會錄到人起身；自己設得更短的照設定', async () => {
+    const { fixture } = await import('./fixture.ts');
+    const { silenceRanges } = await import('../src/model/transcript.ts');
+    const { p, t } = fixture();
+    const tail = (endHoldMs: number | undefined, brand: { outro?: boolean; watermark?: boolean }) => silenceRanges(t, 100, { ...p.settings, endHoldMs, brand }, 1000).at(-1);
+    expect(tail(600, { outro: true })).toEqual([525, 1000]);
+    expect(tail(undefined, { outro: true })).toEqual([525, 1000]);
+    expect(tail(200, { outro: true })).toEqual([520, 1000]);
+    expect(tail(600, { watermark: true })).toEqual([560, 1000]);
+  });
 });
